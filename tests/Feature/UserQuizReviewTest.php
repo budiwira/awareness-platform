@@ -116,7 +116,7 @@ class UserQuizReviewTest extends TestCase
         );
     }
 
-    public function test_user_can_review_expired_attempt()
+    public function test_user_cannot_review_expired_attempt()
     {
         $fixture = $this->makeQuizFixture();
         extract($fixture);
@@ -141,11 +141,65 @@ class UserQuizReviewTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('user.training.quiz.review', $attempt->id));
 
-        $response->assertOk();
-        $response->assertInertia(fn ($page) => $page
-            ->component('User/MyTraining/Review')
-            ->where('attempt.status', 'expired')
-        );
+        $response->assertForbidden();
+    }
+
+    public function test_user_cannot_review_failed_submitted_attempt()
+    {
+        $fixture = $this->makeQuizFixture();
+        extract($fixture);
+
+        $attempt = QuizAttempt::create([
+            'quiz_id' => $quiz->id,
+            'user_id' => $user->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'submitted',
+            'started_at' => now()->subMinute(),
+            'submitted_at' => now(),
+            'score' => 0,
+            'passed' => false,
+            'answers' => [$q1->id => 1, $q2->id => 1],
+            'question_order' => [$q1->id, $q2->id],
+            'option_orders' => [$q1->id => [0, 1, 2, 3], $q2->id => [0, 1, 2, 3]],
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('user.training.quiz.review', $attempt))
+            ->assertForbidden();
+
+        $this->get(route('user.quiz.result', $attempt))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('attempt.review_allowed', false)
+                ->missing('attempt.answers')
+                ->missing('attempt.question_order')
+                ->missing('attempt.option_orders'));
+    }
+
+    public function test_exhausted_failed_attempt_still_cannot_be_reviewed()
+    {
+        $fixture = $this->makeQuizFixture();
+        extract($fixture);
+
+        foreach (range(1, 3) as $attemptNumber) {
+            $attempt = QuizAttempt::create([
+                'quiz_id' => $quiz->id,
+                'user_id' => $user->id,
+                'tenant_id' => $tenant->id,
+                'status' => 'submitted',
+                'started_at' => now()->subMinutes(4 - $attemptNumber),
+                'submitted_at' => now()->subMinutes(3 - $attemptNumber),
+                'score' => 0,
+                'passed' => false,
+                'answers' => [$q1->id => 1],
+                'question_order' => [$q1->id, $q2->id],
+                'option_orders' => [$q1->id => [0, 1, 2, 3], $q2->id => [0, 1, 2, 3]],
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->get(route('user.training.quiz.review', $attempt))
+            ->assertForbidden();
     }
 
     public function test_user_cannot_review_in_progress_attempt()
@@ -198,6 +252,32 @@ class UserQuizReviewTest extends TestCase
         $response = $this->actingAs($user)->get(route('user.training.quiz.review', $attempt->id));
 
         $response->assertStatus(403);
+    }
+
+    public function test_user_cannot_review_passed_attempt_from_another_tenant()
+    {
+        $fixture = $this->makeQuizFixture();
+        extract($fixture);
+
+        $otherTenant = Tenant::factory()->create();
+        $otherUser = User::factory()->create(['tenant_id' => $otherTenant->id, 'role' => 'user']);
+        $attempt = QuizAttempt::create([
+            'quiz_id' => $quiz->id,
+            'user_id' => $user->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'submitted',
+            'started_at' => now()->subMinute(),
+            'submitted_at' => now(),
+            'score' => 100,
+            'passed' => true,
+            'answers' => [$q1->id => 0],
+            'question_order' => [$q1->id, $q2->id],
+            'option_orders' => [$q1->id => [0, 1, 2, 3], $q2->id => [0, 1, 2, 3]],
+        ]);
+
+        $this->actingAs($otherUser)
+            ->get(route('user.training.quiz.review', $attempt))
+            ->assertForbidden();
     }
 
     public function test_review_shows_original_question_order_not_shuffled()

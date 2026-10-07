@@ -51,7 +51,7 @@ const resultMessage = computed(() => {
             </div>
 
             <div class="card p-6 flex flex-wrap gap-3 justify-center">
-                <Link :href="route('user.training.quiz.review', attempt.id)" class="btn">
+                <Link v-if="attempt.review_allowed" :href="route('user.training.quiz.review', attempt.id)" class="btn">
                     Review jawaban
                 </Link>
                 <Link v-if="assignment" :href="route('user.training.show', assignment.id)" class="btn btn-primary">

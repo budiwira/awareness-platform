@@ -20,9 +20,11 @@ test('user sees own score page with stats', function () {
         'quiz_id' => $quiz->id,
         'user_id' => $user->id,
         'tenant_id' => $tenant->id,
+        'status' => 'submitted',
         'score' => 80,
         'passed' => true,
         'answers' => [],
+        'submitted_at' => now(),
     ]);
 
     $this->actingAs($user)
@@ -32,6 +34,9 @@ test('user sees own score page with stats', function () {
             ->component('User/MyScore/Index')
             ->where('stats.avg_score', 80)
             ->has('attempts', 1)
+            ->where('attempts.0.review_allowed', true)
+            ->missing('attempts.0.answers')
+            ->missing('attempts.0.option_orders')
         );
 });
 test('tenant admin can export csv report', function () {

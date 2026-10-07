@@ -79,7 +79,7 @@ const progressBarColor = (score) => {
                         <td class="px-6 py-3" style="color: var(--muted)">{{ attempt.submitted_at ? new Date(attempt.submitted_at).toLocaleDateString('id-ID') : '—' }}</td>
                         <td class="px-6 py-3">
                             <Link 
-                                v-if="attempt.status === 'submitted' || attempt.status === 'expired'"
+                                v-if="attempt.review_allowed"
                                 :href="route('user.training.quiz.review', attempt.id)"
                                 class="text-sm font-medium transition-colors"
                                 style="color: var(--brand)"

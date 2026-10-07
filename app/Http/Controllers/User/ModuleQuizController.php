@@ -387,7 +387,19 @@ class ModuleQuizController extends Controller
             ->first(['id', 'status', 'pretest_score', 'score']);
 
         return Inertia::render('User/MyTraining/Result', [
-            'attempt' => $attempt,
+            'attempt' => [
+                'id' => $attempt->id,
+                'score' => $attempt->score,
+                'passed' => $attempt->passed,
+                'status' => $attempt->status,
+                'submitted_at' => $attempt->submitted_at,
+                'review_allowed' => $this->canReview($attempt),
+                'quiz' => [
+                    'id' => $attempt->quiz->id,
+                    'title' => $attempt->quiz->title,
+                    'passing_score' => $attempt->quiz->passing_score,
+                ],
+            ],
             'assignment' => $assignment,
         ]);
     }
@@ -399,10 +411,7 @@ class ModuleQuizController extends Controller
             abort(403, 'Anda tidak berhak melihat review ini.');
         }
 
-        // Hanya attempt yang sudah selesai
-        if ($attempt->status === 'in_progress') {
-            abort(403, 'Review hanya tersedia untuk attempt yang sudah selesai.');
-        }
+        abort_unless($this->canReview($attempt), 403, 'Review jawaban hanya tersedia setelah lulus.');
 
         $quiz = $attempt->quiz;
         $questions = $quiz->questions->keyBy('id');
@@ -528,6 +537,11 @@ class ModuleQuizController extends Controller
             ->where('tenant_id', $request->user()->tenant_id)
             ->where('training_module_id', $attempt->quiz->training_module_id)
             ->first();
+    }
+
+    private function canReview(QuizAttempt $attempt): bool
+    {
+        return $attempt->status === 'submitted' && $attempt->passed === true;
     }
 
     private function getAttemptPayload(QuizAttempt $attempt)

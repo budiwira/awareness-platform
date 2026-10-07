@@ -49,7 +49,18 @@ class MyScoreController extends Controller
             'score' => $score,
             'stats' => $stats,
             'assignments' => $assignments,
-            'attempts' => $attempts,
+            'attempts' => $attempts->map(fn (QuizAttempt $attempt) => [
+                'id' => $attempt->id,
+                'score' => $attempt->score,
+                'passed' => $attempt->passed,
+                'status' => $attempt->status,
+                'submitted_at' => $attempt->submitted_at,
+                'review_allowed' => $attempt->status === 'submitted' && $attempt->passed === true,
+                'quiz' => $attempt->quiz ? [
+                    'id' => $attempt->quiz->id,
+                    'title' => $attempt->quiz->title,
+                ] : null,
+            ]),
         ]);
     }
 }
