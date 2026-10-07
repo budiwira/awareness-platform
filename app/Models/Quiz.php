@@ -44,6 +44,7 @@ class Quiz extends Model
         return $this->belongsTo(CourseVersion::class);
     }
 
+    /** @return HasMany<QuizQuestion, $this> */
     public function questions(): HasMany
     {
         return $this->hasMany(QuizQuestion::class)->orderBy('position');
