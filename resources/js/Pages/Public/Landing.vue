@@ -1,512 +1,120 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 
 const page = usePage();
+const isMenuOpen = ref(false);
 const theme = ref('dark');
+const isAuthenticated = computed(() => Boolean(page.props.auth?.user));
+const trialHref = computed(() => isAuthenticated.value ? '/dashboard' : '/login?view=signup');
+const trialLabel = computed(() => isAuthenticated.value ? 'Open Dashboard' : 'Start Free Trial');
 
+const capabilities = [
+    ['01', 'Adaptive Security Awareness', 'Personalized learning experiences designed to strengthen security behavior across your workforce.'],
+    ['02', 'Incident Readiness Exercises', 'Scenario-based exercises that strengthen critical decision-making and organizational response readiness.'],
+    ['03', 'Human Risk & Readiness Insights', 'Measure awareness, learning outcomes, and readiness signals to support continuous security improvement.'],
+];
+const features = [
+    ['Adaptive Learning', 'Deliver relevant awareness activities that respond to learner needs and organizational priorities.'],
+    ['Interactive Assessments', 'Measure understanding with focused assessments before and after learning activities.'],
+    ['Phishing Simulations', 'Build safer habits through contextual simulations and timely learning moments.'],
+    ['Tabletop Exercises', 'Practice coordinated decisions through structured, scenario-based incident exercises.'],
+    ['Human Risk Insights', 'Turn awareness and readiness signals into clear, actionable improvement priorities.'],
+    ['Multi-Tenant Management', 'Manage organizations, access, and programs within clearly separated workspaces.'],
+];
+const steps = [
+    ['Configure Platform', 'Set up organizational access, awareness programs, and security-readiness activities.'],
+    ['Learn & Simulate', 'Learners complete awareness activities, assessments, and contextual security simulations.'],
+    ['Exercise & Evaluate', 'Teams strengthen incident readiness through structured scenario-based exercises.'],
+    ['Measure & Improve', 'Monitor awareness, readiness, and human-risk insights to drive continuous improvement.'],
+];
+const plans = [
+    ['Starter', 'Build a focused awareness foundation for a growing team.', ['Awareness learning', 'Interactive assessments', 'Core progress insights']],
+    ['Pro', 'Expand learning with simulations and deeper readiness signals.', ['Everything in Starter', 'Security simulations', 'Readiness insights']],
+    ['Enterprise', 'Coordinate organization-wide awareness and incident readiness.', ['Advanced program coverage', 'Tabletop exercises', 'Organization insights']],
+    ['Custom', 'Shape a program around complex organizational requirements.', ['Tailored program scope', 'Flexible workspace needs', 'Guided implementation']],
+];
+const security = [
+    ['Multi-Tenant Isolation', 'Strong tenant isolation combines server-side authorization and PostgreSQL Row-Level Security.'],
+    ['Server-Side Security', 'Assessment validation and scoring are enforced server-side to protect result integrity.'],
+    ['Role-Based Access', 'Access is controlled through Platform Admin, Tenant Admin, and Learner permissions.'],
+    ['Privacy & Ethics', 'Security awareness activities are designed to minimize unnecessary sensitive-data collection while preserving meaningful insights.'],
+];
+
+const scrollTo = (id) => {
+    isMenuOpen.value = false;
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
 const toggleTheme = () => {
     theme.value = theme.value === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = theme.value;
     localStorage.setItem('theme', theme.value);
 };
-
+const handleKeydown = (event) => { if (event.key === 'Escape') isMenuOpen.value = false; };
 onMounted(() => {
-    const saved = localStorage.getItem('theme') || 'dark';
-    theme.value = saved;
-    document.documentElement.dataset.theme = saved;
+    theme.value = localStorage.getItem('theme') || 'dark';
+    document.documentElement.dataset.theme = theme.value;
+    document.addEventListener('keydown', handleKeydown);
 });
-
-const isAuthenticated = computed(() => !!page.props.auth.user);
-const ctaText = computed(() => isAuthenticated.value ? 'Masuk Dashboard' : 'Masuk ke Platform');
-const ctaHref = computed(() => isAuthenticated.value ? '/dashboard' : '/login');
-
-const scrollTo = (id) => {
-    const el = document.getElementById(id);
-    if (el) {
-        el.scrollIntoView({ behavior: 'smooth' });
-    }
-};
+onUnmounted(() => document.removeEventListener('keydown', handleKeydown));
 </script>
 
 <template>
-    <Head title="Security Awareness Platform" />
-
-    <div class="min-h-screen bg-app">
-        <!-- Navbar -->
-        <nav class="fixed top-0 left-0 right-0 z-50 bg-surface b-line border-b backdrop-blur-sm" style="background: var(--header)">
-            <div class="max-w-7xl mx-auto px-6 lg:px-8">
-                <div class="flex items-center justify-between h-16">
-                    <div class="flex items-center gap-3">
-                        <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold text-sm" style="background: rgba(124,58,237,.2); color: var(--brand-strong)">SA</div>
-                        <span class="font-display font-semibold text-base t-ink">Awareness Platform</span>
-                    </div>
-
-                    <div class="hidden md:flex items-center gap-6 text-sm">
-                        <button @click="scrollTo('features')" class="t-muted transition-colors" style="cursor: pointer" @mouseenter="$event.currentTarget.style.color = 'var(--ink)'" @mouseleave="$event.currentTarget.style.color = ''">
-                            Fitur
-                        </button>
-                        <button @click="scrollTo('how-it-works')" class="t-muted transition-colors" style="cursor: pointer" @mouseenter="$event.currentTarget.style.color = 'var(--ink)'" @mouseleave="$event.currentTarget.style.color = ''">
-                            Cara Kerja
-                        </button>
-                        <button @click="scrollTo('packages')" class="t-muted transition-colors" style="cursor: pointer" @mouseenter="$event.currentTarget.style.color = 'var(--ink)'" @mouseleave="$event.currentTarget.style.color = ''">
-                            Paket
-                        </button>
-                        <button @click="scrollTo('security')" class="t-muted transition-colors" style="cursor: pointer" @mouseenter="$event.currentTarget.style.color = 'var(--ink)'" @mouseleave="$event.currentTarget.style.color = ''">
-                            Keamanan
-                        </button>
-                    </div>
-
-                    <div class="flex items-center gap-3">
-                        <button
-                            @click="toggleTheme"
-                            class="transition-colors t-muted"
-                            :aria-label="'Ganti tema'"
-                            title="Ganti tema"
-                            @mouseenter="$event.currentTarget.style.color = 'var(--ink)'"
-                            @mouseleave="$event.currentTarget.style.color = ''"
-                        >
-                            <svg v-if="theme === 'dark'" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-                            </svg>
-                            <svg v-else xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-                            </svg>
-                        </button>
-
-                        <Link :href="ctaHref" class="btn btn-primary">
-                            {{ ctaText }}
-                        </Link>
-                    </div>
+    <Head title="Security Awareness & Incident Readiness Platform" />
+    <div class="public-page fade-in">
+        <header class="site-header">
+            <nav class="nav-shell" aria-label="Primary navigation">
+                <button class="brand" type="button" aria-label="SecurAware home" @click="scrollTo('home')"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M14 2.5 24 6.4v6.8c0 6.1-4.1 10.5-10 12.3-5.9-1.8-10-6.2-10-12.3V6.4L14 2.5Z"/><path d="m9.3 14 3.1 3.1 6.6-7"/></svg></span><span>Secur<span>Aware</span></span></button>
+                <div class="desktop-nav"><button type="button" @click="scrollTo('home')">Home</button><button type="button" @click="scrollTo('features')">Features</button><button type="button" @click="scrollTo('how-it-works')">How It Works</button><button type="button" @click="scrollTo('plans')">Plans</button><button type="button" @click="scrollTo('security')">Security</button></div>
+                <div class="nav-actions">
+                    <button class="icon-button" type="button" :aria-label="`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`" @click="toggleTheme"><svg v-if="theme === 'dark'" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><svg v-else viewBox="0 0 24 24" fill="none"><path d="M20.5 15.6A8.5 8.5 0 0 1 8.4 3.5 8.5 8.5 0 1 0 20.5 15.6Z"/></svg></button>
+                    <Link v-if="!isAuthenticated" href="/login" class="sign-in-link">Sign In</Link><Link v-else href="/dashboard" class="sign-in-link">Dashboard</Link>
+                    <button class="menu-button" type="button" :aria-expanded="isMenuOpen" aria-controls="mobile-navigation" aria-label="Toggle navigation" @click="isMenuOpen = !isMenuOpen"><span></span><span></span></button>
                 </div>
-            </div>
-        </nav>
+                <div v-if="isMenuOpen" id="mobile-navigation" class="mobile-nav"><button type="button" @click="scrollTo('home')">Home</button><button type="button" @click="scrollTo('features')">Features</button><button type="button" @click="scrollTo('how-it-works')">How It Works</button><button type="button" @click="scrollTo('plans')">Plans</button><button type="button" @click="scrollTo('security')">Security</button><Link v-if="!isAuthenticated" href="/login">Sign In</Link></div>
+            </nav>
+        </header>
 
-        <!-- Hero -->
-        <section class="pt-32 pb-20 px-6 lg:px-8">
-            <div class="max-w-7xl mx-auto">
-                <div class="grid lg:grid-cols-2 gap-12 items-center">
-                    <div class="fade-in">
-                        <h1 class="font-display text-5xl lg:text-6xl font-bold leading-tight t-ink mb-6">
-                            Bangun Budaya Keamanan Siber yang Terukur
-                        </h1>
-                        <p class="text-lg t-muted mb-8 max-w-xl">
-                            Platform awareness untuk melatih karyawan, mengukur risiko, dan membantu organisasi meningkatkan kesiapan keamanan.
-                        </p>
-                        <div class="flex flex-wrap gap-4">
-                            <Link :href="ctaHref" class="btn btn-primary">
-                                {{ ctaText }}
-                            </Link>
-                            <button @click="scrollTo('features')" class="btn btn-secondary">
-                                Lihat Fitur
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="fade-in">
-                        <div class="card p-6 space-y-4">
-                            <div class="flex items-center justify-between pb-3 b-line border-b">
-                                <span class="text-sm font-semibold t-muted">Dashboard Metrik</span>
-                                <span class="w-2 h-2 rounded-full" style="background: var(--ok)"></span>
-                            </div>
-                            <div class="grid grid-cols-3 gap-4">
-                                <div class="text-center">
-                                    <div class="text-3xl font-display font-bold" style="color: var(--brand)">78</div>
-                                    <div class="text-xs t-muted mt-1">Awareness Score</div>
-                                </div>
-                                <div class="text-center">
-                                    <div class="text-3xl font-display font-bold" style="color: var(--ok)">92%</div>
-                                    <div class="text-xs t-muted mt-1">Training Completion</div>
-                                </div>
-                                <div class="text-center">
-                                    <div class="text-3xl font-display font-bold" style="color: var(--warn)">Cukup</div>
-                                    <div class="text-xs t-muted mt-1">Risk Tier</div>
-                                </div>
-                            </div>
-                            <div class="pt-3 space-y-2">
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="t-muted">Training Modules</span>
-                                    <span class="t-ink font-semibold">8/10</span>
-                                </div>
-                                <div class="h-2 rounded-full" style="background: var(--surface-2)">
-                                    <div class="h-2 rounded-full transition-all" style="width: 80%; background: var(--brand)"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+        <main>
+            <section id="home" class="hero section-shell" aria-labelledby="hero-title">
+                <div class="hero-copy">
+                    <p class="eyebrow"><span></span> Security awareness that builds readiness</p>
+                    <h1 id="hero-title" class="font-display">Transforming Human Awareness into <em>Incident-Ready Defense</em></h1>
+                    <p class="hero-description">Empower your organization with adaptive cybersecurity awareness, measurable human-risk insights, and stronger incident readiness.</p>
+                    <div class="hero-actions"><Link :href="trialHref" class="primary-button">{{ trialLabel }}<svg viewBox="0 0 20 20" fill="none"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></Link><button type="button" class="secondary-button" @click="scrollTo('features')">Explore Platform</button></div>
+                    <div class="trust-line"><span><svg viewBox="0 0 20 20" fill="none"><path d="M10 2.5 17 5v4.8c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5l7-2.5Z"/><path d="m7.1 10.2 1.8 1.8 4-4.2"/></svg> Secure by design</span><span>No credit card required</span></div>
                 </div>
-            </div>
-        </section>
-
-        <!-- Metrics Strip -->
-        <section class="py-12 px-6 lg:px-8">
-            <div class="max-w-7xl mx-auto">
-                <div class="grid md:grid-cols-3 gap-6">
-                    <div class="card p-6 text-center fade-in">
-                        <div class="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">CBT Interaktif</h3>
-                        <p class="text-sm t-muted">Quiz berbasis skenario dengan timer dan feedback langsung</p>
-                    </div>
-
-                    <div class="card p-6 text-center fade-in" style="animation-delay: 0.1s">
-                        <div class="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Package & Entitlements</h3>
-                        <p class="text-sm t-muted">Paket fleksibel dengan gating fitur berbasis langganan</p>
-                    </div>
-
-                    <div class="card p-6 text-center fade-in" style="animation-delay: 0.2s">
-                        <div class="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Tenant Analytics</h3>
-                        <p class="text-sm t-muted">Laporan dan awareness score 5 komponen yang transparan</p>
-                    </div>
+                <div class="hero-visual" role="img" aria-label="SecurAware readiness dashboard preview">
+                    <div class="visual-glow"></div><div class="dashboard-card"><div class="dashboard-top"><span><i></i> Readiness overview</span><small>LIVE</small></div><div class="score-row"><div><span>Human readiness score</span><strong>84<small>/100</small></strong></div><span class="trend">+12%</span></div><div class="score-track"><i></i></div><div class="chart-label"><span>Readiness signals</span><span>Last 6 months</span></div><div class="chart" aria-hidden="true"><i style="height:34%"></i><i style="height:48%"></i><i style="height:43%"></i><i style="height:61%"></i><i style="height:72%"></i><i style="height:86%"></i></div></div>
+                    <div class="signal-card signal-card-top"><span class="signal-icon"><svg viewBox="0 0 20 20" fill="none"><path d="M4 10.5 8 14l8-9"/></svg></span><span><b>Simulation complete</b><small>Response confidence improved</small></span></div><div class="signal-card signal-card-bottom"><span><small>Learning gain</small><b>+28</b></span><div class="mini-ring"><span>92%</span></div></div>
                 </div>
-            </div>
-        </section>
+            </section>
 
-        <div class="beam max-w-7xl mx-auto"></div>
+            <section class="capability-section"><div class="section-shell capability-grid"><article v-for="capability in capabilities" :key="capability[0]" class="capability-card"><span>{{ capability[0] }}</span><h2 class="font-display">{{ capability[1] }}</h2><p>{{ capability[2] }}</p></article></div></section>
 
-        <!-- Features -->
-        <section id="features" class="py-20 px-6 lg:px-8">
-            <div class="max-w-7xl mx-auto">
-                <div class="text-center mb-12">
-                    <h2 class="font-display text-4xl font-bold t-ink mb-4">Fitur Utama Platform</h2>
-                    <p class="text-lg t-muted max-w-2xl mx-auto">
-                        Modul lengkap untuk membangun awareness keamanan siber yang terstruktur dan terukur
-                    </p>
-                </div>
+            <section id="features" class="content-section section-shell" aria-labelledby="features-title">
+                <div class="section-heading"><p class="eyebrow"><span></span> Key features</p><h2 id="features-title" class="font-display">One platform for stronger security behavior and readiness.</h2><p>Connect learning, simulation, exercises, and insight in one coherent experience.</p></div>
+                <div class="feature-grid"><article v-for="(feature, index) in features" :key="feature[0]" class="feature-card"><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V7l8-4 8 4v12l-8 3-8-3Z"/><path d="m8 13 2.5 2.5L16 10"/></svg></span><span class="feature-number">0{{ index + 1 }}</span><h3 class="font-display">{{ feature[0] }}</h3><p>{{ feature[1] }}</p></article></div>
+            </section>
 
-                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <div class="card p-6 fade-in">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Training Modules</h3>
-                        <p class="text-sm t-muted">Konten kurasi berbasis skenario dunia nyata untuk meningkatkan awareness</p>
-                    </div>
+            <section id="how-it-works" class="process-section" aria-labelledby="process-title"><div class="section-shell"><div class="section-heading process-heading"><div><p class="eyebrow"><span></span> How it works</p><h2 id="process-title" class="font-display">A practical path from awareness to readiness.</h2></div><p>Build capability through a connected cycle of learning, practice, evaluation, and improvement.</p></div><ol class="process-list"><li v-for="(step, index) in steps" :key="step[0]"><span class="step-number">{{ String(index + 1).padStart(2, '0') }}</span><span class="step-line" aria-hidden="true"></span><div><h3 class="font-display">{{ step[0] }}</h3><p>{{ step[1] }}</p></div></li></ol></div></section>
 
-                    <div class="card p-6 fade-in" style="animation-delay: 0.05s">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">CBT Quiz dengan Timer</h3>
-                        <p class="text-sm t-muted">Computer-Based Test dengan batas waktu dan scoring server-side</p>
-                    </div>
+            <section id="plans" class="content-section section-shell" aria-labelledby="plans-title"><div class="section-heading centered"><p class="eyebrow"><span></span> Plans</p><h2 id="plans-title" class="font-display">Choose the right starting point.</h2><p>Explore a four-tier program structure. Final commercial terms are confirmed with your organization.</p></div><div class="plans-grid"><article v-for="(plan, index) in plans" :key="plan[0]" class="plan-card" :class="{ featured: index === 1 }"><span v-if="index === 1" class="plan-badge">Recommended</span><p class="plan-kicker">{{ String(index + 1).padStart(2, '0') }} / PROGRAM</p><h3 class="font-display">{{ plan[0] }}</h3><p>{{ plan[1] }}</p><ul><li v-for="item in plan[2]" :key="item"><svg viewBox="0 0 20 20" fill="none"><path d="m4 10 4 4 8-8"/></svg>{{ item }}</li></ul><Link :href="trialHref" class="plan-action">{{ trialLabel }}<span aria-hidden="true">→</span></Link></article></div><p class="plan-note">Package names reflect existing product data. Pricing and final entitlements are not published on this page.</p></section>
 
-                    <div class="card p-6 fade-in" style="animation-delay: 0.1s">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Tabletop Exercise</h3>
-                        <p class="text-sm t-muted">Simulasi 4 fase respons insiden untuk melatih tim keamanan</p>
-                    </div>
+            <section id="security" class="security-section" aria-labelledby="security-title"><div class="section-shell security-layout"><div class="security-intro"><p class="eyebrow"><span></span> Security & ethics</p><h2 id="security-title" class="font-display">Trust is part of the platform architecture.</h2><p>Safeguards are designed into how access, data boundaries, results, and awareness activities are handled.</p><div class="security-seal" aria-hidden="true"><svg viewBox="0 0 80 80" fill="none"><path d="M40 7 66 17v18c0 16-10.7 27.4-26 33-15.3-5.6-26-17-26-33V17L40 7Z"/><path d="m28 39 8 8 17-19"/></svg></div></div><div class="security-list"><article v-for="(item, index) in security" :key="item[0]"><span>{{ String(index + 1).padStart(2, '0') }}</span><div><h3 class="font-display">{{ item[0] }}</h3><p>{{ item[1] }}</p></div></article></div></div></section>
 
-                    <div class="card p-6 fade-in" style="animation-delay: 0.15s">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Case Study</h3>
-                        <p class="text-sm t-muted">Studi kasus interaktif dengan keputusan bercabang dan feedback kontekstual</p>
-                    </div>
-
-                    <div class="card p-6 fade-in" style="animation-delay: 0.2s">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">CTF Challenge</h3>
-                        <p class="text-sm t-muted">Capture The Flag untuk praktisi keamanan tingkat lanjut</p>
-                    </div>
-
-                    <div class="card p-6 fade-in" style="animation-delay: 0.25s">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Reports & Awareness Score</h3>
-                        <p class="text-sm t-muted">Laporan ekspor dan skor awareness 5 komponen yang transparan</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <div class="beam max-w-7xl mx-auto"></div>
-
-        <!-- How it Works -->
-        <section id="how-it-works" class="py-20 px-6 lg:px-8">
-            <div class="max-w-7xl mx-auto">
-                <div class="text-center mb-12">
-                    <h2 class="font-display text-4xl font-bold t-ink mb-4">Cara Kerja</h2>
-                    <p class="text-lg t-muted max-w-2xl mx-auto">
-                        Alur lengkap dari setup hingga monitoring awareness keamanan organisasi
-                    </p>
-                </div>
-
-                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <div class="text-center fade-in">
-                        <div class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center font-display text-2xl font-bold" style="background: var(--brand-soft); color: var(--brand)">1</div>
-                        <h3 class="font-display font-bold t-ink mb-2">Setup Platform</h3>
-                        <p class="text-sm t-muted">Super admin mengatur Package, konten, dan entitlements</p>
-                    </div>
-
-                    <div class="text-center fade-in" style="animation-delay: 0.1s">
-                        <div class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center font-display text-2xl font-bold" style="background: var(--brand-soft); color: var(--brand)">2</div>
-                        <h3 class="font-display font-bold t-ink mb-2">Assign Training</h3>
-                        <p class="text-sm t-muted">Tenant admin menugaskan modul pelatihan ke user</p>
-                    </div>
-
-                    <div class="text-center fade-in" style="animation-delay: 0.2s">
-                        <div class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center font-display text-2xl font-bold" style="background: var(--brand-soft); color: var(--brand)">3</div>
-                        <h3 class="font-display font-bold t-ink mb-2">Complete Modules</h3>
-                        <p class="text-sm t-muted">User mengikuti training, quiz, case study, dan TTX</p>
-                    </div>
-
-                    <div class="text-center fade-in" style="animation-delay: 0.3s">
-                        <div class="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center font-display text-2xl font-bold" style="background: var(--brand-soft); color: var(--brand)">4</div>
-                        <h3 class="font-display font-bold t-ink mb-2">Monitor & Report</h3>
-                        <p class="text-sm t-muted">Organisasi memantau skor awareness dan risk tier</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <div class="beam max-w-7xl mx-auto"></div>
-
-        <!-- packages -->
-        <section id="packages" class="py-20 px-6 lg:px-8">
-            <div class="max-w-7xl mx-auto">
-                <div class="text-center mb-12">
-                    <h2 class="font-display text-4xl font-bold t-ink mb-4">Paket Langganan</h2>
-                    <p class="text-lg t-muted max-w-2xl mx-auto">
-                        Pilih paket yang sesuai dengan kebutuhan organisasi Anda
-                    </p>
-                </div>
-
-                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <div class="card p-6 fade-in">
-                        <h3 class="font-display font-bold text-xl t-ink mb-2">Starter</h3>
-                        <p class="text-sm t-muted mb-6">Training dasar dengan modul kurasi</p>
-                        <ul class="space-y-2 text-sm t-muted mb-6">
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Training modules</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>CBT quiz dasar</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Awareness score</span>
-                            </li>
-                        </ul>
-                        <button class="btn btn-secondary w-full">Hubungi Admin</button>
-                    </div>
-
-                    <div class="card p-6 fade-in" style="animation-delay: 0.1s">
-                        <h3 class="font-display font-bold text-xl t-ink mb-2">Pro</h3>
-                        <p class="text-sm t-muted mb-6">Semua modul dan reports export</p>
-                        <ul class="space-y-2 text-sm t-muted mb-6">
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Semua fitur Starter</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Case studies</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Tabletop exercise</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Reports export</span>
-                            </li>
-                        </ul>
-                        <button class="btn btn-primary w-full">Ajukan Upgrade</button>
-                    </div>
-
-                    <div class="card p-6 fade-in" style="animation-delay: 0.2s">
-                        <h3 class="font-display font-bold text-xl t-ink mb-2">Enterprise</h3>
-                        <p class="text-sm t-muted mb-6">Semua fitur termasuk CTF</p>
-                        <ul class="space-y-2 text-sm t-muted mb-6">
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Semua fitur Pro</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>CTF challenges</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Advanced analytics</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Priority support</span>
-                            </li>
-                        </ul>
-                        <button class="btn btn-primary w-full">Ajukan Upgrade</button>
-                    </div>
-
-                    <div class="card p-6 fade-in" style="animation-delay: 0.3s">
-                        <h3 class="font-display font-bold text-xl t-ink mb-2">Custom</h3>
-                        <p class="text-sm t-muted mb-6">Fitur dan modul fleksibel</p>
-                        <ul class="space-y-2 text-sm t-muted mb-6">
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Custom modules</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Fitur pilihan</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>Dedicated support</span>
-                            </li>
-                            <li class="flex items-start gap-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-shrink-0" style="color: var(--ok)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                </svg>
-                                <span>On-premise option</span>
-                            </li>
-                        </ul>
-                        <button class="btn btn-secondary w-full">Hubungi Admin</button>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <div class="beam max-w-7xl mx-auto"></div>
-
-        <!-- Security & Ethics -->
-        <section id="security" class="py-20 px-6 lg:px-8">
-            <div class="max-w-7xl mx-auto">
-                <div class="text-center mb-12">
-                    <h2 class="font-display text-4xl font-bold t-ink mb-4">Keamanan & Etika</h2>
-                    <p class="text-lg t-muted max-w-2xl mx-auto">
-                        Dibangun dengan prinsip keamanan dan privasi sejak awal
-                    </p>
-                </div>
-
-                <div class="grid md:grid-cols-2 gap-6">
-                    <div class="card p-6 fade-in">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Multi-Tenant Isolation</h3>
-                        <p class="text-sm t-muted">Row-Level Security (RLS) di PostgreSQL memastikan data tenant terisolasi penuh</p>
-                    </div>
-
-                    <div class="card p-6 fade-in" style="animation-delay: 0.1s">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Server-Side Scoring</h3>
-                        <p class="text-sm t-muted">Semua scoring dan validasi dilakukan server-side untuk mencegah manipulasi</p>
-                    </div>
-
-                    <div class="card p-6 fade-in" style="animation-delay: 0.2s">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Role-Based Access</h3>
-                        <p class="text-sm t-muted">Kontrol akses berbasis role: SuperAdmin, TenantAdmin, dan User dengan policy ketat</p>
-                    </div>
-
-                    <div class="card p-6 fade-in" style="animation-delay: 0.3s">
-                        <div class="w-10 h-10 rounded-lg mb-4 flex items-center justify-center" style="background: var(--brand-soft)">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" style="color: var(--brand)" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                        </div>
-                        <h3 class="font-display font-bold text-lg t-ink mb-2">Privasi & Etika</h3>
-                        <p class="text-sm t-muted">Tidak menyimpan data sensitif simulasi; awareness diukur dari partisipasi, bukan penipuan</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Final CTA -->
-        <section class="py-20 px-6 lg:px-8">
-            <div class="max-w-4xl mx-auto text-center">
-                <h2 class="font-display text-4xl font-bold t-ink mb-4">
-                    Siap meningkatkan awareness keamanan organisasi Anda?
-                </h2>
-                <p class="text-lg t-muted mb-8">
-                    Mulai bangun budaya keamanan siber yang terukur dengan platform kami
-                </p>
-                <Link :href="ctaHref" class="btn btn-primary">
-                    {{ ctaText }}
-                </Link>
-            </div>
-        </section>
-
-        <!-- Footer -->
-        <footer class="py-8 px-6 lg:px-8 b-line border-t">
-            <div class="max-w-7xl mx-auto text-center">
-                <p class="text-sm t-muted">
-                    Security Awareness Platform — Bangun budaya keamanan siber yang terukur
-                </p>
-            </div>
-        </footer>
+            <section class="final-cta" aria-labelledby="final-cta-title"><div class="section-shell final-cta-inner"><div><p class="eyebrow"><span></span> Build readiness today</p><h2 id="final-cta-title" class="font-display">Strengthen Human Awareness. Build Incident Readiness.</h2><p>Build a stronger security culture through adaptive learning, simulations, and measurable readiness insights.</p></div><Link :href="trialHref" class="primary-button light">{{ trialLabel }}<svg viewBox="0 0 20 20" fill="none"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></Link></div></section>
+        </main>
+        <footer class="site-footer"><div class="section-shell footer-inner"><div class="brand footer-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none"><path d="M14 2.5 24 6.4v6.8c0 6.1-4.1 10.5-10 12.3-5.9-1.8-10-6.2-10-12.3V6.4L14 2.5Z"/><path d="m9.3 14 3.1 3.1 6.6-7"/></svg></span><span>Secur<span>Aware</span></span></div><p>Security Awareness &amp; Incident Readiness Platform</p><p>© {{ new Date().getFullYear() }} SecurAware</p></div></footer>
     </div>
 </template>
+
+<style scoped>
+.public-page{--public-accent:var(--brand-mid);--public-accent-strong:var(--brand);--public-panel:var(--surface);--public-panel-alt:var(--surface-2);--public-border:var(--line);min-height:100vh;overflow:hidden;color:var(--ink);background:var(--bg)}
+.section-shell{width:min(calc(100% - 48px),1180px);margin-inline:auto}.site-header{position:fixed;inset:0 0 auto;z-index:50;border-bottom:1px solid var(--public-border);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(18px)}.nav-shell{position:relative;width:min(calc(100% - 48px),1180px);height:76px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0;border:0;color:var(--ink);background:none;font-size:19px;font-weight:800;letter-spacing:-.04em}.brand>span:last-child>span{color:var(--public-accent)}.brand-mark{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;color:var(--white);background:linear-gradient(145deg,var(--public-accent),var(--public-accent-strong));box-shadow:0 8px 25px color-mix(in srgb,var(--brand) 30%,transparent)}.brand-mark svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.8}.desktop-nav{display:flex;align-items:center;gap:28px;margin-left:auto}.desktop-nav button,.mobile-nav button,.mobile-nav a{min-height:44px;padding:0 3px;border:0;color:var(--muted);background:none;font-size:14px;font-weight:600;transition:color .18s ease}.desktop-nav button:hover,.desktop-nav button:focus-visible,.mobile-nav button:hover,.mobile-nav button:focus-visible,.mobile-nav a:hover,.mobile-nav a:focus-visible{color:var(--ink)}.nav-actions{display:flex;align-items:center;gap:13px}.icon-button,.menu-button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;color:var(--muted);background:transparent;transition:color .18s ease,background .18s ease,transform .18s ease}.icon-button:hover,.icon-button:focus-visible,.menu-button:hover,.menu-button:focus-visible{color:var(--ink);background:var(--public-panel-alt)}.icon-button:active,.menu-button:active{transform:scale(.96)}.icon-button svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}.sign-in-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 19px;border:1px solid var(--public-border);border-radius:12px;color:var(--ink);font-size:14px;font-weight:700;transition:border-color .18s ease,background .18s ease,transform .18s ease}.sign-in-link:hover,.sign-in-link:focus-visible{border-color:var(--public-accent);background:var(--public-panel-alt)}.sign-in-link:active{transform:translateY(1px)}.menu-button{display:none}.menu-button span{display:block;width:20px;height:1.5px;background:currentColor}.menu-button span+span{margin-top:5px}.mobile-nav{position:absolute;top:75px;left:0;right:0;display:flex;flex-direction:column;padding:14px 24px 22px;border-bottom:1px solid var(--public-border);background:var(--bg)}
+.hero{min-height:760px;padding-top:145px;padding-bottom:80px;display:grid;grid-template-columns:1.02fr .98fr;align-items:center;gap:72px}.hero-copy{position:relative;z-index:2}.eyebrow{display:flex;align-items:center;gap:9px;margin:0 0 18px;color:var(--public-accent);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.eyebrow>span{width:22px;height:2px;background:currentColor}.hero h1{max-width:700px;margin:0;font-size:clamp(3.1rem,5vw,5rem);line-height:.98;letter-spacing:-.065em}.hero h1 em{color:var(--public-accent);font-style:normal}.hero-description{max-width:610px;margin:26px 0 31px;color:var(--muted);font-size:18px;line-height:1.72}.hero-actions{display:flex;flex-wrap:wrap;gap:13px}.primary-button,.secondary-button{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 22px;border-radius:12px;font-size:14px;font-weight:800;transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}.primary-button{gap:13px;border:1px solid transparent;color:var(--white);background:linear-gradient(135deg,var(--public-accent-strong),var(--public-accent))}.primary-button svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.8}.primary-button:hover,.primary-button:focus-visible{box-shadow:0 14px 35px color-mix(in srgb,var(--brand) 32%,transparent);transform:translateY(-2px)}.primary-button:active,.secondary-button:active{transform:translateY(1px)}.secondary-button{border:1px solid var(--public-border);color:var(--ink);background:var(--public-panel)}.secondary-button:hover,.secondary-button:focus-visible{border-color:var(--public-accent);background:var(--public-panel-alt)}.trust-line{display:flex;flex-wrap:wrap;gap:24px;margin-top:31px;color:var(--muted);font-size:12px}.trust-line span{display:flex;align-items:center;gap:7px}.trust-line svg{width:17px;height:17px;stroke:var(--ok);stroke-width:1.7}.hero-visual{position:relative;min-height:470px}.visual-glow{position:absolute;inset:5% -15% -5% 0;background:radial-gradient(circle at 45% 45%,color-mix(in srgb,var(--brand) 30%,transparent),transparent 64%);filter:blur(18px)}.dashboard-card{position:absolute;inset:50px 8px 35px 15px;padding:28px;border:1px solid var(--public-border);border-radius:28px;background:color-mix(in srgb,var(--public-panel) 92%,transparent);box-shadow:0 28px 80px rgba(0,0,0,.26);transform:perspective(900px) rotateY(-6deg) rotateX(2deg)}.dashboard-top,.score-row,.chart-label{display:flex;align-items:center;justify-content:space-between}.dashboard-top{padding-bottom:22px;border-bottom:1px solid var(--public-border);color:var(--muted);font-size:12px;font-weight:700}.dashboard-top span{display:flex;align-items:center;gap:8px}.dashboard-top i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 5px var(--ok-bg)}.dashboard-top small{color:var(--ok);font-size:10px;letter-spacing:.14em}.score-row{margin:32px 0 17px}.score-row>div>span{display:block;margin-bottom:8px;color:var(--muted);font-size:12px}.score-row strong{font-size:54px;line-height:1;letter-spacing:-.07em}.score-row strong small{margin-left:6px;color:var(--muted);font-size:15px;letter-spacing:0}.trend{padding:7px 10px;border-radius:999px;color:var(--ok);background:var(--ok-bg);font-size:12px;font-weight:800}.score-track{height:6px;border-radius:999px;background:var(--public-panel-alt);overflow:hidden}.score-track i{display:block;width:84%;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--public-accent-strong),var(--public-accent))}.chart-label{margin-top:31px;color:var(--muted);font-size:11px}.chart{height:110px;margin-top:18px;display:flex;align-items:flex-end;gap:11px;border-bottom:1px solid var(--public-border)}.chart i{flex:1;border-radius:5px 5px 0 0;background:linear-gradient(180deg,var(--public-accent),color-mix(in srgb,var(--brand) 20%,transparent))}.signal-card{position:absolute;display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--public-border);border-radius:17px;background:var(--public-panel);box-shadow:0 15px 35px rgba(0,0,0,.2)}.signal-card-top{top:10px;right:-22px}.signal-card-bottom{left:-17px;bottom:2px;min-width:205px;justify-content:space-between}.signal-card b,.signal-card small{display:block}.signal-card b{font-size:13px}.signal-card small{margin-top:3px;color:var(--muted);font-size:10px}.signal-icon{display:grid;place-items:center;width:35px;height:35px;border-radius:11px;color:var(--ok);background:var(--ok-bg)}.signal-icon svg{width:19px;stroke:currentColor;stroke-width:2}.signal-card-bottom>span>b{margin-top:2px;color:var(--public-accent);font-size:25px}.mini-ring{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:conic-gradient(var(--ok) 92%,var(--public-panel-alt) 0);position:relative}.mini-ring:after{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--public-panel)}.mini-ring span{position:relative;z-index:1;font-size:10px;font-weight:800}
+.capability-section{border-block:1px solid var(--public-border);background:var(--public-panel-alt)}.capability-grid{display:grid;grid-template-columns:repeat(3,1fr)}.capability-card{padding:39px 35px 39px 0}.capability-card+article{padding-left:35px;border-left:1px solid var(--public-border)}.capability-card>span,.feature-number,.plan-kicker{color:var(--public-accent);font-size:11px;font-weight:800;letter-spacing:.12em}.capability-card h2{margin:22px 0 11px;font-size:21px;line-height:1.18}.capability-card p,.feature-card p,.section-heading>p:last-child,.process-list p,.plan-card>p,.security-intro>p:last-of-type,.security-list p,.final-cta-inner>div>p:last-child{margin:0;color:var(--muted);font-size:14px;line-height:1.7}.content-section{padding-block:108px}.section-heading{max-width:750px;margin-bottom:48px}.section-heading h2{margin:0;font-size:clamp(2.45rem,4.2vw,4rem);line-height:1.04;letter-spacing:-.055em}.section-heading>p:last-child{max-width:580px;margin-top:17px;font-size:16px}.section-heading.centered{margin-inline:auto;text-align:center}.section-heading.centered .eyebrow{justify-content:center}.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.feature-card{position:relative;min-height:245px;padding:26px;border:1px solid var(--public-border);border-radius:22px;background:var(--public-panel);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}.feature-card:hover{border-color:color-mix(in srgb,var(--public-accent) 55%,var(--public-border));box-shadow:0 18px 45px rgba(0,0,0,.12);transform:translateY(-4px)}.feature-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;color:var(--public-accent);background:var(--brand-soft)}.feature-icon svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.feature-number{position:absolute;top:29px;right:26px;color:var(--muted)}.feature-card h3{margin:34px 0 10px;font-size:20px}.process-section{padding-block:106px;background:var(--public-panel-alt)}.process-heading{max-width:none;display:grid;grid-template-columns:1.3fr .7fr;gap:80px;align-items:end}.process-heading>p{margin-bottom:7px}.process-list{display:grid;grid-template-columns:repeat(4,1fr);margin:65px 0 0;padding:0;list-style:none}.process-list li{position:relative;padding-right:28px}.step-number{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--public-accent);border-radius:50%;color:var(--public-accent);background:var(--public-panel-alt);font-size:12px;font-weight:800}.step-line{position:absolute;top:22px;left:44px;right:0;height:1px;background:var(--public-border)}.process-list li:last-child .step-line{display:none}.process-list h3{margin:27px 0 10px;font-size:19px}.plans-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;align-items:stretch}.plan-card{position:relative;display:flex;flex-direction:column;min-height:420px;padding:29px 24px;border:1px solid var(--public-border);border-radius:22px;background:var(--public-panel);transition:transform .18s ease,border-color .18s ease}.plan-card:hover{border-color:var(--public-accent);transform:translateY(-4px)}.plan-card.featured{border-color:var(--public-accent);background:linear-gradient(180deg,var(--brand-soft),var(--public-panel) 42%)}.plan-badge{position:absolute;top:-13px;right:20px;padding:6px 10px;border-radius:999px;color:var(--white);background:var(--public-accent-strong);font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.plan-card h3{margin:25px 0 12px;font-size:27px}.plan-card ul{margin:27px 0 28px;padding:22px 0 0;border-top:1px solid var(--public-border);list-style:none}.plan-card li{display:flex;gap:9px;margin:10px 0;color:var(--muted);font-size:13px;line-height:1.45}.plan-card li svg{flex:none;width:17px;height:17px;stroke:var(--ok);stroke-width:2}.plan-action{display:flex;align-items:center;justify-content:space-between;min-height:46px;margin-top:auto;padding:0 15px;border:1px solid var(--public-border);border-radius:11px;color:var(--ink);font-size:13px;font-weight:800;transition:background .18s ease,border-color .18s ease}.plan-action:hover,.plan-action:focus-visible{border-color:var(--public-accent);background:var(--public-panel-alt)}.plan-note{margin:21px 0 0;text-align:center;color:var(--muted);font-size:12px}.security-section{padding-block:108px;border-block:1px solid var(--public-border);background:var(--public-panel-alt)}.security-layout{display:grid;grid-template-columns:.82fr 1.18fr;gap:92px}.security-intro h2{max-width:510px;margin:0 0 20px;font-size:clamp(2.5rem,4.4vw,4.25rem);line-height:1.02;letter-spacing:-.06em}.security-intro>p:last-of-type{max-width:480px;font-size:16px}.security-seal{display:grid;place-items:center;width:120px;height:120px;margin-top:48px;border:1px solid var(--public-border);border-radius:31px;color:var(--public-accent);background:var(--public-panel);transform:rotate(-5deg)}.security-seal svg{width:72px;height:72px;stroke:currentColor;stroke-width:1.5}.security-list{border-top:1px solid var(--public-border)}.security-list article{display:grid;grid-template-columns:42px 1fr;gap:17px;padding:27px 0;border-bottom:1px solid var(--public-border)}.security-list>article>span{padding-top:5px;color:var(--public-accent);font-size:11px;font-weight:800}.security-list h3{margin:0 0 8px;font-size:19px}.final-cta{position:relative;padding-block:92px;color:var(--white);background:linear-gradient(125deg,var(--brand-strong),var(--brand),var(--brand-mid));overflow:hidden}.final-cta:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(100deg,#000,transparent)}.final-cta-inner{position:relative;display:grid;grid-template-columns:1fr auto;align-items:end;gap:50px}.final-cta .eyebrow{color:rgba(255,255,255,.78)}.final-cta h2{max-width:780px;margin:0 0 18px;color:var(--white);font-size:clamp(2.6rem,4.4vw,4.5rem);line-height:1.02;letter-spacing:-.06em}.final-cta-inner>div>p:last-child{max-width:650px;color:rgba(255,255,255,.8);font-size:16px}.primary-button.light{flex:none;color:var(--brand-strong);background:var(--white)}.site-footer{background:var(--bg)}.footer-inner{min-height:112px;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:35px}.footer-brand{font-size:17px}.footer-brand .brand-mark{width:31px;height:31px;border-radius:9px}.footer-brand .brand-mark svg{width:20px}.site-footer p{margin:0;color:var(--muted);font-size:12px}
+@media(max-width:980px){.desktop-nav{display:none}.menu-button{display:block}.hero{grid-template-columns:1fr;gap:35px;padding-top:130px}.hero-copy{max-width:760px}.hero-visual{min-height:440px}.feature-grid{grid-template-columns:repeat(2,1fr)}.process-heading,.security-layout{grid-template-columns:1fr;gap:30px}.process-list{grid-template-columns:repeat(2,1fr);gap:42px 0}.process-list li:nth-child(2) .step-line{display:none}.plans-grid{grid-template-columns:repeat(2,1fr);gap:18px}.security-seal{display:none}.final-cta-inner{grid-template-columns:1fr;align-items:start}.footer-inner{grid-template-columns:1fr auto}.footer-inner>p:nth-child(2){grid-column:1 / -1;grid-row:2}}
+@media(max-width:680px){.section-shell,.nav-shell{width:min(calc(100% - 32px),1180px)}.nav-shell{height:68px}.sign-in-link{display:none}.mobile-nav{top:67px}.hero{min-height:auto;padding-top:112px;padding-bottom:58px}.hero h1{font-size:clamp(2.7rem,13vw,4rem)}.hero-description{font-size:16px}.hero-actions{align-items:stretch;flex-direction:column}.hero-actions>*{width:100%}.trust-line{gap:12px;flex-direction:column}.hero-visual{min-height:365px;margin-inline:-8px}.dashboard-card{inset:38px 0 30px;padding:22px;transform:none}.score-row strong{font-size:44px}.chart{height:84px}.signal-card-top{top:0;right:-4px}.signal-card-bottom{left:-4px;bottom:0}.capability-grid{grid-template-columns:1fr}.capability-card,.capability-card+article{padding:30px 0;border-left:0}.capability-card+article{border-top:1px solid var(--public-border)}.content-section,.process-section,.security-section{padding-block:78px}.section-heading h2,.security-intro h2{font-size:clamp(2.25rem,11vw,3.3rem)}.feature-grid,.plans-grid{grid-template-columns:1fr}.feature-card{min-height:220px}.process-list{grid-template-columns:1fr;gap:0}.process-list li{display:grid;grid-template-columns:44px 1fr;gap:18px;padding:0 0 35px}.process-list h3{margin:4px 0 8px}.step-line{top:44px;left:22px;bottom:0;width:1px;height:auto}.process-list li:nth-child(2) .step-line{display:block}.process-list li:last-child .step-line{display:none}.plan-card{min-height:390px}.security-layout{gap:38px}.security-list article{grid-template-columns:32px 1fr}.final-cta{padding-block:72px}.final-cta h2{font-size:clamp(2.45rem,11vw,3.5rem)}.primary-button.light{width:100%}.footer-inner{padding-block:26px;grid-template-columns:1fr}.footer-inner>p:nth-child(2){grid-column:auto;grid-row:auto}}
+@media(prefers-reduced-motion:reduce){.feature-card:hover,.plan-card:hover,.primary-button:hover{transform:none}}
+</style>
