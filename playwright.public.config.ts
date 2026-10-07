@@ -21,8 +21,13 @@ export default defineConfig({
     {
       command: 'php artisan serve --host=127.0.0.1 --port=8002',
       url: 'http://127.0.0.1:8002',
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 30_000,
+      env: {
+        APP_ENV: 'testing',
+        DB_DATABASE: 'awareness_testing',
+        MAIL_MAILER: 'array',
+      },
     },
   ],
 });

@@ -20,15 +20,15 @@ class VerifyEmailController extends Controller
             return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
         }
 
-        $activated = DB::transaction(function () use ($request, $activation): bool {
+        [$verified, $activated] = DB::transaction(function () use ($request, $activation): array {
             if (! $request->user()->markEmailAsVerified()) {
-                return false;
+                return [false, false];
             }
 
-            return $activation->activate($request->user());
+            return [true, $activation->activate($request->user())];
         });
 
-        if ($request->user()->hasVerifiedEmail()) {
+        if ($verified) {
             event(new Verified($request->user()));
         }
 

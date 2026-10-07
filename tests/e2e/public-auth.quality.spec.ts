@@ -50,7 +50,7 @@ for (const viewport of viewports) {
   });
 }
 
-test('public navigation, theme, keyboard focus, and fail-closed signup work', async ({ page }) => {
+test('public navigation, theme, keyboard focus, and signup validation work', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
 
@@ -70,14 +70,29 @@ test('public navigation, theme, keyboard focus, and fail-closed signup work', as
   await page.getByLabel('Full Name').fill('Preview User');
   await page.getByLabel('Work Email').fill('preview@example.test');
   await page.getByLabel('Password', { exact: true }).fill('not-submitted-password');
-  await page.getByLabel('Confirm Password').fill('not-submitted-password');
+  await page.getByLabel('Confirm Password').fill('different-password');
   await page.getByRole('button', { name: 'Create Account & Start Free Trial' }).click();
-  await expect(page.getByRole('status')).toContainText('not submitted or stored');
+  await expect(page.getByText('Konfirmasi kata sandi tidak cocok.')).toBeVisible();
   await expect(page).toHaveURL(/\/login\?view=signup/);
 
   await page.getByRole('tab', { name: 'Sign In' }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Sign Up' })).toBeFocused();
+});
+
+test('successful signup reaches the verification-next state', async ({ page }) => {
+  const email = `public-trial-${Date.now()}@example.test`;
+
+  await page.goto('/login?view=signup');
+  await page.getByLabel('Full Name').fill('Public Trial QA');
+  await page.getByLabel('Work Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('Browser-Secure-Password-123');
+  await page.getByLabel('Confirm Password').fill('Browser-Secure-Password-123');
+  await page.getByRole('button', { name: 'Create Account & Start Free Trial' }).click();
+
+  await expect(page).toHaveURL(/\/verify-email/);
+  await expect(page.getByRole('button', { name: 'Resend Verification Email' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
 test('landing and authentication have no serious accessibility violations', async ({ page }) => {
