@@ -71,6 +71,37 @@ return new class extends Migration
             FOR EACH ROW EXECUTE FUNCTION prevent_published_learning_item_mutation()
         SQL);
 
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION prevent_course_curriculum_reparenting()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                IF TG_TABLE_NAME = 'course_modules'
+                    AND OLD.course_version_id IS DISTINCT FROM NEW.course_version_id THEN
+                    RAISE EXCEPTION 'Course Modules cannot be moved between Course Versions.' USING ERRCODE = '23514';
+                END IF;
+
+                IF TG_TABLE_NAME = 'learning_items'
+                    AND OLD.course_module_id IS DISTINCT FROM NEW.course_module_id THEN
+                    RAISE EXCEPTION 'Learning Items cannot be moved between Course Modules.' USING ERRCODE = '23514';
+                END IF;
+
+                RETURN NEW;
+            END;
+            $$
+        SQL);
+        DB::statement(<<<'SQL'
+            CREATE TRIGGER course_modules_owner_immutable
+            BEFORE UPDATE OF course_version_id ON course_modules
+            FOR EACH ROW EXECUTE FUNCTION prevent_course_curriculum_reparenting()
+        SQL);
+        DB::statement(<<<'SQL'
+            CREATE TRIGGER learning_items_owner_immutable
+            BEFORE UPDATE OF course_module_id ON learning_items
+            FOR EACH ROW EXECUTE FUNCTION prevent_course_curriculum_reparenting()
+        SQL);
+
         DB::statement('ALTER TABLE learning_items ENABLE ROW LEVEL SECURITY');
         DB::statement(<<<'SQL'
             CREATE POLICY learning_items_platform_authoring ON learning_items
@@ -100,7 +131,9 @@ return new class extends Migration
 
     public function down(): void
     {
+        DB::statement('DROP TRIGGER IF EXISTS course_modules_owner_immutable ON course_modules');
         Schema::dropIfExists('learning_items');
+        DB::statement('DROP FUNCTION IF EXISTS prevent_course_curriculum_reparenting()');
         DB::statement('DROP FUNCTION IF EXISTS prevent_published_learning_item_mutation()');
     }
 };

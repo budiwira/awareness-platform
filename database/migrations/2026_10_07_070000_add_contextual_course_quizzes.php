@@ -105,6 +105,11 @@ return new class extends Migration
             DECLARE
                 version_state varchar(20);
             BEGIN
+                IF TG_OP = 'UPDATE'
+                    AND OLD.course_version_id IS DISTINCT FROM NEW.course_version_id THEN
+                    RAISE EXCEPTION 'Course Quiz version ownership cannot be changed after creation.' USING ERRCODE = '23514';
+                END IF;
+
                 IF TG_OP IN ('UPDATE', 'DELETE') THEN
                     IF OLD.course_version_id IS NOT NULL THEN
                         SELECT state INTO version_state FROM course_versions WHERE id = OLD.course_version_id;

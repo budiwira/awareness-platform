@@ -14,6 +14,7 @@ test('learning items enforce type order duration and required defaults', functio
     $creator = User::factory()->superAdmin()->create();
     [, , $moduleA] = curriculumDraft($creator);
     [, , $moduleB] = curriculumDraft($creator);
+    $moduleB->update(['position' => 2]);
     $first = curriculumArticle($moduleA);
     $other = curriculumArticle($moduleB);
 
@@ -47,6 +48,13 @@ test('learning items enforce type order duration and required defaults', functio
         'title' => 'Posisi duplikat',
         'position' => 1,
     ]));
+
+    curriculumRejects(fn () => DB::table('learning_items')
+        ->where('id', $first->id)
+        ->update(['course_module_id' => $moduleB->id]));
+    curriculumRejects(fn () => DB::table('course_modules')
+        ->where('id', $moduleA->id)
+        ->update(['course_version_id' => $moduleB->course_version_id]));
 });
 
 test('deferred database invariant accepts exactly one matching subtype', function (string $type) {

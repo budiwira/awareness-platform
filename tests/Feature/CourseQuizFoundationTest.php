@@ -102,6 +102,10 @@ test('quiz placement enforces purpose attempts uniqueness and same Course Versio
         DB::statement('SET CONSTRAINTS ALL DEFERRED');
     });
 
+    curriculumRejects(fn () => DB::table('quizzes')
+        ->where('id', $quizA->id)
+        ->update(['course_version_id' => $versionB->id]));
+
     foreach ([
         [$versionB->id, null, 'knowledge_check', 1],
         [null, $legacyQuiz, 'knowledge_check', 1],

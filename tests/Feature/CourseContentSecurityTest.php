@@ -98,6 +98,7 @@ test('course article model removes non-course image sources and stores canonical
 test('media metadata constraints reject invalid kind size hash key and duplicates', function () {
     $creator = User::factory()->superAdmin()->create();
     [, $version] = curriculumDraft($creator);
+    [, $otherVersion] = curriculumDraft($creator);
     $asset = curriculumAsset($version->id, $creator, 'image', 'course/safe/image.png');
 
     foreach ([
@@ -121,6 +122,9 @@ test('media metadata constraints reject invalid kind size hash key and duplicate
     }
 
     curriculumRejects(fn () => curriculumAsset($version->id, $creator, 'image', $asset->storage_key));
+    curriculumRejects(fn () => DB::table('media_assets')
+        ->where('id', $asset->id)
+        ->update(['course_version_id' => $otherVersion->id]));
 });
 
 test('video sources duration and media ownership are enforced', function () {

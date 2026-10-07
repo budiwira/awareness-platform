@@ -252,6 +252,11 @@ return new class extends Migration
                 version_state varchar(20);
             BEGIN
                 IF TG_TABLE_NAME = 'media_assets' THEN
+                    IF TG_OP = 'UPDATE'
+                        AND OLD.course_version_id IS DISTINCT FROM NEW.course_version_id THEN
+                        RAISE EXCEPTION 'Media Assets cannot be moved between Course Versions.' USING ERRCODE = '23514';
+                    END IF;
+
                     IF TG_OP IN ('UPDATE', 'DELETE') THEN
                         old_version_id := OLD.course_version_id;
                     END IF;
