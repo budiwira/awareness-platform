@@ -3,6 +3,7 @@
 namespace App\Support\Audit;
 
 use App\Models\AuditLog;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
 class Audit
@@ -12,9 +13,21 @@ class Audit
         $request = request();
         $user = $request->user();
 
+        return self::write($user, $action, $subject, $properties);
+    }
+
+    public static function logAs(User $actor, string $action, ?Model $subject = null, array $properties = []): AuditLog
+    {
+        return self::write($actor, $action, $subject, $properties);
+    }
+
+    private static function write(?User $actor, string $action, ?Model $subject, array $properties): AuditLog
+    {
+        $request = request();
+
         return AuditLog::create([
-            'tenant_id' => $user?->tenant_id,
-            'actor_user_id' => $user?->id,
+            'tenant_id' => $actor?->tenant_id,
+            'actor_user_id' => $actor?->id,
             'action' => $action,
             'subject_type' => $subject?->getMorphClass(),
             'subject_id' => $subject ? (string) $subject->getKey() : null,

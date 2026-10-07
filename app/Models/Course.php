@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Course extends Model
@@ -30,5 +31,12 @@ class Course extends Model
     public function currentPublishedVersion(): BelongsTo
     {
         return $this->belongsTo(CourseVersion::class, 'current_published_version_id');
+    }
+
+    /** @return BelongsToMany<Package, $this> */
+    public function packages(): BelongsToMany
+    {
+        return $this->belongsToMany(Package::class, 'package_course')
+            ->withPivot(['created_by', 'created_at']);
     }
 }

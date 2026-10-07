@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Subscription> $subscriptions
  * @property-read Collection<int, TrainingModule> $modules
+ * @property-read Collection<int, Course> $courses
  */
 class Package extends Model
 {
@@ -41,5 +42,11 @@ class Package extends Model
     public function modules(): BelongsToMany
     {
         return $this->belongsToMany(TrainingModule::class, 'package_module');
+    }
+
+    public function courses(): BelongsToMany
+    {
+        return $this->belongsToMany(Course::class, 'package_course')
+            ->withPivot(['created_by', 'created_at']);
     }
 }

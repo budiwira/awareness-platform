@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Enums\UserRole;
+use App\Models\Course;
+use App\Models\CourseVersion;
 use App\Models\ModuleAssignment;
 use App\Models\QuizAttempt;
 use App\Models\TtxScenarioTemplate;
@@ -10,6 +12,8 @@ use App\Models\TtxSession;
 use App\Models\User;
 use App\Observers\ModuleAssignmentObserver;
 use App\Observers\QuizAttemptObserver;
+use App\Policies\CoursePolicy;
+use App\Policies\CourseVersionPolicy;
 use App\Policies\TtxScenarioTemplatePolicy;
 use App\Policies\TtxSessionPolicy;
 use App\Support\Tenant\CurrentTenant;
@@ -25,6 +29,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Gate::policy(Course::class, CoursePolicy::class);
+        Gate::policy(CourseVersion::class, CourseVersionPolicy::class);
         Gate::policy(TtxSession::class, TtxSessionPolicy::class);
         Gate::policy(TtxScenarioTemplate::class, TtxScenarioTemplatePolicy::class);
         // Register observers
