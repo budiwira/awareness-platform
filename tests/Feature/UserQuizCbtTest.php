@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 
 function makeQuizCbtFixture(): array
 {
@@ -120,7 +121,9 @@ test('submit after deadline creates expired attempt', function () {
     // Paksa deadline lewat
     $attempt->update(['deadline_at' => now()->subMinutes(5)]);
 
-    $answers = [$q1->id => 0, $q2->id => 1];
+    $answers = [];
+    $answers[$q1->id] = array_search(0, $attempt->option_orders[$q1->id]);
+    $answers[$q2->id] = array_search(1, $attempt->option_orders[$q2->id]);
 
     $this->actingAs($user)
         ->postJson(route('user.training.quiz.submit', $attemptId), ['answers' => $answers])
@@ -130,7 +133,71 @@ test('submit after deadline creates expired attempt', function () {
     $this->assertDatabaseHas('quiz_attempts', [
         'id' => $attemptId,
         'status' => 'expired',
+        'score' => null,
+        'passed' => false,
+        'answers' => null,
     ]);
+    $this->assertDatabaseHas('module_assignments', [
+        'id' => $assignment->id,
+        'status' => 'assigned',
+        'completed_at' => null,
+    ]);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'quiz.expired']);
+});
+
+test('submission just before deadline is scored normally', function () {
+    Carbon::setTestNow('2026-10-07 10:00:00');
+    [$user, $quiz, $q1, $q2, $assignment] = makeQuizCbtFixture();
+
+    $startResponse = $this->actingAs($user)
+        ->postJson(route('user.training.quiz.start', $assignment))
+        ->assertOk();
+    $attempt = QuizAttempt::findOrFail($startResponse->json('attempt_id'));
+    $attempt->update(['deadline_at' => now()->addSecond()]);
+    $answers = [
+        $q1->id => array_search(0, $attempt->option_orders[$q1->id]),
+        $q2->id => array_search(1, $attempt->option_orders[$q2->id]),
+    ];
+
+    $this->postJson(route('user.training.quiz.submit', $attempt), ['answers' => $answers])
+        ->assertOk()
+        ->assertJson(['status' => 'submitted', 'score' => 100, 'passed' => true]);
+
+    Carbon::setTestNow();
+});
+
+test('terminal attempt cannot be submitted twice', function () {
+    [$user, $quiz, $q1, $q2, $assignment] = makeQuizCbtFixture();
+    $attemptId = $this->actingAs($user)
+        ->postJson(route('user.training.quiz.start', $assignment))
+        ->assertOk()
+        ->json('attempt_id');
+    $attempt = QuizAttempt::findOrFail($attemptId);
+    $answers = [
+        $q1->id => array_search(0, $attempt->option_orders[$q1->id]),
+        $q2->id => array_search(1, $attempt->option_orders[$q2->id]),
+    ];
+
+    $this->postJson(route('user.training.quiz.submit', $attempt), ['answers' => $answers])->assertOk();
+    $this->postJson(route('user.training.quiz.submit', $attempt), ['answers' => $answers])->assertUnprocessable();
+
+    expect(QuizAttempt::findOrFail($attemptId)->status)->toBe('submitted');
+});
+
+test('already expired attempt cannot be submitted again', function () {
+    [$user, $quiz, $q1, $q2, $assignment] = makeQuizCbtFixture();
+    $attemptId = $this->actingAs($user)
+        ->postJson(route('user.training.quiz.start', $assignment))
+        ->assertOk()
+        ->json('attempt_id');
+    QuizAttempt::whereKey($attemptId)->update([
+        'status' => 'expired',
+        'submitted_at' => now(),
+        'passed' => false,
+    ]);
+
+    $this->postJson(route('user.training.quiz.submit', $attemptId), ['answers' => [$q1->id => 0]])
+        ->assertUnprocessable();
 });
 
 test('expired in_progress attempt is finalized on next start', function () {

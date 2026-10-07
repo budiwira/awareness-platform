@@ -114,7 +114,7 @@ class ModuleQuizController extends Controller
             // Cek apakah sudah lewat deadline
             if ($activeAttempt->deadline_at && now()->greaterThan($activeAttempt->deadline_at)) {
                 // Finalisasi sebagai expired
-                $this->finalizeExpiredAttempt($activeAttempt);
+                $this->finalizeExpiredAttemptSafely($activeAttempt);
                 $activeAttempt = null;
             }
         }
@@ -205,7 +205,7 @@ class ModuleQuizController extends Controller
             // Cek deadline
             if ($activeAttempt->deadline_at && now()->greaterThan($activeAttempt->deadline_at)) {
                 // Finalisasi expired
-                $this->finalizeExpiredAttempt($activeAttempt);
+                $this->finalizeExpiredAttemptSafely($activeAttempt);
                 if ($purpose === 'posttest') {
                     return response()->json([
                         'message' => 'Attempt kedaluwarsa telah diselesaikan. Attempt berikutnya tersedia setelah masa tunggu 2 jam.',
@@ -260,6 +260,13 @@ class ModuleQuizController extends Controller
         $this->ensureAttemptAccess($request, $attempt);
         abort_if($this->assignmentForAttempt($request, $attempt)?->status === 'completed', 422, 'Assignment sudah selesai.');
 
+        if ($attempt->deadline_at && now()->greaterThan($attempt->deadline_at)) {
+            $this->finalizeExpiredAttemptSafely($attempt);
+            abort(422, 'Attempt sudah kedaluwarsa.');
+        }
+
+        abort_unless($attempt->status === 'in_progress', 422, 'Attempt ini sudah diselesaikan.');
+
         return $this->getAttemptPayload($attempt);
     }
 
@@ -272,7 +279,15 @@ class ModuleQuizController extends Controller
             'answers' => ['required', 'array'],
         ]);
 
-        $result = DB::transaction(function () use ($request, $attempt, $validated) {
+        $assignmentId = $this->assignmentForAttempt($request, $attempt)?->id;
+        abort_unless($assignmentId, 403, 'Assignment tidak ditemukan.');
+
+        $result = DB::transaction(function () use ($request, $attempt, $validated, $assignmentId) {
+            $assignment = ModuleAssignment::whereKey($assignmentId)
+                ->where('user_id', $request->user()->id)
+                ->where('tenant_id', $request->user()->tenant_id)
+                ->lockForUpdate()
+                ->firstOrFail();
             $lockedAttempt = QuizAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
             if ($lockedAttempt->status !== 'in_progress') {
                 throw ValidationException::withMessages(['attempt' => 'Attempt ini sudah diselesaikan.']);
@@ -280,11 +295,6 @@ class ModuleQuizController extends Controller
 
             $quiz = $lockedAttempt->quiz;
             $questions = $quiz->questions->keyBy('id');
-            $assignment = ModuleAssignment::where('user_id', $request->user()->id)
-                ->where('tenant_id', $request->user()->tenant_id)
-                ->where('training_module_id', $quiz->training_module_id)
-                ->lockForUpdate()
-                ->firstOrFail();
 
             if ($assignment->status === 'completed') {
                 throw ValidationException::withMessages(['attempt' => 'Assignment sudah selesai.']);
@@ -322,9 +332,12 @@ class ModuleQuizController extends Controller
                 throw ValidationException::withMessages(['attempt' => 'Batas maksimal 3 attempt posttest telah tercapai.']);
             }
 
-            $status = $lockedAttempt->deadline_at && now()->greaterThan($lockedAttempt->deadline_at)
-                ? 'expired'
-                : 'submitted';
+            if ($lockedAttempt->deadline_at && now()->greaterThan($lockedAttempt->deadline_at)) {
+                $this->finalizeExpiredAttempt($lockedAttempt);
+
+                return ['score' => null, 'passed' => false, 'status' => 'expired'];
+            }
+
             $scoring = $this->calculator->quiz(
                 $questions->values(),
                 $validated['answers'],
@@ -335,7 +348,7 @@ class ModuleQuizController extends Controller
             $passed = $scoring['passed'];
 
             $lockedAttempt->update([
-                'status' => $status,
+                'status' => 'submitted',
                 'submitted_at' => now(),
                 'answers' => $validated['answers'],
                 'score' => $score,
@@ -357,14 +370,14 @@ class ModuleQuizController extends Controller
             $assignment->save();
 
             Audit::log('quiz.submitted', $lockedAttempt, [
-                'score' => $score, 'passed' => $passed, 'status' => $status,
+                'score' => $score, 'passed' => $passed, 'status' => 'submitted',
                 'quiz_id' => $quiz->id,
                 'purpose' => $purpose,
                 'module_id' => $quiz->training_module_id,
                 'assignment_id' => $assignment->getKey(),
             ]);
 
-            return ['score' => $score, 'passed' => $passed, 'status' => $status];
+            return ['score' => $score, 'passed' => $passed, 'status' => 'submitted'];
         });
 
         return response()->json([
@@ -586,40 +599,34 @@ class ModuleQuizController extends Controller
 
     private function finalizeExpiredAttempt(QuizAttempt $attempt): void
     {
-        $quiz = $attempt->quiz;
-        $questions = $quiz->questions;
-
-        $scoring = $this->calculator->quiz(
-            $questions->values(),
-            $attempt->answers ?? [],
-            $attempt->option_orders ?? [],
-            $quiz->passing_score
-        );
-        $score = $scoring['score'];
-        $passed = $scoring['passed'];
-
         $attempt->update([
             'status' => 'expired',
-            'score' => $score,
-            'passed' => $passed,
+            'score' => null,
+            'passed' => false,
+            'answers' => null,
             'submitted_at' => now(),
         ]);
 
-        if ($quiz->purpose === 'posttest') {
-            $assignment = ModuleAssignment::where('user_id', $attempt->user_id)
-                ->where('training_module_id', $quiz->training_module_id)
-                ->first();
-            if ($assignment && $assignment->status !== 'completed') {
-                $assignment->score = max((int) ($assignment->score ?? 0), $score);
-                $attemptCount = $this->lifecycle->terminalAttempts($quiz, $attempt->user_id)->count();
-                if ($passed || $attemptCount >= AssessmentLifecycle::POSTTEST_MAX_ATTEMPTS) {
-                    $assignment->status = 'completed';
-                    $assignment->completed_at = now();
-                }
-                $assignment->save();
-            }
-        }
+        Audit::log('quiz.expired', $attempt, ['score' => null, 'passed' => false]);
+    }
 
-        Audit::log('quiz.expired', $attempt, ['score' => $score]);
+    private function finalizeExpiredAttemptSafely(QuizAttempt $attempt): void
+    {
+        DB::transaction(function () use ($attempt): void {
+            $assignment = ModuleAssignment::query()
+                ->where('user_id', $attempt->user_id)
+                ->where('tenant_id', $attempt->tenant_id)
+                ->where('training_module_id', $attempt->quiz->training_module_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $lockedAttempt = QuizAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+
+            if ($assignment->status !== 'completed'
+                && $lockedAttempt->status === 'in_progress'
+                && $lockedAttempt->deadline_at
+                && now()->greaterThan($lockedAttempt->deadline_at)) {
+                $this->finalizeExpiredAttempt($lockedAttempt);
+            }
+        });
     }
 }
