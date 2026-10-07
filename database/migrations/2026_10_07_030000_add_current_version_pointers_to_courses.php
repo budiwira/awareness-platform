@@ -30,7 +30,7 @@ return new class extends Migration
         SQL);
 
         DB::statement(<<<'SQL'
-            CREATE FUNCTION enforce_course_current_version_pointer_states()
+            CREATE OR REPLACE FUNCTION enforce_course_current_version_pointer_states()
             RETURNS trigger
             LANGUAGE plpgsql
             AS $$

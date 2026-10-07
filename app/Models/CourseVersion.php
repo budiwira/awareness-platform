@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CourseVersion extends Model
 {
@@ -29,5 +30,11 @@ class CourseVersion extends Model
     public function basedOnVersion(): BelongsTo
     {
         return $this->belongsTo(self::class, 'based_on_version_id');
+    }
+
+    /** @return HasMany<CourseModule, $this> */
+    public function modules(): HasMany
+    {
+        return $this->hasMany(CourseModule::class)->orderBy('position');
     }
 }

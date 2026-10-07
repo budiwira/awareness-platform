@@ -60,7 +60,7 @@ return new class extends Migration
         DB::statement("CREATE UNIQUE INDEX course_versions_one_draft_per_course ON course_versions (course_id) WHERE state = 'draft'");
 
         DB::statement(<<<'SQL'
-            CREATE FUNCTION prevent_published_course_version_mutation()
+            CREATE OR REPLACE FUNCTION prevent_published_course_version_mutation()
             RETURNS trigger
             LANGUAGE plpgsql
             AS $$
