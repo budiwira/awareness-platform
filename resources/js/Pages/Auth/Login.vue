@@ -1,25 +1,24 @@
 <script setup>
-import { nextTick, onMounted, reactive, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import InputError from '@/Components/InputError.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
-defineProps({
+const props = defineProps({
     canResetPassword: { type: Boolean, default: false },
     status: { type: String, default: null },
+    initialView: { type: String, default: 'signin' },
 });
 
-const activeView = ref('signin');
+const activeView = ref(props.initialView === 'signup' ? 'signup' : 'signin');
 const showSignInPassword = ref(false);
 const showSignUpPassword = ref(false);
 const theme = ref('dark');
-const signupNotice = ref(false);
 const signInForm = useForm({ email: '', password: '', remember: false });
-const signUpPreview = reactive({ name: '', email: '', password: '', password_confirmation: '' });
+const signUpForm = useForm({ name: '', email: '', password: '', password_confirmation: '' });
 
 const selectView = (view) => {
     activeView.value = view;
-    signupNotice.value = false;
     const url = new URL(window.location.href);
     if (view === 'signup') url.searchParams.set('view', 'signup');
     else url.searchParams.delete('view');
@@ -33,7 +32,12 @@ const submitSignIn = () => {
     });
 };
 
-const explainSignupStatus = () => { signupNotice.value = true; };
+const submitSignUp = () => {
+    signUpForm.post(route('register'), {
+        preserveScroll: true,
+        onFinish: () => signUpForm.reset('password', 'password_confirmation'),
+    });
+};
 
 const toggleTheme = () => {
     theme.value = theme.value === 'dark' ? 'light' : 'dark';
@@ -44,7 +48,7 @@ const toggleTheme = () => {
 onMounted(() => {
     theme.value = localStorage.getItem('theme') || 'dark';
     document.documentElement.dataset.theme = theme.value;
-    if (new URLSearchParams(window.location.search).get('view') === 'signup') activeView.value = 'signup';
+    if (props.initialView === 'signup' || new URLSearchParams(window.location.search).get('view') === 'signup') activeView.value = 'signup';
 });
 </script>
 
@@ -103,14 +107,13 @@ onMounted(() => {
 
                 <div v-else id="signup-panel" role="tabpanel" aria-labelledby="signup-tab">
                     <div class="form-heading"><p class="form-kicker">Free trial workspace</p><h2 class="font-display">Start your free trial</h2><p>Create your SecurAware account and explore the platform with your free trial workspace.</p></div>
-                    <form class="auth-form" @submit.prevent="explainSignupStatus">
-                        <div class="field-group"><label for="signup-name">Full Name</label><input id="signup-name" v-model="signUpPreview.name" type="text" name="name" required autocomplete="name" placeholder="Your full name"></div>
-                        <div class="field-group"><label for="signup-email">Work Email</label><input id="signup-email" v-model="signUpPreview.email" type="email" name="email" required autocomplete="email" placeholder="name@company.com"></div>
-                        <div class="field-group"><label for="signup-password">Password</label><div class="password-field"><input id="signup-password" v-model="signUpPreview.password" :type="showSignUpPassword ? 'text' : 'password'" name="password" required autocomplete="new-password" placeholder="Create a strong password"><button type="button" :aria-label="showSignUpPassword ? 'Hide password' : 'Show password'" @click="showSignUpPassword = !showSignUpPassword"><svg viewBox="0 0 24 24" fill="none"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div></div>
-                        <div class="field-group"><label for="signup-password-confirmation">Confirm Password</label><input id="signup-password-confirmation" v-model="signUpPreview.password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password" placeholder="Repeat your password"></div>
-                        <button type="submit" class="submit-button"><span>Create Account &amp; Start Free Trial</span><svg viewBox="0 0 20 20" fill="none"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></button>
+                    <form class="auth-form" @submit.prevent="submitSignUp">
+                        <div class="field-group"><label for="signup-name">Full Name</label><input id="signup-name" v-model="signUpForm.name" type="text" name="name" required autocomplete="name" placeholder="Your full name" :aria-describedby="signUpForm.errors.name ? 'signup-name-error' : undefined"><InputError id="signup-name-error" class="field-error" :message="signUpForm.errors.name" /></div>
+                        <div class="field-group"><label for="signup-email">Work Email</label><input id="signup-email" v-model="signUpForm.email" type="email" name="email" required autocomplete="email" placeholder="name@company.com" :aria-describedby="signUpForm.errors.email ? 'signup-email-error' : undefined"><InputError id="signup-email-error" class="field-error" :message="signUpForm.errors.email" /></div>
+                        <div class="field-group"><label for="signup-password">Password</label><div class="password-field"><input id="signup-password" v-model="signUpForm.password" :type="showSignUpPassword ? 'text' : 'password'" name="password" required autocomplete="new-password" placeholder="Create a strong password" :aria-describedby="signUpForm.errors.password ? 'signup-password-error' : undefined"><button type="button" :aria-label="showSignUpPassword ? 'Hide password' : 'Show password'" @click="showSignUpPassword = !showSignUpPassword"><svg viewBox="0 0 24 24" fill="none"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></button></div><InputError id="signup-password-error" class="field-error" :message="signUpForm.errors.password" /></div>
+                        <div class="field-group"><label for="signup-password-confirmation">Confirm Password</label><input id="signup-password-confirmation" v-model="signUpForm.password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password" placeholder="Repeat your password"></div>
+                        <button type="submit" class="submit-button" :disabled="signUpForm.processing"><span>{{ signUpForm.processing ? 'Creating your workspaceâ€¦' : 'Create Account & Start Free Trial' }}</span><svg v-if="!signUpForm.processing" viewBox="0 0 20 20" fill="none"><path d="M4 10h12m-5-5 5 5-5 5"/></svg><span v-else class="spinner" aria-hidden="true"></span></button>
                         <p class="supporting-copy"><svg viewBox="0 0 20 20" fill="none"><path d="M10 2.5 17 5v4.8c0 4.3-2.9 7.4-7 8.7-4.1-1.3-7-4.4-7-8.7V5l7-2.5Z"/><path d="m7.1 10.2 1.8 1.8 4-4.2"/></svg>No credit card required.</p>
-                        <div v-if="signupNotice" class="signup-notice" role="status">Public free-trial provisioning is not available yet. Your details were not submitted or stored. Please contact your SecurAware administrator for access.</div>
                     </form>
                 </div>
             </div>

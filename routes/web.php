@@ -36,6 +36,7 @@ use App\Http\Controllers\User\ModuleQuizController as UserQuizController;
 use App\Http\Controllers\User\MyScoreController as UserScoreController;
 use App\Http\Controllers\User\MyTrainingController as UserTrainingController;
 use App\Http\Controllers\User\TtxSessionController as UserTtxSessionController;
+use App\Http\Middleware\EnsureTrialEmailIsVerified;
 use App\Models\CaseParticipation;
 use App\Models\CtfChallenge;
 use App\Models\CtfSolve;
@@ -59,7 +60,20 @@ Route::get('/', function () {
 // Public phishing trap
 Route::get('/phish/{token}', [PhishingTrapController::class, 'show'])->name('phishing.trap');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', EnsureTrialEmailIsVerified::class])->group(function () {
+    Route::get('/onboarding', function (Request $request) {
+        abort_unless(
+            $request->user()->isTenantAdmin()
+            && $request->user()->tenant?->subscriptions()->where('kind', 'trial')->exists(),
+            403
+        );
+
+        return Inertia::render('Tenant/TrialOnboarding', [
+            'workspaceName' => $request->user()->tenant->name,
+            'durationDays' => config('securaware.trial.duration_days'),
+        ]);
+    })->name('trial.onboarding');
+
     // Session read model is available to assigned participants as well as facilitators.
     Route::get('/ttx/sessions/{session}', [TenantTtxSessionController::class, 'show'])->name('tenant.ttx.sessions.show');
     // Facilitator console (Inertia page, not JSON).

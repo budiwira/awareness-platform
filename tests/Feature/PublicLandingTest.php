@@ -61,7 +61,7 @@ class PublicLandingTest extends TestCase
         $response->assertStatus(200);
     }
 
-    public function test_free_trial_query_uses_the_existing_login_page_without_enabling_registration(): void
+    public function test_free_trial_query_and_registration_use_the_existing_auth_page(): void
     {
         $this->get('/login?view=signup')
             ->assertOk()
@@ -70,15 +70,12 @@ class PublicLandingTest extends TestCase
                 ->where('canResetPassword', true)
             );
 
-        $this->get('/register')->assertNotFound();
-        $this->post('/register', [
-            'name' => 'Unsafe Trial User',
-            'email' => 'trial@example.test',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-        ])->assertNotFound();
-
-        $this->assertDatabaseMissing('users', ['email' => 'trial@example.test']);
+        $this->get('/register')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Auth/Login')
+                ->where('initialView', 'signup')
+            );
     }
 
     public function test_dashboard_route_redirects_by_role(): void

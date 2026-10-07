@@ -21,12 +21,17 @@ class Audit
         return self::write($actor, $action, $subject, $properties);
     }
 
-    private static function write(?User $actor, string $action, ?Model $subject, array $properties): AuditLog
+    public static function logForTenant(string $tenantId, string $action, ?Model $subject = null, array $properties = [], ?User $actor = null): AuditLog
+    {
+        return self::write($actor, $action, $subject, $properties, $tenantId);
+    }
+
+    private static function write(?User $actor, string $action, ?Model $subject, array $properties, ?string $tenantId = null): AuditLog
     {
         $request = request();
 
         return AuditLog::create([
-            'tenant_id' => $actor?->tenant_id,
+            'tenant_id' => $tenantId ?? $actor?->tenant_id,
             'actor_user_id' => $actor?->id,
             'action' => $action,
             'subject_type' => $subject?->getMorphClass(),

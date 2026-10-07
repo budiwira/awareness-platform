@@ -17,7 +17,10 @@ use App\Policies\CourseVersionPolicy;
 use App\Policies\TtxScenarioTemplatePolicy;
 use App\Policies\TtxSessionPolicy;
 use App\Support\Tenant\CurrentTenant;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -29,6 +32,22 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        RateLimiter::for('trial-registration', function (Request $request): array {
+            $email = mb_strtolower(trim((string) $request->input('email')));
+            $response = fn () => back()->withErrors([
+                'email' => 'Terlalu banyak percobaan pendaftaran. Silakan coba lagi nanti.',
+            ]);
+
+            return [
+                Limit::perHour((int) config('securaware.trial.registration_limits.email_per_hour', 3))
+                    ->by('trial-email:'.hash('sha256', $email))
+                    ->response($response),
+                Limit::perHour((int) config('securaware.trial.registration_limits.ip_per_hour', 20))
+                    ->by('trial-ip:'.$request->ip())
+                    ->response($response),
+            ];
+        });
+
         Gate::policy(Course::class, CoursePolicy::class);
         Gate::policy(CourseVersion::class, CourseVersionPolicy::class);
         Gate::policy(TtxSession::class, TtxSessionPolicy::class);
