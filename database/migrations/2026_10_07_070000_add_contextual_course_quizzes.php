@@ -475,6 +475,10 @@ return new class extends Migration
             throw new RuntimeException('Cannot roll back Course Quiz ownership while Course-owned Quiz data exists.');
         }
 
+        DB::statement('DROP TRIGGER IF EXISTS quizzes_exact_course_placement ON quizzes');
+        DB::statement('DROP TRIGGER IF EXISTS learning_items_exact_learning_item_subtype ON learning_items');
+        DB::statement('DROP TRIGGER IF EXISTS article_contents_exact_learning_item_subtype ON article_contents');
+        DB::statement('DROP TRIGGER IF EXISTS video_contents_exact_learning_item_subtype ON video_contents');
         Schema::dropIfExists('quiz_placements');
         DB::statement('DROP FUNCTION IF EXISTS enforce_course_quiz_exact_placement()');
         DB::statement('DROP FUNCTION IF EXISTS enforce_learning_item_exact_subtype()');
