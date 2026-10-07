@@ -12,6 +12,7 @@ class Course extends Model
     protected $fillable = ['code'];
 
     protected $casts = [
+        'next_version_number' => 'integer',
         'retired_at' => 'datetime',
     ];
 
