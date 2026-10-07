@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { mkdirSync } from 'node:fs';
+
+const viewports = [
+  { name: 'mobile', width: 390, height: 844 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'desktop', width: 1440, height: 1000 },
+];
+
+const screenshotDir = 'test-results/public-auth-qa';
+
+test.beforeAll(() => mkdirSync(screenshotDir, { recursive: true }));
+
+for (const viewport of viewports) {
+  test(`landing and auth are responsive at ${viewport.width}px`, async ({ page }) => {
+    const consoleErrors: string[] = [];
+    const serverErrors: string[] = [];
+    page.on('console', message => {
+      if (message.type() === 'error') consoleErrors.push(message.text());
+    });
+    page.on('response', response => {
+      if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`);
+    });
+
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: /Transforming Human Awareness/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Start Free Trial' }).first()).toHaveAttribute('href', '/login?view=signup');
+    await expect(page.locator('body')).toHaveCSS('overflow-x', 'visible');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.screenshot({ path: `${screenshotDir}/landing-${viewport.name}-${viewport.width}.png`, fullPage: true });
+
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: 'Welcome back to SecurAware' })).toBeVisible();
+    await expect(page.getByLabel('Work Email')).toHaveAttribute('autocomplete', 'username');
+    await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('autocomplete', 'current-password');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.screenshot({ path: `${screenshotDir}/signin-${viewport.name}-${viewport.width}.png`, fullPage: true });
+
+    await page.getByRole('tab', { name: 'Sign Up' }).click();
+    await expect(page).toHaveURL(/view=signup/);
+    await expect(page.getByRole('heading', { name: 'Start your free trial' })).toBeVisible();
+    await expect(page.getByText('No credit card required.')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.screenshot({ path: `${screenshotDir}/signup-${viewport.name}-${viewport.width}.png`, fullPage: true });
+
+    expect(consoleErrors).toEqual([]);
+    expect(serverErrors).toEqual([]);
+  });
+}
+
+test('public navigation, theme, keyboard focus, and fail-closed signup work', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/');
+
+  for (const name of ['Features', 'How It Works', 'Plans', 'Security']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.locator(`#${name.toLowerCase().replaceAll(' ', '-').replace('how-it-works', 'how-it-works')}`)).toBeInViewport();
+  }
+
+  await page.getByRole('button', { name: /Switch to light theme/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.screenshot({ path: `${screenshotDir}/landing-light-tablet-768.png`, fullPage: true });
+
+  await page.goto('/login?view=signup');
+  await page.getByLabel('Full Name').fill('Preview User');
+  await page.getByLabel('Work Email').fill('preview@example.test');
+  await page.getByLabel('Password', { exact: true }).fill('not-submitted-password');
+  await page.getByLabel('Confirm Password').fill('not-submitted-password');
+  await page.getByRole('button', { name: 'Create Account & Start Free Trial' }).click();
+  await expect(page.getByRole('status')).toContainText('not submitted or stored');
+  await expect(page).toHaveURL(/\/login\?view=signup/);
+
+  await page.getByRole('tab', { name: 'Sign In' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Sign Up' })).toBeFocused();
+});
+
+test('landing and authentication have no serious accessibility violations', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  for (const url of ['/', '/login', '/login?view=signup']) {
+    await page.goto(url);
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
+  }
+});

@@ -14,6 +14,7 @@
     --muted: #A7A3C0;
     --brand: #7C3AED;
     --brand-mid: #8B5CF6;
+    --brand-contrast: #A78BFA;
     --brand-strong: #6D28D9;
     --brand-soft: rgba(124,58,237,.15);
     --brand-dark-1: #170722;
@@ -53,6 +54,7 @@
     --muted: #6b7280;
     --brand: #0f766e;
     --brand-mid: #14b8a6;
+    --brand-contrast: #0f766e;
     --brand-strong: #115e59;
     --brand-soft: #ccfbf1;
     --brand-dark-1: #0f766e;
