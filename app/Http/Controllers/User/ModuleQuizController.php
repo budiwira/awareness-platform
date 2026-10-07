@@ -280,7 +280,7 @@ class ModuleQuizController extends Controller
         ]);
 
         $assignmentId = $this->assignmentForAttempt($request, $attempt)?->id;
-        abort_unless($assignmentId, 403, 'Assignment tidak ditemukan.');
+        abort_if($assignmentId === null, 403, 'Assignment tidak ditemukan.');
 
         $result = DB::transaction(function () use ($request, $attempt, $validated, $assignmentId) {
             $assignment = ModuleAssignment::whereKey($assignmentId)
