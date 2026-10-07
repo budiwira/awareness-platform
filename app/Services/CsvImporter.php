@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\UserRole;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -73,14 +74,19 @@ class CsvImporter
             throw ValidationException::withMessages(['file' => 'File CSV kosong.']);
         }
 
+        $tenant = Tenant::findOrFail($tenantId);
+        if (! app(TenantEntitlement::class)->canAddUsers($tenant, count($rows))) {
+            throw ValidationException::withMessages(['file' => 'Jumlah pengguna melebihi batas package organisasi Anda.']);
+        }
+
         // Atomic transaction
         DB::beginTransaction();
         try {
             foreach ($rows as $row) {
                 User::create($row);
             }
-            DB::commit();
             Audit::log('user.bulk_imported', null, ['count' => count($rows), 'actor_id' => $actorId]);
+            DB::commit();
 
             return $rows;
         } catch (UniqueConstraintViolationException $e) {

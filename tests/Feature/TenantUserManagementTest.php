@@ -1,9 +1,31 @@
 <?php
 
+use App\Models\Package;
+use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
+
+function giveUserManagementSubscription(Tenant $tenant): void
+{
+    $package = Package::create([
+        'name' => 'User Management '.uniqid(),
+        'slug' => 'user-management-'.uniqid(),
+        'price_monthly' => 100,
+        'max_users' => 20,
+        'features' => [],
+        'includes_all_modules' => false,
+        'is_active' => true,
+        'is_free' => false,
+    ]);
+    Subscription::create([
+        'tenant_id' => $tenant->id,
+        'package_id' => $package->id,
+        'status' => 'active',
+        'started_at' => now()->subMinute(),
+    ]);
+}
 
 test('tenant admin lists only own tenant users', function () {
     $tenantA = Tenant::factory()->create();
@@ -29,6 +51,7 @@ test('tenant admin creates learner in own tenant and ignores injected tenant and
     $tenantA = Tenant::factory()->create();
     $tenantB = Tenant::factory()->create();
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenantA->id]);
+    giveUserManagementSubscription($tenantA);
 
     $this->actingAs($admin)->post(route('tenant.users.store'), [
         'name' => 'New Member',
@@ -49,6 +72,7 @@ test('tenant admin creates learner in own tenant and ignores injected tenant and
 
 test('tenant admin request cannot create privileged user', function () {
     $admin = User::factory()->tenantAdmin()->create();
+    giveUserManagementSubscription($admin->tenant);
 
     $this->actingAs($admin)->post(route('tenant.users.store'), [
         'name' => 'Evil',

@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\PackageRequest;
-use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\BillingRequestResolved;
+use App\Services\SubscriptionConversionService;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +46,7 @@ class BillingRequestController extends Controller
         ]);
 
         $PackageRequest = PackageRequest::with(['tenant', 'Package'])->findOrFail($validated['request_id']);
+        abort_if($PackageRequest->Package->slug === 'trial', 403, 'Paket Trial hanya tersedia melalui pendaftaran publik.');
 
         if ($PackageRequest->status !== 'pending') {
             return redirect()->back()->withErrors(['request_id' => 'Request sudah diproses sebelumnya.']);
@@ -64,18 +65,7 @@ class BillingRequestController extends Controller
         }
 
         DB::transaction(function () use ($tenant, $Package, $PackageRequest, $request) {
-            // Batalkan subscription aktif lama
-            Subscription::where('tenant_id', $tenant->id)
-                ->where('status', 'active')
-                ->update(['status' => 'cancelled', 'ends_at' => now()]);
-
-            // Buat subscription baru
-            Subscription::create([
-                'tenant_id' => $tenant->id,
-                'package_id' => $Package->id,
-                'status' => 'active',
-                'started_at' => now(),
-            ]);
+            app(SubscriptionConversionService::class)->convert($tenant, $Package, $request->user());
 
             // Update request
             $PackageRequest->update([

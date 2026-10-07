@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
@@ -34,13 +33,22 @@ class TenantEntitlement
      */
     public function canAddUser(Tenant $tenant): bool
     {
+        return $this->canAddUsers($tenant, 1);
+    }
+
+    public function canAddUsers(Tenant $tenant, int $additionalUsers): bool
+    {
+        if ($additionalUsers < 1) {
+            return false;
+        }
+
         $subscription = $this->resolveSubscription($tenant);
 
-        $package = $subscription?->package ?? Package::where('slug', 'free')->first();
-
-        if (! $package) {
-            return true;
+        if (! $subscription || ! $subscription->package) {
+            return false;
         }
+
+        $package = $subscription->package;
 
         if ($package->max_users === null) {
             return true;
@@ -48,7 +56,7 @@ class TenantEntitlement
 
         $activeUserCount = User::where('tenant_id', $tenant->id)->whereNull('deleted_at')->count();
 
-        return $activeUserCount < $package->max_users;
+        return $activeUserCount + $additionalUsers <= $package->max_users;
     }
 
     /**

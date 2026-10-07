@@ -17,7 +17,7 @@ class PackageController extends Controller
     {
         Gate::authorize('viewAny', Package::class);
 
-        $packages = Package::with(['modules:id,title'])->withCount('subscriptions')->orderBy('price_monthly')->get();
+        $packages = Package::where('slug', '!=', 'trial')->with(['modules:id,title'])->withCount('subscriptions')->orderBy('price_monthly')->get();
         $modules = TrainingModule::where('is_active', true)->where('status', 'published')->orderBy('title')->get(['id', 'title']);
 
         return Inertia::render('Platform/Packages/Index', [
@@ -66,6 +66,7 @@ class PackageController extends Controller
     public function update(Request $request, Package $package)
     {
         Gate::authorize('update', $package);
+        abort_if($package->slug === 'trial', 403, 'Paket sistem Trial tidak dapat diubah dari administrasi package.');
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],

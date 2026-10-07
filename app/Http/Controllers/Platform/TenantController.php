@@ -4,14 +4,15 @@ namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\Package;
-use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\BillingRequestResolved;
+use App\Services\SubscriptionConversionService;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class TenantController extends Controller
@@ -27,7 +28,7 @@ class TenantController extends Controller
                 return $data;
             });
 
-        $packages = Package::where('is_active', true)->orderBy('price_monthly')->get();
+        $packages = Package::where('is_active', true)->where('slug', '!=', 'trial')->orderBy('price_monthly')->get();
 
         return Inertia::render('Platform/Tenants/Index', [
             'tenants' => $tenants,
@@ -65,7 +66,7 @@ class TenantController extends Controller
     {
         $validated = $request->validate([
             'tenant_id' => ['required', 'exists:tenants,id'],
-            'package_id' => ['required', 'exists:packages,id'],
+            'package_id' => ['required', Rule::exists('packages', 'id')->where(fn ($query) => $query->where('slug', '!=', 'trial')->where('is_active', true))],
         ]);
 
         $tenant = Tenant::findOrFail($validated['tenant_id']);
@@ -80,19 +81,8 @@ class TenantController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($tenant, $package) {
-            // Batalkan subscription aktif lama
-            Subscription::where('tenant_id', $tenant->id)
-                ->where('status', 'active')
-                ->update(['status' => 'cancelled', 'ends_at' => now()]);
-
-            // Buat subscription baru
-            Subscription::create([
-                'tenant_id' => $tenant->id,
-                'package_id' => $package->id,
-                'status' => 'active',
-                'started_at' => now(),
-            ]);
+        DB::transaction(function () use ($tenant, $package, $request) {
+            app(SubscriptionConversionService::class)->convert($tenant, $package, $request->user());
 
             // Notifikasi tenant_admin
             $tenantAdmins = User::where('tenant_id', $tenant->id)

@@ -5,13 +5,14 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\Package;
 use App\Models\PackageRequest;
-use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\SubscriptionConversionService;
 use App\Services\TenantEntitlement;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class BillingController extends Controller
@@ -27,7 +28,7 @@ class BillingController extends Controller
         $package = $current->package ?? Package::where('slug', 'starter')->first();
 
         return Inertia::render('Tenant/Billing/Index', [
-            'packages' => Package::where('is_active', true)->orderBy('price_monthly')->get(),
+            'packages' => Package::where('is_active', true)->where('slug', '!=', 'trial')->orderBy('price_monthly')->get(),
             'current_plan' => $package,
             'current_subscription' => $current,
             'entitlements' => [
@@ -51,7 +52,7 @@ class BillingController extends Controller
         }
 
         $validated = $request->validate([
-            'package_id' => ['required', 'exists:packages,id'],
+            'package_id' => ['required', Rule::exists('packages', 'id')->where(fn ($query) => $query->where('slug', '!=', 'trial')->where('is_active', true))],
             'tenant_id' => ['required', 'exists:tenants,id'], // Super admin perlu specify tenant
         ]);
 
@@ -67,17 +68,8 @@ class BillingController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($tenant, $package) {
-            Subscription::where('tenant_id', $tenant->id)
-                ->where('status', 'active')
-                ->update(['status' => 'cancelled', 'ends_at' => now()]);
-
-            Subscription::create([
-                'tenant_id' => $tenant->id,
-                'package_id' => $package->id,
-                'status' => 'active',
-                'started_at' => now(),
-            ]);
+        DB::transaction(function () use ($tenant, $package, $request) {
+            app(SubscriptionConversionService::class)->convert($tenant, $package, $request->user());
         });
 
         Audit::log('billing.package_changed', $package, ['tenant_id' => $tenant->id, 'Package' => $package->slug]);
@@ -88,7 +80,7 @@ class BillingController extends Controller
     public function requestPackageChange(Request $request)
     {
         $validated = $request->validate([
-            'package_id' => ['required', 'exists:packages,id'],
+            'package_id' => ['required', Rule::exists('packages', 'id')->where(fn ($query) => $query->where('slug', '!=', 'trial')->where('is_active', true))],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
