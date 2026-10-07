@@ -1,0 +1,137 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Course;
+use App\Models\CourseVersion;
+use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
+
+class CourseAuthoringReadModel
+{
+    /** @return array{courses: list<array<string, mixed>>, meta: array<string, int>} */
+    public function index(User $actor, ?string $search, ?string $status, int $page = 1): array
+    {
+        Gate::forUser($actor)->authorize('viewAny', Course::class);
+
+        $query = Course::query()
+            ->select('courses.*')
+            ->selectRaw('(SELECT count(*) FROM course_modules AS cm WHERE cm.course_version_id = COALESCE(courses.current_draft_version_id, courses.current_published_version_id)) AS module_count')
+            ->selectRaw('(SELECT count(*) FROM learning_items AS li JOIN course_modules AS cm ON cm.id = li.course_module_id WHERE cm.course_version_id = COALESCE(courses.current_draft_version_id, courses.current_published_version_id)) AS learning_item_count')
+            ->with([
+                'currentDraftVersion:id,course_id,version_number,state,title,updated_at',
+                'currentPublishedVersion:id,course_id,version_number,state,title,published_at,updated_at',
+            ]);
+
+        if ($search !== null && trim($search) !== '') {
+            $term = trim($search);
+            $query->where(function (Builder $builder) use ($term): void {
+                $builder->where('code', 'ilike', '%'.$term.'%')
+                    ->orWhereHas('currentDraftVersion', fn (Builder $version) => $version->where('title', 'ilike', '%'.$term.'%'))
+                    ->orWhereHas('currentPublishedVersion', fn (Builder $version) => $version->where('title', 'ilike', '%'.$term.'%'));
+            });
+        }
+
+        match ($status) {
+            'draft' => $query->whereNotNull('current_draft_version_id'),
+            'published' => $query->whereNotNull('current_published_version_id')->whereNull('current_draft_version_id'),
+            'retired' => $query->whereNotNull('retired_at'),
+            default => null,
+        };
+
+        /** @var LengthAwarePaginator<Course> $paginator */
+        $paginator = $query->orderByDesc('updated_at')->paginate(20, ['*'], 'page', $page);
+
+        return [
+            'courses' => collect($paginator->items())->map(fn (Course $course): array => $this->courseSummary($course))->all(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function overview(User $actor, Course $course): array
+    {
+        Gate::forUser($actor)->authorize('view', $course);
+
+        $course->load([
+            'currentDraftVersion:id,course_id,version_number,based_on_version_id,state,title,description,learning_objectives,estimated_duration_minutes,created_at,updated_at',
+            'currentPublishedVersion:id,course_id,version_number,state,title,description,learning_objectives,estimated_duration_minutes,published_at,updated_at',
+        ]);
+
+        return [
+            'id' => $course->id,
+            'code' => $course->code,
+            'retired_at' => $course->retired_at?->toIso8601String(),
+            'draft' => $this->versionOverview($course->currentDraftVersion),
+            'published' => $this->versionOverview($course->currentPublishedVersion),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function publishedSummary(User $actor, Course $course, CourseVersion $version): array
+    {
+        Gate::forUser($actor)->authorize('view', $course);
+
+        return [
+            'course_id' => $course->id,
+            'code' => $course->code,
+            'version' => $this->versionOverview($version),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function courseSummary(Course $course): array
+    {
+        $display = $course->currentDraftVersion ?? $course->currentPublishedVersion;
+
+        return [
+            'id' => $course->id,
+            'code' => $course->code,
+            'title' => $display?->title,
+            'state' => $course->currentDraftVersion !== null ? 'draft' : ($course->currentPublishedVersion !== null ? 'published' : 'empty'),
+            'version_number' => $display?->version_number,
+            'draft' => $course->currentDraftVersion === null ? null : [
+                'id' => $course->currentDraftVersion->id,
+                'version_number' => $course->currentDraftVersion->version_number,
+                'title' => $course->currentDraftVersion->title,
+            ],
+            'published' => $course->currentPublishedVersion === null ? null : [
+                'id' => $course->currentPublishedVersion->id,
+                'version_number' => $course->currentPublishedVersion->version_number,
+                'title' => $course->currentPublishedVersion->title,
+            ],
+            'module_count' => (int) $course->getAttribute('module_count'),
+            'learning_item_count' => (int) $course->getAttribute('learning_item_count'),
+            'updated_at' => $course->updated_at?->toIso8601String(),
+            'retired' => $course->retired_at !== null,
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function versionOverview(?CourseVersion $version): ?array
+    {
+        if ($version === null) {
+            return null;
+        }
+
+        return [
+            'id' => $version->id,
+            'version_number' => $version->version_number,
+            'state' => $version->state,
+            'based_on_version_id' => $version->based_on_version_id,
+            'title' => $version->title,
+            'description' => $version->description,
+            'learning_objectives' => $version->learning_objectives,
+            'estimated_duration_minutes' => $version->estimated_duration_minutes,
+            'published_at' => $version->published_at?->toIso8601String(),
+            'updated_at' => $version->updated_at?->toIso8601String(),
+        ];
+    }
+}

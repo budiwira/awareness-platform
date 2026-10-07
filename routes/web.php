@@ -5,6 +5,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PhishingTrapController;
 use App\Http\Controllers\Platform\BillingRequestController as PlatformBillingRequestController;
 use App\Http\Controllers\Platform\CaseStudyController as PlatformCaseController;
+use App\Http\Controllers\Platform\CourseController as PlatformCourseController;
 use App\Http\Controllers\Platform\CtfChallengeController as PlatformCtfController;
 use App\Http\Controllers\Platform\MediaController as PlatformMediaController;
 use App\Http\Controllers\Platform\PackageController as PlatformPackageController;
@@ -87,6 +88,13 @@ Route::middleware('auth')->group(function () {
         ->name('platform.')
         ->group(function () {
             Route::get('/dashboard', [PlatformReportController::class, 'dashboard'])->name('dashboard');
+            Route::get('/courses', [PlatformCourseController::class, 'index'])->name('courses.index');
+            Route::post('/courses', [PlatformCourseController::class, 'store'])->name('courses.store');
+            Route::get('/courses/{course}', [PlatformCourseController::class, 'show'])->name('courses.show');
+            Route::post('/courses/{course}/draft', [PlatformCourseController::class, 'createDraft'])->name('courses.draft.store');
+            Route::patch('/courses/{course}/draft', [PlatformCourseController::class, 'updateDraft'])->name('courses.draft.update');
+            Route::get('/courses/{course}/readiness', [PlatformCourseController::class, 'readiness'])->name('courses.readiness');
+            Route::post('/courses/{course}/publish', [PlatformCourseController::class, 'publish'])->name('courses.publish');
             Route::get('/ttx/scenarios', [PlatformTtxScenarioController::class, 'index'])->name('ttx.scenarios.index');
             Route::get('/ttx/scenarios/create', [PlatformTtxScenarioController::class, 'create'])->name('ttx.scenarios.create');
             Route::post('/ttx/scenarios', [PlatformTtxScenarioController::class, 'store'])->name('ttx.scenarios.store');
