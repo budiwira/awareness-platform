@@ -20,6 +20,7 @@ test('user without assignment cannot start quiz', function () {
 
     $module = TrainingModule::create(['title' => 'Phishing', 'content' => 'x', 'duration_minutes' => 10, 'status' => 'published', 'is_active' => true]);
     $quiz = Quiz::create(['training_module_id' => $module->id, 'title' => 'Quiz P', 'passing_score' => 50, 'duration_minutes' => 30]);
+    $module->update(['posttest_quiz_id' => $quiz->id]);
 
     QuizQuestion::create(['quiz_id' => $quiz->id, 'question' => 'Q1?', 'options' => ['A', 'B'], 'correct_index' => 0]);
 
@@ -47,6 +48,7 @@ test('user with assignment but without entitlement cannot start quiz', function 
 
     $module = TrainingModule::create(['title' => 'Phishing', 'content' => 'x', 'duration_minutes' => 10, 'status' => 'published', 'is_active' => true]);
     $quiz = Quiz::create(['training_module_id' => $module->id, 'title' => 'Quiz P', 'passing_score' => 50, 'duration_minutes' => 30]);
+    $module->update(['posttest_quiz_id' => $quiz->id]);
 
     QuizQuestion::create(['quiz_id' => $quiz->id, 'question' => 'Q1?', 'options' => ['A', 'B'], 'correct_index' => 0]);
 
@@ -73,6 +75,7 @@ test('user with assignment and entitlement can start quiz', function () {
 
     $module = TrainingModule::create(['title' => 'Phishing', 'content' => 'x', 'duration_minutes' => 10, 'status' => 'published', 'is_active' => true]);
     $quiz = Quiz::create(['training_module_id' => $module->id, 'title' => 'Quiz P', 'passing_score' => 50, 'duration_minutes' => 30]);
+    $module->update(['posttest_quiz_id' => $quiz->id]);
 
     QuizQuestion::create(['quiz_id' => $quiz->id, 'question' => 'Q1?', 'options' => ['A', 'B'], 'correct_index' => 0]);
     QuizQuestion::create(['quiz_id' => $quiz->id, 'question' => 'Q2?', 'options' => ['C', 'D'], 'correct_index' => 1]);
@@ -107,6 +110,7 @@ test('attempt created is tied to correct user and assignment context', function 
 
     $module = TrainingModule::create(['title' => 'Phishing', 'content' => 'x', 'duration_minutes' => 10, 'status' => 'published', 'is_active' => true]);
     $quiz = Quiz::create(['training_module_id' => $module->id, 'title' => 'Quiz P', 'passing_score' => 50, 'duration_minutes' => 30]);
+    $module->update(['posttest_quiz_id' => $quiz->id]);
 
     QuizQuestion::create(['quiz_id' => $quiz->id, 'question' => 'Q1?', 'options' => ['A', 'B'], 'correct_index' => 0]);
 

@@ -53,6 +53,7 @@ beforeEach(function () {
         'duration_minutes' => 10,
         'is_active' => true,
     ]);
+    $this->module->update(['posttest_quiz_id' => $this->quiz->id]);
 
     // Minimal 1 question (start() checks questions->count() > 0)
     QuizQuestion::create([

@@ -50,6 +50,7 @@ function makeB33QuizFixture(): array
         'passing_score' => 50,
         'duration_minutes' => 30,
     ]);
+    $module->update(['posttest_quiz_id' => $quiz->id]);
 
     // Q1: correct_index = 0
     $q1 = QuizQuestion::create([
