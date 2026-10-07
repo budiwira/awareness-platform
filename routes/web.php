@@ -10,6 +10,7 @@ use App\Http\Controllers\Platform\CourseCurriculumController as PlatformCourseCu
 use App\Http\Controllers\Platform\CtfChallengeController as PlatformCtfController;
 use App\Http\Controllers\Platform\MediaController as PlatformMediaController;
 use App\Http\Controllers\Platform\PackageController as PlatformPackageController;
+use App\Http\Controllers\Platform\PackageCourseController as PlatformPackageCourseController;
 use App\Http\Controllers\Platform\QuizController as PlatformQuizController;
 use App\Http\Controllers\Platform\TenantController as PlatformTenantController;
 use App\Http\Controllers\Platform\TrainingModuleController as PlatformModuleController;
@@ -172,6 +173,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/packages', [PlatformPackageController::class, 'index'])->name('packages.index');
             Route::post('/packages', [PlatformPackageController::class, 'store'])->name('packages.store');
             Route::put('/packages/{package}', [PlatformPackageController::class, 'update'])->name('packages.update');
+            Route::post('/packages/{package}/courses/{course}', [PlatformPackageCourseController::class, 'store'])->name('packages.courses.store');
+            Route::delete('/packages/{package}/courses/{course}', [PlatformPackageCourseController::class, 'destroy'])->name('packages.courses.destroy');
 
             // Route Billing Requests
             Route::get('/billing/requests', [PlatformBillingRequestController::class, 'index'])->name('billing.requests');
