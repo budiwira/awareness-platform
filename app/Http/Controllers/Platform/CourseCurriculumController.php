@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Http\Controllers\Platform;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Platform\Course\ReorderCourseModulesRequest;
+use App\Http\Requests\Platform\Course\ReorderCourseQuizQuestionsRequest;
+use App\Http\Requests\Platform\Course\ReorderLearningItemsRequest;
+use App\Http\Requests\Platform\Course\StoreCourseModuleRequest;
+use App\Http\Requests\Platform\Course\StoreCourseQuizQuestionRequest;
+use App\Http\Requests\Platform\Course\StoreLearningItemRequest;
+use App\Http\Requests\Platform\Course\UpdateArticleItemRequest;
+use App\Http\Requests\Platform\Course\UpdateCourseModuleRequest;
+use App\Http\Requests\Platform\Course\UpdateCourseQuizQuestionRequest;
+use App\Http\Requests\Platform\Course\UpdateCourseQuizRequest;
+use App\Http\Requests\Platform\Course\UpdateVideoItemRequest;
+use App\Models\Course;
+use App\Services\CourseAuthoringReadModel;
+use App\Services\CourseAuthoringService;
+use App\Services\CurriculumOrderingService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class CourseCurriculumController extends Controller
+{
+    public function __construct(
+        private readonly CourseAuthoringService $authoring,
+        private readonly CurriculumOrderingService $ordering,
+        private readonly CourseAuthoringReadModel $readModels,
+    ) {}
+
+    public function show(Request $request, Course $course): Response
+    {
+        $version = $this->authoring->currentDraft($request->user(), $course);
+
+        return Inertia::render('Platform/Courses/Curriculum', [
+            'curriculum' => $this->readModels->curriculum($request->user(), $course, $version),
+        ]);
+    }
+
+    public function storeModule(StoreCourseModuleRequest $request, Course $course): RedirectResponse
+    {
+        $this->authoring->createModule($request->user(), $course, $request->validated());
+
+        return $this->back('Modul berhasil ditambahkan.');
+    }
+
+    public function updateModule(UpdateCourseModuleRequest $request, Course $course, int $module): RedirectResponse
+    {
+        $this->authoring->updateModule($request->user(), $course, $module, $request->validated());
+
+        return $this->back('Modul berhasil diperbarui.');
+    }
+
+    public function destroyModule(Request $request, Course $course, int $module): RedirectResponse
+    {
+        $this->authoring->deleteModule($request->user(), $course, $module);
+
+        return $this->back('Modul berhasil dihapus.');
+    }
+
+    public function reorderModules(ReorderCourseModulesRequest $request, Course $course): RedirectResponse
+    {
+        $version = $this->authoring->currentDraft($request->user(), $course);
+        $this->ordering->reorderModules($request->user(), $version, $request->validated('module_ids'));
+
+        return $this->back('Urutan modul berhasil diperbarui.');
+    }
+
+    public function storeItem(StoreLearningItemRequest $request, Course $course, int $module): RedirectResponse
+    {
+        $this->authoring->createLearningItem($request->user(), $course, $module, $request->validated());
+
+        return $this->back('Learning Item berhasil ditambahkan.');
+    }
+
+    public function updateArticle(UpdateArticleItemRequest $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->authoring->updateArticle($request->user(), $course, $module, $item, $request->validated());
+
+        return $this->back('Artikel berhasil diperbarui.');
+    }
+
+    public function updateVideo(UpdateVideoItemRequest $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->authoring->updateVideo($request->user(), $course, $module, $item, $request->validated());
+
+        return $this->back('Video berhasil diperbarui.');
+    }
+
+    public function updateQuiz(UpdateCourseQuizRequest $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->authoring->updateQuiz($request->user(), $course, $module, $item, $request->validated());
+
+        return $this->back('Quiz berhasil diperbarui.');
+    }
+
+    public function destroyItem(Request $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->authoring->deleteLearningItem($request->user(), $course, $module, $item);
+
+        return $this->back('Learning Item berhasil dihapus.');
+    }
+
+    public function reorderItems(ReorderLearningItemsRequest $request, Course $course, int $module): RedirectResponse
+    {
+        [, $resolvedModule] = $this->authoring->draftModule($request->user(), $course, $module);
+        $this->ordering->reorderLearningItems($request->user(), $resolvedModule, $request->validated('learning_item_ids'));
+
+        return $this->back('Urutan Learning Item berhasil diperbarui.');
+    }
+
+    public function storeQuestion(StoreCourseQuizQuestionRequest $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->authoring->createQuestion($request->user(), $course, $module, $item, $request->validated());
+
+        return $this->back('Pertanyaan Quiz berhasil ditambahkan.');
+    }
+
+    public function updateQuestion(UpdateCourseQuizQuestionRequest $request, Course $course, int $module, int $item, int $question): RedirectResponse
+    {
+        $this->authoring->updateQuestion($request->user(), $course, $module, $item, $question, $request->validated());
+
+        return $this->back('Pertanyaan Quiz berhasil diperbarui.');
+    }
+
+    public function destroyQuestion(Request $request, Course $course, int $module, int $item, int $question): RedirectResponse
+    {
+        $this->authoring->deleteQuestion($request->user(), $course, $module, $item, $question);
+
+        return $this->back('Pertanyaan Quiz berhasil dihapus.');
+    }
+
+    public function reorderQuestions(ReorderCourseQuizQuestionsRequest $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->authoring->reorderQuestions($request->user(), $course, $module, $item, $request->validated('question_ids'));
+
+        return $this->back('Urutan pertanyaan Quiz berhasil diperbarui.');
+    }
+
+    private function back(string $message): RedirectResponse
+    {
+        return redirect()->back()->with('success', $message);
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Course;
+use App\Models\CourseModule;
 use App\Models\CourseVersion;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -41,7 +42,7 @@ class CourseAuthoringReadModel
             default => null,
         };
 
-        /** @var LengthAwarePaginator<Course> $paginator */
+        /** @var LengthAwarePaginator<int, Course> $paginator */
         $paginator = $query->orderByDesc('updated_at')->paginate(20, ['*'], 'page', $page);
 
         return [
@@ -83,6 +84,74 @@ class CourseAuthoringReadModel
             'course_id' => $course->id,
             'code' => $course->code,
             'version' => $this->versionOverview($version),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function curriculum(User $actor, Course $course, CourseVersion $version): array
+    {
+        Gate::forUser($actor)->authorize('view', $course);
+        Gate::forUser($actor)->authorize('view', $version);
+
+        $version->load([
+            'modules:id,course_version_id,title,description,position',
+            'modules.learningItems:id,course_module_id,type,title,position,is_required,estimated_duration_seconds',
+            'modules.learningItems.articleContent:learning_item_id,content_html',
+            'modules.learningItems.videoContent:learning_item_id,source_type,media_asset_id,external_video_id,duration_seconds,poster_media_asset_id',
+            'modules.learningItems.quizPlacement:learning_item_id,quiz_id,purpose,base_attempt_limit,learner_instructions',
+            'modules.learningItems.quizPlacement.quiz:id,course_version_id,title,passing_score,duration_minutes,is_active',
+            'modules.learningItems.quizPlacement.quiz.questions:id,quiz_id,position,question,options,correct_index,explanation',
+        ]);
+
+        return [
+            'course' => ['id' => $course->id, 'code' => $course->code],
+            'version' => [
+                'id' => $version->id,
+                'version_number' => $version->version_number,
+                'state' => $version->state,
+                'title' => $version->title,
+            ],
+            'modules' => $version->modules->map(fn (CourseModule $module): array => [
+                'id' => $module->id,
+                'title' => $module->title,
+                'description' => $module->description,
+                'position' => $module->position,
+                'items' => $module->learningItems->map(fn ($item): array => [
+                    'id' => $item->id,
+                    'type' => $item->type,
+                    'title' => $item->title,
+                    'position' => $item->position,
+                    'is_required' => $item->is_required,
+                    'estimated_duration_seconds' => $item->estimated_duration_seconds,
+                    'article' => $item->articleContent === null ? null : [
+                        'content_html' => $item->articleContent->content_html,
+                    ],
+                    'video' => $item->videoContent === null ? null : [
+                        'source_type' => $item->videoContent->source_type,
+                        'media_asset_id' => $item->videoContent->media_asset_id,
+                        'external_video_id' => $item->videoContent->external_video_id,
+                        'duration_seconds' => $item->videoContent->duration_seconds,
+                        'poster_media_asset_id' => $item->videoContent->poster_media_asset_id,
+                    ],
+                    'quiz' => $item->quizPlacement === null ? null : [
+                        'id' => $item->quizPlacement->quiz->id,
+                        'title' => $item->quizPlacement->quiz->title,
+                        'purpose' => $item->quizPlacement->purpose,
+                        'base_attempt_limit' => $item->quizPlacement->base_attempt_limit,
+                        'learner_instructions' => $item->quizPlacement->learner_instructions,
+                        'passing_score' => $item->quizPlacement->quiz->passing_score,
+                        'duration_minutes' => $item->quizPlacement->quiz->duration_minutes,
+                        'questions' => $item->quizPlacement->quiz->questions->map(fn ($question): array => [
+                            'id' => $question->id,
+                            'position' => $question->position,
+                            'question' => $question->question,
+                            'options' => $question->options,
+                            'correct_index' => $question->correct_index,
+                            'explanation' => $question->explanation,
+                        ])->all(),
+                    ],
+                ])->all(),
+            ])->all(),
         ];
     }
 

@@ -125,7 +125,7 @@ class CourseController extends Controller
             $published = $this->publication->publish($request->user(), $course, $version);
         } catch (CoursePublicationBlocked $exception) {
             throw ValidationException::withMessages([
-                'readiness' => collect($exception->result['blocking_errors'])->pluck('message')->all(),
+                'readiness' => collect($exception->readiness['blocking_errors'])->pluck('message')->all(),
             ]);
         }
 
