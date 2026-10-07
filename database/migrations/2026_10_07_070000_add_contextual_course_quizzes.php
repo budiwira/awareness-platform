@@ -17,7 +17,7 @@ return new class extends Migration
             ->count();
 
         if ($invalidQuestions > 0) {
-            throw new \RuntimeException("Course Quiz migration blocked: {$invalidQuestions} existing Quiz Questions violate required invariants.");
+            throw new RuntimeException("Course Quiz migration blocked: {$invalidQuestions} existing Quiz Questions violate required invariants.");
         }
 
         Schema::table('quizzes', function (Blueprint $table) {
@@ -292,6 +292,50 @@ return new class extends Migration
                 FOR EACH ROW EXECUTE FUNCTION enforce_learning_item_exact_subtype()
             SQL);
         }
+
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION enforce_course_quiz_exact_placement()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                related_quiz_id bigint;
+                owner_version_id bigint;
+                placement_count integer;
+            BEGIN
+                IF TG_TABLE_NAME = 'quizzes' THEN
+                    related_quiz_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.id ELSE NEW.id END;
+                ELSE
+                    related_quiz_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.quiz_id ELSE NEW.quiz_id END;
+                END IF;
+
+                SELECT course_version_id INTO owner_version_id FROM quizzes WHERE id = related_quiz_id;
+                IF NOT FOUND THEN
+                    RETURN NULL;
+                END IF;
+
+                SELECT count(*) INTO placement_count FROM quiz_placements WHERE quiz_id = related_quiz_id;
+                IF (owner_version_id IS NOT NULL AND placement_count <> 1)
+                    OR (owner_version_id IS NULL AND placement_count <> 0) THEN
+                    RAISE EXCEPTION 'Course Quiz must have exactly one placement and legacy Quiz must have none.' USING ERRCODE = '23514';
+                END IF;
+
+                RETURN NULL;
+            END;
+            $$
+        SQL);
+        DB::statement(<<<'SQL'
+            CREATE CONSTRAINT TRIGGER quizzes_exact_course_placement
+            AFTER INSERT OR UPDATE OR DELETE ON quizzes
+            DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION enforce_course_quiz_exact_placement()
+        SQL);
+        DB::statement(<<<'SQL'
+            CREATE CONSTRAINT TRIGGER quiz_placements_exact_course_placement
+            AFTER INSERT OR UPDATE OR DELETE ON quiz_placements
+            DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION enforce_course_quiz_exact_placement()
+        SQL);
     }
 
     private function replaceQuizRlsPolicies(): void
@@ -428,10 +472,11 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::table('quizzes')->whereNotNull('course_version_id')->exists()) {
-            throw new \RuntimeException('Cannot roll back Course Quiz ownership while Course-owned Quiz data exists.');
+            throw new RuntimeException('Cannot roll back Course Quiz ownership while Course-owned Quiz data exists.');
         }
 
         Schema::dropIfExists('quiz_placements');
+        DB::statement('DROP FUNCTION IF EXISTS enforce_course_quiz_exact_placement()');
         DB::statement('DROP FUNCTION IF EXISTS enforce_learning_item_exact_subtype()');
         DB::statement('DROP FUNCTION IF EXISTS enforce_quiz_placement_version()');
 

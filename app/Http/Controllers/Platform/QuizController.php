@@ -16,7 +16,8 @@ class QuizController extends Controller
     {
         Gate::authorize('viewAny', Quiz::class);
 
-        $quizzes = Quiz::with(['module:id,title', 'questions'])
+        $quizzes = Quiz::whereNotNull('training_module_id')
+            ->with(['module:id,title', 'questions'])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -48,6 +49,7 @@ class QuizController extends Controller
     public function show(Quiz $quiz)
     {
         Gate::authorize('viewAny', Quiz::class);
+        abort_if($quiz->course_version_id !== null, 404);
 
         $quiz->load(['module:id,title', 'questions']);
 
@@ -57,6 +59,7 @@ class QuizController extends Controller
     public function storeQuestion(Request $request, Quiz $quiz)
     {
         Gate::authorize('create', Quiz::class);
+        abort_if($quiz->course_version_id !== null, 404);
 
         $validated = $request->validate([
             'question' => ['required', 'string', 'max:1000'],

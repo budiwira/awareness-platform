@@ -91,8 +91,13 @@ return new class extends Migration
             CHECK (
                 (source_type = 'private' AND media_asset_id IS NOT NULL AND external_video_id IS NULL)
                 OR
-                (source_type IN ('youtube', 'vimeo') AND media_asset_id IS NULL
-                    AND external_video_id IS NOT NULL AND btrim(external_video_id) <> '')
+                (source_type = 'youtube' AND media_asset_id IS NULL
+                    AND external_video_id IS NOT NULL
+                    AND external_video_id ~ '^[A-Za-z0-9_-]{6,64}$')
+                OR
+                (source_type = 'vimeo' AND media_asset_id IS NULL
+                    AND external_video_id IS NOT NULL
+                    AND external_video_id ~ '^[0-9]{1,20}$')
             )
         SQL);
 
