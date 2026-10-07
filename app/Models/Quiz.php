@@ -11,15 +11,17 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
- * @property int $training_module_id
+ * @property int|null $training_module_id
+ * @property int|null $course_version_id
  * @property string $title
  * @property int $passing_score
- * @property string $purpose
+ * @property string|null $purpose
  * @property int|null $duration_minutes
  * @property bool $is_active
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read TrainingModule $module
+ * @property-read CourseVersion|null $courseVersion
  * @property-read Collection<int, QuizQuestion> $questions
  * @property-read Collection<int, QuizAttempt> $attempts
  */
@@ -36,9 +38,15 @@ class Quiz extends Model
         return $this->belongsTo(TrainingModule::class, 'training_module_id');
     }
 
+    /** @return BelongsTo<CourseVersion, $this> */
+    public function courseVersion(): BelongsTo
+    {
+        return $this->belongsTo(CourseVersion::class);
+    }
+
     public function questions(): HasMany
     {
-        return $this->hasMany(QuizQuestion::class);
+        return $this->hasMany(QuizQuestion::class)->orderBy('position');
     }
 
     public function attempts(): HasMany

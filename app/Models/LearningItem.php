@@ -37,4 +37,10 @@ class LearningItem extends Model
     {
         return $this->hasOne(VideoContent::class);
     }
+
+    /** @return HasOne<QuizPlacement, $this> */
+    public function quizPlacement(): HasOne
+    {
+        return $this->hasOne(QuizPlacement::class);
+    }
 }

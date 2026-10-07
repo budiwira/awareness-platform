@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $quiz_id
+ * @property int $position
  * @property string $question
  * @property array $options
  * @property int $correct_index
@@ -22,9 +23,18 @@ class QuizQuestion extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['quiz_id', 'question', 'options', 'correct_index', 'explanation'];
+    protected $fillable = ['quiz_id', 'position', 'question', 'options', 'correct_index', 'explanation'];
 
     protected $casts = ['options' => 'array'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (QuizQuestion $question): void {
+            if ($question->position === null && $question->quiz_id !== null) {
+                $question->position = ((int) static::where('quiz_id', $question->quiz_id)->max('position')) + 1;
+            }
+        });
+    }
 
     public function quiz(): BelongsTo
     {
