@@ -72,6 +72,12 @@ class TrainingModule extends Model
         return $this->hasOne(Quiz::class, 'training_module_id');
     }
 
+    /** @return HasMany<Quiz, $this> */
+    public function quizzes(): HasMany
+    {
+        return $this->hasMany(Quiz::class, 'training_module_id');
+    }
+
     /** @return BelongsTo<Quiz, $this> */
     public function pretestQuiz(): BelongsTo
     {

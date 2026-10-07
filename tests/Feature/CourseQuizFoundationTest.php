@@ -9,6 +9,7 @@ use App\Models\QuizQuestion;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
+use App\Services\AssessmentLifecycle;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/../Support/CourseCurriculum.php';
@@ -68,13 +69,66 @@ test('quiz ownership accepts legacy or Course ownership exclusively', function (
     ]));
 });
 
-test('legacy pretest and posttest uniqueness remains unchanged', function () {
+test('legacy replacement history keeps role semantics while current assessments resolve from module pointers', function () {
     $module = TrainingModule::create(['title' => 'Legacy', 'content' => 'Legacy', 'duration_minutes' => 10]);
-    Quiz::create(['training_module_id' => $module->id, 'title' => 'Pretest', 'passing_score' => 70, 'purpose' => 'pretest']);
-    Quiz::create(['training_module_id' => $module->id, 'title' => 'Posttest', 'passing_score' => 70, 'purpose' => 'posttest']);
+    $pretests = collect(range(1, 3))->map(fn (int $number) => Quiz::create([
+        'training_module_id' => $module->id,
+        'title' => "Pretest {$number}",
+        'passing_score' => 70,
+        'purpose' => 'pretest',
+    ]));
+    $posttests = collect(range(1, 3))->map(fn (int $number) => Quiz::create([
+        'training_module_id' => $module->id,
+        'title' => "Posttest {$number}",
+        'passing_score' => 70,
+        'purpose' => 'posttest',
+    ]));
+    $module->update([
+        'pretest_quiz_id' => $pretests->last()->id,
+        'posttest_quiz_id' => $posttests->last()->id,
+    ]);
 
-    curriculumRejects(fn () => Quiz::create(['training_module_id' => $module->id, 'title' => 'Pretest 2', 'passing_score' => 70, 'purpose' => 'pretest']));
-    curriculumRejects(fn () => Quiz::create(['training_module_id' => $module->id, 'title' => 'Posttest 2', 'passing_score' => 70, 'purpose' => 'posttest']));
+    $lifecycle = app(AssessmentLifecycle::class);
+
+    expect($module->quizzes()->where('purpose', 'pretest')->count())->toBe(3)
+        ->and($module->quizzes()->where('purpose', 'posttest')->count())->toBe(3)
+        ->and($pretests->pluck('purpose')->unique()->all())->toBe(['pretest'])
+        ->and($posttests->pluck('purpose')->unique()->all())->toBe(['posttest'])
+        ->and($lifecycle->quiz($module->fresh(), 'pretest')?->id)->toBe($pretests->last()->id)
+        ->and($lifecycle->quiz($module->fresh(), 'posttest')?->id)->toBe($posttests->last()->id);
+});
+
+test('historical posttest attempts remain valid after the current pointer moves to a replacement', function () {
+    $tenant = Tenant::factory()->create();
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create(['title' => 'Legacy', 'content' => 'Legacy', 'duration_minutes' => 10]);
+    $historical = Quiz::create(['training_module_id' => $module->id, 'title' => 'Historical', 'passing_score' => 70, 'purpose' => 'posttest']);
+    Quiz::create(['training_module_id' => $module->id, 'title' => 'Replacement', 'passing_score' => 70, 'purpose' => 'posttest']);
+    $current = Quiz::create(['training_module_id' => $module->id, 'title' => 'Current', 'passing_score' => 70, 'purpose' => 'posttest']);
+    $module->update(['posttest_quiz_id' => $current->id]);
+    $assignment = ModuleAssignment::create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $learner->id,
+        'training_module_id' => $module->id,
+        'status' => 'completed',
+        'score' => 100,
+        'completed_at' => now(),
+    ]);
+    $attempt = QuizAttempt::create([
+        'quiz_id' => $historical->id,
+        'user_id' => $learner->id,
+        'tenant_id' => $tenant->id,
+        'status' => 'submitted',
+        'score' => 100,
+        'passed' => true,
+        'answers' => [],
+        'submitted_at' => now(),
+    ]);
+
+    expect($attempt->fresh()->quiz_id)->toBe($historical->id)
+        ->and($historical->fresh()->purpose)->toBe('posttest')
+        ->and($assignment->fresh()->training_module_id)->toBe($module->id)
+        ->and(app(AssessmentLifecycle::class)->quiz($module->fresh(), 'posttest')?->id)->toBe($current->id);
 });
 
 test('quiz placement enforces purpose attempts uniqueness and same Course Version', function () {

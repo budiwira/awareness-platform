@@ -40,14 +40,9 @@ return new class extends Migration
         DB::statement('DROP INDEX IF EXISTS quizzes_one_pretest_per_module');
         DB::statement('DROP INDEX IF EXISTS quizzes_one_posttest_per_module');
         DB::statement(<<<'SQL'
-            CREATE UNIQUE INDEX quizzes_one_pretest_per_module
-            ON quizzes (training_module_id)
-            WHERE training_module_id IS NOT NULL AND purpose = 'pretest'
-        SQL);
-        DB::statement(<<<'SQL'
-            CREATE UNIQUE INDEX quizzes_one_posttest_per_module
-            ON quizzes (training_module_id)
-            WHERE training_module_id IS NOT NULL AND purpose = 'posttest'
+            CREATE INDEX quizzes_training_module_purpose_index
+            ON quizzes (training_module_id, purpose)
+            WHERE training_module_id IS NOT NULL
         SQL);
 
         Schema::table('quiz_questions', function (Blueprint $table) {
@@ -519,9 +514,6 @@ return new class extends Migration
         DB::statement('ALTER TABLE quizzes ALTER COLUMN training_module_id SET NOT NULL');
         DB::statement('ALTER TABLE quizzes ALTER COLUMN purpose SET NOT NULL');
 
-        DB::statement('DROP INDEX IF EXISTS quizzes_one_pretest_per_module');
-        DB::statement('DROP INDEX IF EXISTS quizzes_one_posttest_per_module');
-        DB::statement("CREATE UNIQUE INDEX quizzes_one_pretest_per_module ON quizzes (training_module_id) WHERE purpose = 'pretest'");
-        DB::statement("CREATE UNIQUE INDEX quizzes_one_posttest_per_module ON quizzes (training_module_id) WHERE purpose = 'posttest'");
+        DB::statement('DROP INDEX IF EXISTS quizzes_training_module_purpose_index');
     }
 };

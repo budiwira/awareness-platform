@@ -35,10 +35,6 @@ class AssessmentLifecycle
             default => null,
         };
 
-        if (! $quiz && $purpose === 'posttest' && ! $module->pretest_quiz_id && ! $module->posttest_quiz_id) {
-            $quiz = $module->quiz;
-        }
-
         return $this->isValidBinding($module, $quiz, $purpose) ? $quiz : null;
     }
 

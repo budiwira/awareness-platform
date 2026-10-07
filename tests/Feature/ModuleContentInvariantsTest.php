@@ -2,7 +2,6 @@
 
 use App\Models\Quiz;
 use App\Models\TrainingModule;
-use Illuminate\Database\UniqueConstraintViolationException;
 
 test('invariant: XSS di content_html dilucuti saat save', function () {
     $module = TrainingModule::create([
@@ -21,20 +20,24 @@ test('invariant: XSS di content_html dilucuti saat save', function () {
         ->and($module->content_html)->toContain('Halo');
 });
 
-test('invariant: maksimal 1 pretest per modul (DB partial unique index)', function () {
+test('invariant: riwayat penggantian pretest per modul tetap valid', function () {
     $module = TrainingModule::create(['title' => 'M', 'content' => 'x', 'duration_minutes' => 5, 'status' => 'published', 'is_active' => true]);
-    Quiz::create(['training_module_id' => $module->id, 'title' => 'Pre 1', 'passing_score' => 50, 'purpose' => 'pretest']);
+    $first = Quiz::create(['training_module_id' => $module->id, 'title' => 'Pre 1', 'passing_score' => 50, 'purpose' => 'pretest']);
+    $current = Quiz::create(['training_module_id' => $module->id, 'title' => 'Pre 2', 'passing_score' => 50, 'purpose' => 'pretest']);
+    $module->update(['pretest_quiz_id' => $current->id]);
 
-    expect(fn () => Quiz::create(['training_module_id' => $module->id, 'title' => 'Pre 2', 'passing_score' => 50, 'purpose' => 'pretest']))
-        ->toThrow(UniqueConstraintViolationException::class);
+    expect($first->fresh()->purpose)->toBe('pretest')
+        ->and($module->fresh()->pretest_quiz_id)->toBe($current->id);
 });
 
-test('invariant: maksimal 1 posttest per modul (DB partial unique index)', function () {
+test('invariant: riwayat penggantian posttest per modul tetap valid', function () {
     $module = TrainingModule::create(['title' => 'M', 'content' => 'x', 'duration_minutes' => 5, 'status' => 'published', 'is_active' => true]);
-    Quiz::create(['training_module_id' => $module->id, 'title' => 'Post 1', 'passing_score' => 50, 'purpose' => 'posttest']);
+    $first = Quiz::create(['training_module_id' => $module->id, 'title' => 'Post 1', 'passing_score' => 50, 'purpose' => 'posttest']);
+    $current = Quiz::create(['training_module_id' => $module->id, 'title' => 'Post 2', 'passing_score' => 50, 'purpose' => 'posttest']);
+    $module->update(['posttest_quiz_id' => $current->id]);
 
-    expect(fn () => Quiz::create(['training_module_id' => $module->id, 'title' => 'Post 2', 'passing_score' => 50, 'purpose' => 'posttest']))
-        ->toThrow(UniqueConstraintViolationException::class);
+    expect($first->fresh()->purpose)->toBe('posttest')
+        ->and($module->fresh()->posttest_quiz_id)->toBe($current->id);
 });
 
 test('invariant: pretest dan posttest koeksisten per modul', function () {
