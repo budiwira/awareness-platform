@@ -29,16 +29,73 @@ class RichContentSanitizer
         }
 
         $config->set('Cache.SerializerPath', $cachePath);
-        $config->set('HTML.Allowed', 'p,ul,ol,li,strong,em,u,br,h2,h3,h4,blockquote,a[href|target],img[src|alt],iframe[src|width|height|frameborder]');
+        $config->set('HTML.DefinitionID', 'SecurAware rich content');
+        $config->set('HTML.DefinitionRev', 2);
+        $config->set('HTML.Allowed', 'p[class],div[class],figure[class],figcaption,ul,ol,li,strong,em,u,br,h2,h3,h4,blockquote,a[href|target],img[src|alt|class],iframe[src|width|height|frameborder]');
         $config->set('HTML.SafeIframe', true);
         $config->set('URI.SafeIframeRegexp', '%^https://(?:www\.youtube(?:-nocookie)?\.com/embed/[a-zA-Z0-9_-]+|player\.vimeo\.com/video/[0-9]+)(?:[?#][^\s]*)?$%D');
         $config->set('Attr.AllowedFrameTargets', ['_blank']);
+        $config->set('Attr.AllowedClasses', [
+            'align-left',
+            'align-center',
+            'align-right',
+            'media-size-small',
+            'media-size-medium',
+            'media-size-large',
+            'media-size-full',
+            'callout',
+            'callout-info',
+            'callout-warning',
+            'callout-success',
+            'callout-danger',
+        ]);
         $config->set('AutoFormat.AutoParagraph', true);
         $config->set('AutoFormat.RemoveEmpty', true);
+
+        if ($definition = $config->maybeGetRawHTMLDefinition()) {
+            $definition->addElement('figure', 'Block', 'Flow', 'Common', ['class' => 'Class']);
+            $definition->addElement('figcaption', 'Block', 'Flow', 'Common');
+        }
 
         $sanitized = (new HTMLPurifier($config))->purify($html);
 
         return self::normalizeEmptyParagraphs($sanitized);
+    }
+
+    public static function cleanCourseArticle(string $html): string
+    {
+        $sanitized = self::clean($html);
+        if ($sanitized === '') {
+            return '';
+        }
+
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $document->loadHTML(
+            '<?xml encoding="UTF-8"><div id="course-article-root">'.$sanitized.'</div>',
+            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+        );
+        $root = $document->getElementById('course-article-root');
+        if (! $root instanceof DOMElement) {
+            return '';
+        }
+
+        foreach (iterator_to_array($root->getElementsByTagName('iframe')) as $iframe) {
+            $iframe->parentNode?->removeChild($iframe);
+        }
+
+        foreach (iterator_to_array($root->getElementsByTagName('img')) as $image) {
+            $source = $image->getAttribute('src');
+            if (preg_match('#^/course-media/[1-9][0-9]*$#', $source) !== 1) {
+                $image->parentNode?->removeChild($image);
+            }
+        }
+
+        $normalized = '';
+        foreach ($root->childNodes as $node) {
+            $normalized .= $document->saveHTML($node);
+        }
+
+        return self::normalizeEmptyParagraphs($normalized);
     }
 
     private static function normalizeEmptyParagraphs(string $html): string

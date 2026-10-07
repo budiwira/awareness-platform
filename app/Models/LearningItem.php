@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LearningItem extends Model
 {
@@ -23,5 +24,17 @@ class LearningItem extends Model
     public function courseModule(): BelongsTo
     {
         return $this->belongsTo(CourseModule::class);
+    }
+
+    /** @return HasOne<ArticleContent, $this> */
+    public function articleContent(): HasOne
+    {
+        return $this->hasOne(ArticleContent::class);
+    }
+
+    /** @return HasOne<VideoContent, $this> */
+    public function videoContent(): HasOne
+    {
+        return $this->hasOne(VideoContent::class);
     }
 }

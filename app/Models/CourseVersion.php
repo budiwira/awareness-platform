@@ -37,4 +37,10 @@ class CourseVersion extends Model
     {
         return $this->hasMany(CourseModule::class)->orderBy('position');
     }
+
+    /** @return HasMany<MediaAsset, $this> */
+    public function mediaAssets(): HasMany
+    {
+        return $this->hasMany(MediaAsset::class);
+    }
 }
