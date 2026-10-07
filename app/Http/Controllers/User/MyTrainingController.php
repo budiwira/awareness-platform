@@ -82,15 +82,20 @@ class MyTrainingController extends Controller
         $pretestQuiz = $lifecycle['pretest_quiz'];
         $posttestQuiz = $lifecycle['posttest_quiz'];
 
+        $modulePayload = [
+            'id' => $module->id,
+            'title' => $module->title,
+            'description' => $module->description,
+            'duration_minutes' => $module->duration_minutes,
+        ];
+
+        if (app(AssessmentLifecycle::class)->canAccessContent($assignment)) {
+            $modulePayload['content_html'] = $module->content_html;
+        }
+
         return Inertia::render('User/MyTraining/Show', [
             'assignment' => $assignment,
-            'module' => [
-                'id' => $module->id,
-                'title' => $module->title,
-                'description' => $module->description,
-                'content_html' => $module->content_html,
-                'duration_minutes' => $module->duration_minutes,
-            ],
+            'module' => $modulePayload,
             'lifecycle' => collect($lifecycle)->except(['pretest_attempt', 'posttest_attempt', 'pretest_quiz', 'posttest_quiz'])->all(),
             'pretestQuiz' => $pretestQuiz ? [
                 'id' => $pretestQuiz->id,

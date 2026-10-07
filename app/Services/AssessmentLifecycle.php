@@ -15,6 +15,18 @@ class AssessmentLifecycle
 
     public const POSTTEST_COOLDOWN_HOURS = 2;
 
+    public function canAccessContent(ModuleAssignment $assignment): bool
+    {
+        if ($assignment->status === 'cancelled') {
+            return false;
+        }
+
+        return ! in_array($this->state($assignment)['stage'], [
+            'configuration_unavailable',
+            'pretest_required',
+        ], true);
+    }
+
     public function quiz(TrainingModule $module, string $purpose): ?Quiz
     {
         $quiz = match ($purpose) {

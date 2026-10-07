@@ -3,6 +3,8 @@
 use App\Enums\UserRole;
 use App\Models\ModuleAssignment;
 use App\Models\Package;
+use App\Models\Quiz;
+use App\Models\QuizAttempt;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
@@ -57,6 +59,55 @@ test('learner page receives sanitized rich content without breaking private imag
                 && str_contains($html, 'Materi aman')
                 && ! str_contains($html, 'onerror'))
         );
+});
+
+test('pretest gate omits learning content and denies its private media', function () {
+    $pretest = Quiz::create([
+        'training_module_id' => $this->module->id,
+        'purpose' => 'pretest',
+        'title' => 'Pretest',
+        'passing_score' => 70,
+        'is_active' => true,
+    ]);
+    $this->module->update(['pretest_quiz_id' => $pretest->id]);
+
+    $this->actingAs($this->learner)
+        ->get(route('user.training.show', $this->assignment))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('lifecycle.stage', 'pretest_required')
+            ->missing('module.content_html'));
+
+    $this->get($this->url)->assertForbidden();
+});
+
+test('submitted pretest unlocks learning content and its private media', function () {
+    $pretest = Quiz::create([
+        'training_module_id' => $this->module->id,
+        'purpose' => 'pretest',
+        'title' => 'Pretest',
+        'passing_score' => 70,
+        'is_active' => true,
+    ]);
+    $this->module->update(['pretest_quiz_id' => $pretest->id]);
+    QuizAttempt::create([
+        'quiz_id' => $pretest->id,
+        'user_id' => $this->learner->id,
+        'tenant_id' => $this->tenant->id,
+        'status' => 'submitted',
+        'started_at' => now()->subMinute(),
+        'submitted_at' => now(),
+        'score' => 0,
+        'passed' => false,
+    ]);
+
+    $this->actingAs($this->learner)
+        ->get(route('user.training.show', $this->assignment))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('module.content_html', fn (string $html) => str_contains($html, 'lesson.png')));
+
+    $this->get($this->url)->assertOk();
 });
 
 test('private module images reject unauthorized access', function (string $scenario) {

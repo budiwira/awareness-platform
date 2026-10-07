@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\ModuleAssignment;
 use App\Models\TrainingModule;
+use App\Services\AssessmentLifecycle;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
 use DOMDocument;
@@ -43,17 +45,30 @@ class MediaController extends Controller
 
             $modules = TrainingModule::whereHas('assignments', function ($query) use ($user) {
                 $query->where('user_id', $user->id)->where('tenant_id', $user->tenant_id);
-            })->where(function ($query) use ($user) {
+            })->with(['assignments' => function ($query) use ($user) {
+                $query->where('user_id', $user->id)->where('tenant_id', $user->tenant_id);
+            }])->where(function ($query) use ($user) {
                 $query->whereNull('tenant_id')->orWhere('tenant_id', $user->tenant_id);
             })->get();
 
             $access = app(UserAccessManager::class);
             $entitlement = app(TenantEntitlement::class);
+            $lifecycle = app(AssessmentLifecycle::class);
 
-            abort_unless($modules->contains(function (TrainingModule $module) use ($user, $access, $entitlement, $filename) {
+            abort_unless($modules->contains(function (TrainingModule $module) use ($user, $access, $entitlement, $lifecycle, $filename) {
+                /** @var ModuleAssignment|null $assignment */
+                $assignment = $module->assignments->first();
+
+                if (! $assignment) {
+                    return false;
+                }
+
+                $assignment->setRelation('module', $module);
+
                 return $this->containsMedia($module, $filename)
                 && $entitlement->hasModule($user->tenant, $module->id)
-                && $access->hasModuleAccess($user, $module);
+                && $access->hasModuleAccess($user, $module)
+                && $lifecycle->canAccessContent($assignment);
             }), 403);
         }
 
