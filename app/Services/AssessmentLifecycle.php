@@ -78,9 +78,12 @@ class AssessmentLifecycle
         $cooldownUntil = $latestPosttest?->submitted_at?->copy()->addHours(self::POSTTEST_COOLDOWN_HOURS);
         $cooldownActive = $cooldownUntil instanceof Carbon && now()->lessThan($cooldownUntil);
         $completed = $assignment->status === 'completed';
+        $cancelled = $assignment->status === 'cancelled';
+        $terminal = $completed || $cancelled;
 
         $stage = match (true) {
             $completed => 'completed',
+            $cancelled => 'cancelled',
             $configuredInvalid => 'configuration_unavailable',
             $pretest && ! $pretestAttempt => 'pretest_required',
             $posttest && $posttestAttempts->count() >= self::POSTTEST_MAX_ATTEMPTS => 'attempts_exhausted',
@@ -93,8 +96,8 @@ class AssessmentLifecycle
             'stage' => $stage,
             'configuration_valid' => ! $configuredInvalid,
             'configuration_message' => $configuredInvalid ? 'Assessment modul belum tersedia karena konfigurasi quiz tidak valid.' : null,
-            'can_start_pretest' => ! $completed && ! $configuredInvalid && $pretest && ! $pretestAttempt,
-            'can_start_posttest' => ! $completed && ! $configuredInvalid && $posttest
+            'can_start_pretest' => ! $terminal && ! $configuredInvalid && $pretest && ! $pretestAttempt,
+            'can_start_posttest' => ! $terminal && ! $configuredInvalid && $posttest
                 && (! $pretest || $pretestAttempt)
                 && $posttestAttempts->count() < self::POSTTEST_MAX_ATTEMPTS
                 && ! $cooldownActive,

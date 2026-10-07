@@ -3,6 +3,8 @@
 use App\Models\AuditLog;
 use App\Models\ModuleAssignment;
 use App\Models\Package;
+use App\Models\Quiz;
+use App\Models\QuizAttempt;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
@@ -275,7 +277,7 @@ test('historical assignment remains visible after learner and module become unav
         );
 });
 
-test('tenant admin manual completion does not overwrite assessment score', function () {
+test('tenant admin cannot manufacture learner completion', function () {
     $tenant = Tenant::factory()->create();
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $learner = User::factory()->create(['tenant_id' => $tenant->id]);
@@ -291,15 +293,180 @@ test('tenant admin manual completion does not overwrite assessment score', funct
         'score' => 37,
     ]);
 
-    $this->actingAs($admin)->patch(route('tenant.assignments.update', $assignment), [
+    $this->actingAs($admin)->patchJson(route('tenant.assignments.update', $assignment), [
         'status' => 'completed',
         'score' => 100,
+        'completed_at' => now()->toIso8601String(),
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['status', 'score', 'completed_at']);
+
+    $assignment->refresh();
+    expect($assignment->status)->toBe('in_progress')
+        ->and($assignment->score)->toBe(37)
+        ->and($assignment->completed_at)->toBeNull();
+});
+
+test('tenant admin can cancel an active assignment with immutable evidence', function (string $initialStatus) {
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create(['title' => 'Cancelable', 'content' => '...', 'duration_minutes' => 10]);
+    $assignment = ModuleAssignment::create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $learner->id,
+        'training_module_id' => $module->id,
+        'status' => $initialStatus,
+        'score' => 37,
+    ]);
+
+    $this->actingAs($admin)->patch(route('tenant.assignments.update', $assignment), [
+        'status' => 'cancelled',
+        'cancellation_reason' => 'Learner berpindah tanggung jawab.',
     ])->assertRedirect(route('tenant.assignments.index'));
 
     $assignment->refresh();
-    expect($assignment->status)->toBe('completed')
+    expect($assignment->status)->toBe('cancelled')
         ->and($assignment->score)->toBe(37)
-        ->and($assignment->completed_at)->not->toBeNull();
+        ->and($assignment->completed_at)->toBeNull()
+        ->and($assignment->cancelled_at)->not->toBeNull()
+        ->and($assignment->cancelled_by)->toBe($admin->id)
+        ->and($assignment->cancellation_reason)->toBe('Learner berpindah tanggung jawab.');
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'assignment.cancelled',
+        'actor_user_id' => $admin->id,
+        'subject_id' => (string) $assignment->id,
+    ]);
+})->with(['assigned', 'in_progress']);
+
+test('assignment cancellation requires a reason', function () {
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create(['title' => 'Reason', 'content' => '...', 'duration_minutes' => 10]);
+    $assignment = ModuleAssignment::create([
+        'tenant_id' => $tenant->id, 'user_id' => $learner->id,
+        'training_module_id' => $module->id, 'status' => 'assigned',
+    ]);
+
+    $this->actingAs($admin)->patchJson(route('tenant.assignments.update', $assignment), [
+        'status' => 'cancelled',
+    ])->assertUnprocessable()->assertJsonValidationErrors('cancellation_reason');
+
+    expect($assignment->fresh()->status)->toBe('assigned');
+});
+
+test('tenant admin cannot inject assignment ownership or result fields during cancellation', function (string $field, mixed $value) {
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create(['title' => 'Protected', 'content' => '...', 'duration_minutes' => 10]);
+    $assignment = ModuleAssignment::create([
+        'tenant_id' => $tenant->id, 'user_id' => $learner->id,
+        'training_module_id' => $module->id, 'status' => 'assigned',
+    ]);
+
+    $this->actingAs($admin)->patchJson(route('tenant.assignments.update', $assignment), [
+        'status' => 'cancelled',
+        'cancellation_reason' => 'Permintaan sah.',
+        $field => $value,
+    ])->assertUnprocessable()->assertJsonValidationErrors($field);
+
+    expect($assignment->fresh()->status)->toBe('assigned');
+})->with([
+    'score' => ['score', 100],
+    'pretest score' => ['pretest_score', 100],
+    'completion time' => ['completed_at', '2026-10-07T10:00:00+07:00'],
+    'tenant' => ['tenant_id', '00000000-0000-0000-0000-000000000000'],
+    'learner' => ['user_id', 999999],
+    'learner alias' => ['learner_id', 999999],
+    'module' => ['training_module_id', 999999],
+]);
+
+test('completed and already cancelled assignments cannot be cancelled', function (string $status) {
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create(['title' => 'Terminal', 'content' => '...', 'duration_minutes' => 10]);
+    $attributes = [
+        'tenant_id' => $tenant->id, 'user_id' => $learner->id,
+        'training_module_id' => $module->id, 'status' => $status,
+    ];
+    if ($status === 'completed') {
+        $attributes['completed_at'] = now();
+    } else {
+        $attributes += [
+            'cancelled_at' => now(),
+            'cancelled_by' => $admin->id,
+            'cancellation_reason' => 'Sudah dibatalkan.',
+        ];
+    }
+    $assignment = ModuleAssignment::forceCreate($attributes);
+
+    $this->actingAs($admin)->patchJson(route('tenant.assignments.update', $assignment), [
+        'status' => 'cancelled', 'cancellation_reason' => 'Coba lagi.',
+    ])->assertUnprocessable();
+})->with(['completed', 'cancelled']);
+
+test('cross tenant and wrong role cannot cancel an assignment', function (string $actorType) {
+    $tenant = Tenant::factory()->create();
+    $otherTenant = Tenant::factory()->create();
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create(['title' => 'Protected tenant', 'content' => '...', 'duration_minutes' => 10]);
+    $assignment = ModuleAssignment::create([
+        'tenant_id' => $tenant->id, 'user_id' => $learner->id,
+        'training_module_id' => $module->id, 'status' => 'assigned',
+    ]);
+    $actor = $actorType === 'other tenant'
+        ? User::factory()->tenantAdmin()->create(['tenant_id' => $otherTenant->id])
+        : User::factory()->create(['tenant_id' => $tenant->id]);
+
+    $this->actingAs($actor)->patchJson(route('tenant.assignments.update', $assignment), [
+        'status' => 'cancelled', 'cancellation_reason' => 'Tidak berwenang.',
+    ])->assertForbidden();
+
+    expect($assignment->fresh()->status)->toBe('assigned');
+})->with(['other tenant', 'wrong role']);
+
+test('cancellation preserves quiz history and blocks further learner mutation', function () {
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create(['title' => 'History', 'content' => '...', 'duration_minutes' => 10]);
+    $quiz = Quiz::create([
+        'training_module_id' => $module->id,
+        'title' => 'Historical result',
+        'purpose' => 'posttest',
+        'passing_score' => 70,
+    ]);
+    $assignment = ModuleAssignment::create([
+        'tenant_id' => $tenant->id, 'user_id' => $learner->id,
+        'training_module_id' => $module->id, 'status' => 'in_progress', 'score' => 25,
+    ]);
+    $attempt = QuizAttempt::create([
+        'quiz_id' => $quiz->id,
+        'user_id' => $learner->id,
+        'tenant_id' => $tenant->id,
+        'status' => 'submitted',
+        'started_at' => now()->subMinute(),
+        'submitted_at' => now(),
+        'score' => 25,
+        'passed' => false,
+        'answers' => [],
+    ]);
+
+    $this->actingAs($admin)->patch(route('tenant.assignments.update', $assignment), [
+        'status' => 'cancelled', 'cancellation_reason' => 'Program dihentikan.',
+    ])->assertRedirect();
+
+    $this->assertDatabaseHas('quiz_attempts', [
+        'id' => $attempt->id, 'score' => 25, 'passed' => false,
+    ]);
+    $this->actingAs($learner)
+        ->patchJson(route('user.training.complete', $assignment))
+        ->assertUnprocessable();
+    $this->postJson(route('user.training.quiz.start', $assignment))
+        ->assertUnprocessable();
+    expect($assignment->fresh()->status)->toBe('cancelled');
 });
 
 test('assignment history loads soft deleted learners without exposing them as eligible', function () {

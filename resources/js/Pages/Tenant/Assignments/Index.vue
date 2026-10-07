@@ -1,14 +1,17 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { BaseButton, BaseSelect } from '@/Components';
+import Modal from '@/Components/Modal.vue';
+import { BaseButton, BaseSelect, BaseTextarea } from '@/Components';
 
 const props = defineProps({ assignments: Array, users: Array, modules: Array });
 
 const showForm = ref(false);
 const form = useForm({ user_id: '', training_module_id: '' });
 const updatingId = ref(null);
+const cancellationTarget = ref(null);
+const cancellationForm = useForm({ status: 'cancelled', cancellation_reason: '' });
 
 const selectedUser = computed(() => props.users.find((user) => user.id === Number(form.user_id)));
 const assignableModules = computed(() => {
@@ -52,12 +55,25 @@ const submit = () => {
     });
 };
 
-const updateStatus = (assignment, status) => {
-    if (updatingId.value !== null) return;
-    updatingId.value = assignment.id;
-    router.patch(route('tenant.assignments.update', assignment.id), {
-        status: status,
-    }, {
+const openCancellation = (assignment) => {
+    cancellationTarget.value = assignment;
+    cancellationForm.reset();
+    cancellationForm.clearErrors();
+};
+
+const closeCancellation = () => {
+    if (cancellationForm.processing) return;
+    cancellationTarget.value = null;
+    cancellationForm.reset();
+    cancellationForm.clearErrors();
+};
+
+const cancelAssignment = () => {
+    if (!cancellationTarget.value || cancellationForm.processing) return;
+    updatingId.value = cancellationTarget.value.id;
+    cancellationForm.patch(route('tenant.assignments.update', cancellationTarget.value.id), {
+        preserveScroll: true,
+        onSuccess: closeCancellation,
         onFinish: () => (updatingId.value = null),
     });
 };
@@ -66,6 +82,7 @@ const statusLabel = (status) => ({
     assigned: 'Ditugaskan',
     in_progress: 'Sedang berjalan',
     completed: 'Selesai',
+    cancelled: 'Dibatalkan',
 }[status] ?? status);
 </script>
 
@@ -149,19 +166,20 @@ const statusLabel = (status) => ({
                                   :class="{
                                       'badge-warn': assignment.status === 'assigned',
                                       'chip-brand': assignment.status === 'in_progress',
-                                      'badge-ok': assignment.status === 'completed'
+                                      'badge-ok': assignment.status === 'completed',
+                                      'badge-neutral': assignment.status === 'cancelled'
                                   }">
                                 {{ statusLabel(assignment.status) }}
                             </span>
                         </td>
                         <td class="px-6 py-3 text-right space-x-2">
-                            <BaseButton v-if="assignment.status !== 'completed'"
+                            <BaseButton v-if="['assigned', 'in_progress'].includes(assignment.status)"
                                     size="sm"
                                     variant="secondary"
                                     :loading="updatingId === assignment.id"
                                     :disabled="updatingId !== null && updatingId !== assignment.id"
-                                    @click="updateStatus(assignment, 'completed')">
-                                {{ updatingId === assignment.id ? 'Memproses...' : 'Koreksi: tandai selesai' }}
+                                    @click="openCancellation(assignment)">
+                                {{ updatingId === assignment.id ? 'Memproses...' : 'Batalkan' }}
                             </BaseButton>
                         </td>
                     </tr>
@@ -175,5 +193,30 @@ const statusLabel = (status) => ({
                 </tbody>
             </table>
         </div>
+
+        <Modal :show="Boolean(cancellationTarget)" max-width="md" @close="closeCancellation">
+            <form class="p-6" @submit.prevent="cancelAssignment">
+                <h2 class="font-display text-xl font-semibold t-ink">Batalkan penugasan</h2>
+                <p class="mt-2 text-sm leading-6 t-muted">
+                    Riwayat progres dan hasil tetap tersimpan. Penugasan yang dibatalkan tidak dapat dilanjutkan learner.
+                </p>
+                <BaseTextarea
+                    v-model="cancellationForm.cancellation_reason"
+                    class="mt-5"
+                    label="Alasan pembatalan"
+                    placeholder="Jelaskan alasan pembatalan"
+                    :maxlength="1000"
+                    :error="cancellationForm.errors.cancellation_reason"
+                    :disabled="cancellationForm.processing"
+                    required
+                />
+                <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                    <BaseButton type="button" variant="secondary" :disabled="cancellationForm.processing" @click="closeCancellation">Kembali</BaseButton>
+                    <BaseButton type="submit" variant="danger" :loading="cancellationForm.processing" :disabled="!cancellationForm.cancellation_reason.trim()">
+                        {{ cancellationForm.processing ? 'Memproses...' : 'Batalkan penugasan' }}
+                    </BaseButton>
+                </div>
+            </form>
+        </Modal>
     </AppLayout>
 </template>

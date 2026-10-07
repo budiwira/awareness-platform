@@ -27,23 +27,15 @@ test('Audit: invalid submit creates no result or success event', function () {
     $this->assertDatabaseMissing('audit_logs', ['action' => 'assignment.result_changed']);
 });
 
-test('Audit: admin progress changes are traceable without changing assessment score', function () {
-    [$user, $module, , , $assignment] = buildAssignmentWithQuizzes();
+test('Audit: admin cannot change learner progress state or assessment score', function () {
+    [$user, , , , $assignment] = buildAssignmentWithQuizzes();
     $admin = User::factory()->create(['tenant_id' => $user->tenant_id, 'role' => UserRole::TenantAdmin]);
-    $this->actingAs($admin)->patch(route('tenant.assignments.update', $assignment), [
+    $this->actingAs($admin)->patchJson(route('tenant.assignments.update', $assignment), [
         'status' => 'in_progress', 'score' => 42,
-    ])->assertRedirect();
-    $event = AuditLog::where('action', 'assignment.result_changed')->sole();
-    expect($event->actor_user_id)->toBe($admin->id)
-        ->and($event->tenant_id)->toBe($user->tenant_id)
-        ->and($event->subject_type)->toBe($assignment->getMorphClass())
-        ->and($event->subject_id)->toBe((string) $assignment->id)
-        ->and($event->properties)->toEqual([
-            'module_id' => $module->id, 'user_id' => $user->id,
-            'before' => ['status' => 'assigned'],
-            'after' => ['status' => 'in_progress'],
-        ])
+    ])->assertUnprocessable()->assertJsonValidationErrors(['status', 'score']);
+    expect($assignment->fresh()->status)->toBe('assigned')
         ->and($assignment->fresh()->score)->toBe(0);
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'assignment.result_changed']);
 });
 
 test('Audit: audit failure rolls back manual completion', function () {

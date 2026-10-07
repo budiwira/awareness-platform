@@ -150,20 +150,37 @@ class ModuleAssignmentController extends Controller
         Gate::authorize('update', $assignment);
 
         $validated = $request->validate([
-            'status' => ['required', 'in:assigned,in_progress,completed'],
+            'status' => ['required', 'in:cancelled'],
+            'cancellation_reason' => ['required', 'string', 'max:1000'],
+            'score' => ['prohibited'],
+            'pretest_score' => ['prohibited'],
+            'completed_at' => ['prohibited'],
+            'pretest_completed_at' => ['prohibited'],
+            'cancelled_at' => ['prohibited'],
+            'cancelled_by' => ['prohibited'],
+            'tenant_id' => ['prohibited'],
+            'user_id' => ['prohibited'],
+            'learner_id' => ['prohibited'],
+            'training_module_id' => ['prohibited'],
         ]);
 
-        DB::transaction(function () use ($assignment, $validated) {
-            $assignment->update(['status' => $validated['status']]);
+        DB::transaction(function () use ($assignment, $validated, $request) {
+            $locked = ModuleAssignment::whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($locked->status, ['assigned', 'in_progress'], true), 422, 'Assignment sudah berstatus terminal.');
 
-            if ($validated['status'] === 'completed') {
-                $assignment->completed_at = now();
-                $assignment->save();
-            }
+            $locked->forceFill([
+                'status' => 'cancelled',
+                'cancelled_at' => now(),
+                'cancelled_by' => $request->user()->id,
+                'cancellation_reason' => trim($validated['cancellation_reason']),
+            ])->save();
 
-            Audit::log('assignment.updated', $assignment, ['status' => $validated['status']]);
+            Audit::log('assignment.cancelled', $locked, [
+                'reason' => $locked->cancellation_reason,
+                'cancelled_by' => $locked->cancelled_by,
+            ]);
         });
 
-        return redirect()->route('tenant.assignments.index')->with('success', 'Perubahan disimpan.');
+        return redirect()->route('tenant.assignments.index')->with('success', 'Penugasan dibatalkan.');
     }
 }

@@ -10,15 +10,17 @@ const statusLabel = (status) => ({
     assigned: 'Ditugaskan',
     in_progress: 'Sedang dikerjakan',
     completed: 'Selesai',
+    cancelled: 'Dibatalkan',
 }[status] || 'Ditugaskan');
 
 const statusVariant = (status) => ({
     assigned: 'warning',
     in_progress: 'info',
     completed: 'success',
+    cancelled: 'neutral',
 }[status] || 'warning');
 
-const ctaLabel = (status) => status === 'completed' ? 'Buka modul' : (status === 'in_progress' ? 'Lanjutkan' : 'Mulai modul');
+const ctaLabel = (status) => status === 'cancelled' ? 'Lihat detail' : (status === 'completed' ? 'Buka modul' : (status === 'in_progress' ? 'Lanjutkan' : 'Mulai modul'));
 </script>
 
 <template>

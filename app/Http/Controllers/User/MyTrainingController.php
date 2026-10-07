@@ -127,6 +127,7 @@ class MyTrainingController extends Controller
         }
 
         $user = $request->user();
+        abort_if($assignment->status === 'cancelled', 422, 'Assignment sudah dibatalkan.');
         abort_unless($user->tenant && app(TenantEntitlement::class)->hasModule($user->tenant, $assignment->training_module_id), 403, 'Organisasi Anda belum mengaktifkan modul ini.');
         abort_unless(app(UserAccessManager::class)->hasModuleAccessById($user, $assignment->training_module_id), 403, 'Akses modul dibatasi oleh admin.');
 

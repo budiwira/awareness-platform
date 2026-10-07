@@ -19,7 +19,6 @@ class ModuleAssignmentPolicy
 
     public function update(User $actor, ModuleAssignment $assignment): bool
     {
-        // Hanya boleh update assignment yang user-nya satu tenant
-        return $actor->isTenantAdmin() && $actor->tenant_id === $assignment->user->tenant_id;
+        return $actor->isTenantAdmin() && $actor->tenant_id === $assignment->tenant_id;
     }
 }

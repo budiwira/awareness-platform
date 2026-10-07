@@ -14,6 +14,9 @@ use Illuminate\Support\Carbon;
  * @property int $training_module_id
  * @property string $status
  * @property Carbon|null $completed_at
+ * @property Carbon|null $cancelled_at
+ * @property int|null $cancelled_by
+ * @property string|null $cancellation_reason
  * @property int|null $score
  * @property int|null $pretest_score
  * @property Carbon|null $pretest_completed_at
@@ -39,6 +42,7 @@ class ModuleAssignment extends Model
 
     protected $casts = [
         'completed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
         'pretest_completed_at' => 'datetime',
     ];
 

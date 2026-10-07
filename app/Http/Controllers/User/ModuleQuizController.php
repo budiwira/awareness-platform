@@ -27,7 +27,7 @@ class ModuleQuizController extends Controller
     public function show(Request $request, ModuleAssignment $assignment)
     {
         $this->ensureOwner($request, $assignment);
-        if ($assignment->status === 'completed') {
+        if (in_array($assignment->status, ['completed', 'cancelled'], true)) {
             return redirect()->route('user.training.show', $assignment)
                 ->withErrors(['quiz' => 'Assignment sudah selesai. Hasil sebelumnya tetap dapat ditinjau.']);
         }
@@ -138,7 +138,7 @@ class ModuleQuizController extends Controller
     {
         $this->ensureOwner($request, $assignment);
 
-        if ($assignment->status === 'completed') {
+        if (in_array($assignment->status, ['completed', 'cancelled'], true)) {
             return response()->json(['message' => 'Assignment sudah selesai. Tidak dapat memulai assessment baru.'], 422);
         }
 
@@ -258,7 +258,7 @@ class ModuleQuizController extends Controller
     public function attempt(Request $request, QuizAttempt $attempt)
     {
         $this->ensureAttemptAccess($request, $attempt);
-        abort_if($this->assignmentForAttempt($request, $attempt)?->status === 'completed', 422, 'Assignment sudah selesai.');
+        abort_if(in_array($this->assignmentForAttempt($request, $attempt)?->status, ['completed', 'cancelled'], true), 422, 'Assignment sudah selesai.');
 
         if ($attempt->deadline_at && now()->greaterThan($attempt->deadline_at)) {
             $this->finalizeExpiredAttemptSafely($attempt);
@@ -273,7 +273,7 @@ class ModuleQuizController extends Controller
     public function submit(Request $request, QuizAttempt $attempt)
     {
         $this->ensureAttemptAccess($request, $attempt);
-        abort_if($this->assignmentForAttempt($request, $attempt)?->status === 'completed', 422, 'Assignment sudah selesai.');
+        abort_if(in_array($this->assignmentForAttempt($request, $attempt)?->status, ['completed', 'cancelled'], true), 422, 'Assignment sudah selesai.');
 
         $validated = $request->validate([
             'answers' => ['required', 'array'],
@@ -296,7 +296,7 @@ class ModuleQuizController extends Controller
             $quiz = $lockedAttempt->quiz;
             $questions = $quiz->questions->keyBy('id');
 
-            if ($assignment->status === 'completed') {
+            if (in_array($assignment->status, ['completed', 'cancelled'], true)) {
                 throw ValidationException::withMessages(['attempt' => 'Assignment sudah selesai.']);
             }
 
@@ -621,7 +621,7 @@ class ModuleQuizController extends Controller
                 ->firstOrFail();
             $lockedAttempt = QuizAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
 
-            if ($assignment->status !== 'completed'
+            if (! in_array($assignment->status, ['completed', 'cancelled'], true)
                 && $lockedAttempt->status === 'in_progress'
                 && $lockedAttempt->deadline_at
                 && now()->greaterThan($lockedAttempt->deadline_at)) {

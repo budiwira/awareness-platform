@@ -18,11 +18,13 @@ const isCompleted = computed(() => props.assignment.status === 'completed');
 
 const statusBadgeClass = computed(() => {
     if (isCompleted.value) return 'badge-ok';
+    if (props.assignment.status === 'cancelled') return 'badge-neutral';
     return 'badge-warn';
 });
 
 const statusLabel = computed(() => {
     if (isCompleted.value) return 'Selesai';
+    if (props.assignment.status === 'cancelled') return 'Dibatalkan';
     if (props.assignment.status === 'in_progress') return 'Sedang Dikerjakan';
     return 'Ditugaskan';
 });
@@ -76,7 +78,12 @@ const markComplete = () => {
                 </div>
             </div>
 
-            <div v-if="stage === 'configuration_unavailable'" class="rounded-xl border b-line bg-app p-6 sm:p-8" role="status">
+            <div v-if="stage === 'cancelled'" class="rounded-xl border b-line bg-app p-6 sm:p-8" role="status">
+                <h2 class="font-display text-xl font-semibold t-ink mb-2">Penugasan dibatalkan</h2>
+                <p class="max-w-2xl text-sm leading-6 t-muted">Penugasan ini tidak lagi dapat dilanjutkan. Riwayat progres dan hasil sebelumnya tetap tersimpan.</p>
+            </div>
+
+            <div v-else-if="stage === 'configuration_unavailable'" class="rounded-xl border b-line bg-app p-6 sm:p-8" role="status">
                 <h2 class="font-display text-xl font-semibold t-ink mb-2">Assessment belum tersedia</h2>
                 <p class="max-w-2xl text-sm leading-6 t-muted">{{ lifecycle.configuration_message }}</p>
             </div>
