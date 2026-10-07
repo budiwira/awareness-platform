@@ -118,6 +118,24 @@ test('existing current draft is returned without allocating or auditing a clone'
         ->and(DB::table('audit_logs')->where('action', 'course.draft_cloned')->count())->toBe(0);
 });
 
+test('serialized stale draft requests converge on one cloned version and audit event', function () {
+    $platform = User::factory()->superAdmin()->create();
+    $service = app(CourseDraftService::class);
+    $course = $service->createCourse($platform, 'serialized-draft', 'Versi Terbit');
+    $published = $course->currentDraftVersion;
+    publishCourseDraftForClone($course, $published, $platform);
+    $firstRequestCourse = $course->fresh();
+    $secondRequestCourse = $course->fresh();
+
+    $first = $service->getOrCreateDraft($platform, $firstRequestCourse);
+    $second = $service->getOrCreateDraft($platform, $secondRequestCourse);
+
+    expect($first->id)->toBe($second->id)
+        ->and($course->fresh()->versions()->count())->toBe(2)
+        ->and($course->fresh()->next_version_number)->toBe(3)
+        ->and(DB::table('audit_logs')->where('action', 'course.draft_cloned')->where('subject_id', (string) $first->id)->count())->toBe(1);
+});
+
 test('published Course is deep cloned with independent curriculum and remapped private media', function () {
     Storage::fake('private');
     $platform = User::factory()->superAdmin()->create();

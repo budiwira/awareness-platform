@@ -81,13 +81,15 @@ test('ready current draft publishes atomically and becomes immutable', function 
         ->toThrow(QueryException::class);
 });
 
-test('publication with warnings succeeds and a retry is idempotent without duplicate audit', function () {
+test('serialized stale publication requests converge without duplicate version or audit', function () {
     $platform = User::factory()->superAdmin()->create();
     [$course, $version] = publicationReadyCourse($platform, 'publish-warning', true);
     $service = app(CoursePublicationService::class);
+    $secondRequestCourse = $course->fresh();
+    $secondRequestVersion = $version->fresh();
 
     $first = $service->publish($platform, $course, $version);
-    $second = $service->publish($platform, $course->fresh(), $version->fresh());
+    $second = $service->publish($platform, $secondRequestCourse, $secondRequestVersion);
 
     expect($first->id)->toBe($second->id)
         ->and($second->state)->toBe('published')
