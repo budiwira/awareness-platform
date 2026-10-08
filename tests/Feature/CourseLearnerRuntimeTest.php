@@ -278,3 +278,51 @@ test('private Article media requires an exact referenced asset id instead of a n
     expect(fn () => app(CourseRuntimeMediaAccess::class)->authorize($fixture['learner'], $fixture['prefixAsset']))
         ->toThrow(HttpException::class);
 });
+
+test('published replacement never upgrades an existing assignment or exposes the replacement ancestry', function () {
+    $fixture = learnerRuntimeFixture();
+    $replacement = CourseVersion::forceCreate([
+        'course_id' => $fixture['course']->id,
+        'version_number' => 2,
+        'state' => 'draft',
+        'title' => 'Course Runtime Aman v2',
+        'description' => 'Materi pengganti.',
+        'learning_objectives' => ['Memahami risiko terbaru'],
+        'estimated_duration_minutes' => 10,
+        'created_by' => $fixture['platform']->id,
+    ]);
+    $module = CourseModule::forceCreate(['course_version_id' => $replacement->id, 'title' => 'Materi Baru', 'position' => 1]);
+    $replacementAsset = MediaAsset::forceCreate([
+        'course_version_id' => $replacement->id, 'kind' => 'image', 'storage_disk' => 'private',
+        'storage_key' => 'course-media/'.$replacement->id.'/'.fake()->uuid().'.png', 'mime_type' => 'image/png',
+        'byte_size' => 100, 'sha256' => str_repeat('d', 64), 'original_filename' => 'replacement.png',
+        'created_by' => $fixture['platform']->id,
+    ]);
+    $replacementItem = LearningItem::forceCreate([
+        'course_module_id' => $module->id, 'type' => 'article', 'title' => 'Materi Versi Dua',
+        'position' => 1, 'is_required' => true,
+    ]);
+    ArticleContent::forceCreate([
+        'learning_item_id' => $replacementItem->id,
+        'content_html' => '<p>Konten versi dua.</p><img src="/course-media/'.$replacementAsset->id.'">',
+    ]);
+    $replacement->forceFill(['state' => 'published', 'published_by' => $fixture['platform']->id, 'published_at' => now()])->save();
+    $fixture['course']->forceFill(['current_published_version_id' => $replacement->id])->save();
+
+    $newLearner = User::factory()->create(['tenant_id' => $fixture['tenant']->id, 'role' => UserRole::User]);
+    $newAssignment = app(CourseAssignmentService::class)->create($fixture['admin'], $newLearner->id, $fixture['course']->id);
+
+    $oldProjection = app(CourseLearnerReadModel::class)->course($fixture['learner'], $fixture['assignment']);
+    expect($fixture['assignment']->fresh()->course_version_id)->toBe($fixture['version']->id)
+        ->and($oldProjection['course']['title'])->toBe('Course Runtime Aman')
+        ->and($newAssignment->course_version_id)->toBe($replacement->id);
+    $this->actingAs($fixture['learner'])
+        ->get(route('user.courses.items.show', [$fixture['assignment'], $replacementItem->id]))
+        ->assertNotFound();
+    expect(fn () => app(CourseRuntimeMediaAccess::class)->authorize($fixture['learner'], $replacementAsset))
+        ->toThrow(HttpException::class);
+
+    app(CourseCompletionService::class)->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['items']['required_one']->id);
+    app(CourseCompletionService::class)->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['items']['required_two']->id);
+    expect($fixture['assignment']->certificate()->firstOrFail()->course_version_snapshot)->toBe('v1');
+});
