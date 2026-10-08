@@ -7,6 +7,7 @@ use App\Mail\PhishingSimMail;
 use App\Models\PhishingCampaign;
 use App\Models\PhishingTarget;
 use App\Models\User;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -20,7 +21,7 @@ class PhishingCampaignController extends Controller
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 
-        if (! $tenant || ! $entitlement->hasFeature($tenant, 'phishing')) {
+        if (! app(ExpiredTrialAccess::class)->expired($tenant) && (! $tenant || ! $entitlement->hasFeature($tenant, 'phishing'))) {
             return Inertia::render('Shared/FeatureLocked', [
                 'title' => 'Fitur Simulasi Phishing Terkunci',
                 'message' => 'Organisasi Anda belum mengaktifkan fitur Simulasi Phishing.',
@@ -41,6 +42,10 @@ class PhishingCampaignController extends Controller
 
     public function create(Request $request)
     {
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
+
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 
@@ -109,16 +114,16 @@ class PhishingCampaignController extends Controller
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 
-        if (! $tenant || ! $entitlement->hasFeature($tenant, 'phishing')) {
+        if (! $tenant || $campaign->tenant_id !== $tenant->id) {
+            abort(403);
+        }
+
+        if (! app(ExpiredTrialAccess::class)->expired($tenant) && ! $entitlement->hasFeature($tenant, 'phishing')) {
             return Inertia::render('Shared/FeatureLocked', [
                 'title' => 'Fitur Simulasi Phishing Terkunci',
                 'message' => 'Organisasi Anda belum mengaktifkan fitur Simulasi Phishing.',
                 'cta' => 'Hubungi admin organisasi untuk upgrade',
             ])->toResponse(request())->setStatusCode(403);
-        }
-
-        if ($campaign->tenant_id !== $tenant->id) {
-            abort(403);
         }
 
         $targets = $campaign->targets()
@@ -163,12 +168,12 @@ class PhishingCampaignController extends Controller
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 
-        if (! $tenant || ! $entitlement->hasFeature($tenant, 'phishing')) {
-            abort(403, 'Fitur tidak tersedia');
+        if (! $tenant || $campaign->tenant_id !== $tenant->id) {
+            abort(403);
         }
 
-        if ($campaign->tenant_id !== $tenant->id) {
-            abort(403);
+        if (! $entitlement->hasFeature($tenant, 'phishing')) {
+            abort(403, 'Fitur tidak tersedia');
         }
 
         if ($campaign->status !== 'draft') {

@@ -5,6 +5,7 @@ use App\Models\PackageRequest;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 
 test('tenant admin cannot subscribe directly', function () {
     $tenant = Tenant::factory()->create();
@@ -43,6 +44,45 @@ test('tenant admin can request Package change', function () {
     ]);
 
     $this->assertDatabaseHas('audit_logs', ['action' => 'billing.package_requested']);
+});
+
+test('expired trial is displayed as expired Trial and never falls back to Starter', function () {
+    Carbon::setTestNow('2026-10-08 10:00:00');
+    $tenant = Tenant::factory()->create(['onboarding_completed_at' => now()]);
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $trial = Package::where('slug', 'trial')->sole();
+    Subscription::create([
+        'tenant_id' => $tenant->id,
+        'package_id' => $trial->id,
+        'kind' => 'trial',
+        'status' => 'active',
+        'started_at' => now()->subDays(15),
+        'ends_at' => now()->subSecond(),
+    ]);
+
+    $this->actingAs($admin)->get(route('tenant.billing.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Tenant/Billing/Index')
+            ->where('current_plan.slug', 'trial')
+            ->where('lifecycle.lifecycle_state', 'expired')
+            ->where('lifecycle.subscription_type', 'trial')
+            ->missing('current_subscription')
+        );
+});
+
+test('tenant can have at most one pending package request', function () {
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $pro = Package::create(['name' => 'Pending Pro', 'slug' => 'pending-pro', 'price_monthly' => 1500, 'max_users' => 100, 'is_active' => true]);
+    $enterprise = Package::create(['name' => 'Pending Enterprise', 'slug' => 'pending-enterprise', 'price_monthly' => 3000, 'max_users' => 500, 'is_active' => true]);
+
+    $this->actingAs($admin)->post(route('tenant.billing.request'), ['package_id' => $pro->id])
+        ->assertRedirect(route('tenant.billing.index'));
+    $this->post(route('tenant.billing.request'), ['package_id' => $enterprise->id])
+        ->assertSessionHasErrors('package_id');
+
+    expect(PackageRequest::where('tenant_id', $tenant->id)->where('status', 'pending')->count())->toBe(1);
 });
 
 test('tenant cannot see other tenant requests (RLS)', function () {

@@ -8,6 +8,29 @@ defineProps({ title: { type: String, default: 'Dashboard' } });
 const page = usePage();
 const user = computed(() => page.props.auth?.user);
 const unread = computed(() => page.props.unread ?? 0);
+const lifecycle = computed(() => page.props.trial_lifecycle);
+const lifecycleBanner = computed(() => {
+    if (user.value?.role !== 'tenant_admin' || lifecycle.value?.subscription_type !== 'trial') return null;
+    if (lifecycle.value.pending_request) {
+        return {
+            variant: 'info',
+            text: `Permintaan paket ${lifecycle.value.pending_request.package_name} sedang ditinjau.`,
+            action: 'Lihat status permintaan',
+        };
+    }
+    if (lifecycle.value.lifecycle_state === 'expired') {
+        return {
+            variant: 'danger',
+            text: 'Free Trial telah berakhir. Data organisasi tetap tersimpan.',
+            action: 'Lihat paket & ajukan upgrade',
+        };
+    }
+    const days = lifecycle.value.days_remaining;
+    if (days === null || days > 7) return null;
+    if (days <= 1) return { variant: 'danger', text: days === 0 ? 'Free Trial berakhir hari ini.' : 'Free Trial berakhir besok.', action: 'Ajukan paket' };
+    if (days <= 3) return { variant: 'warning', text: `Free Trial berakhir dalam ${days} hari. Ajukan upgrade untuk menghindari jeda akses.`, action: 'Ajukan paket' };
+    return { variant: 'info', text: `Free Trial berakhir dalam ${days} hari. Tinjau paket agar akses tetap berjalan.`, action: 'Lihat paket' };
+});
 const showMobileNav = ref(false);
 const mobileNavTrigger = ref(null);
 const mobileNavClose = ref(null);
@@ -342,6 +365,20 @@ const logout = () => router.post(route('logout'));
 
                 <div class="beam absolute bottom-0 left-0 right-0"></div>
             </header>
+
+            <div
+                v-if="lifecycleBanner"
+                class="mx-4 mt-4 flex flex-col gap-3 rounded-xl border px-4 py-3 sm:mx-6 sm:flex-row sm:items-center sm:justify-between lg:mx-8"
+                :class="lifecycleBanner.variant === 'danger' ? 'badge-danger' : lifecycleBanner.variant === 'warning' ? 'badge-warn' : 'chip-brand'"
+                :role="lifecycleBanner.variant === 'danger' ? 'alert' : 'status'"
+                aria-live="polite"
+            >
+                <span class="text-sm font-medium">{{ lifecycleBanner.text }}</span>
+                <Link
+                    :href="route('tenant.billing.index')"
+                    class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full border border-current px-4 py-2 text-sm font-semibold transition hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
+                >{{ lifecycleBanner.action }}</Link>
+            </div>
 
             <main class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
                 <slot />

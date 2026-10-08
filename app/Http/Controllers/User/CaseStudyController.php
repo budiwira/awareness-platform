@@ -5,6 +5,7 @@ namespace App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use App\Models\CaseParticipation;
 use App\Models\CaseStudy;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
 use App\Support\Audit\Audit;
@@ -20,6 +21,10 @@ class CaseStudyController extends Controller
 
     public function index(Request $request)
     {
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
+
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 
@@ -72,6 +77,7 @@ class CaseStudyController extends Controller
 
     public function start(Request $request, CaseStudy $caseStudy)
     {
+        app(ExpiredTrialAccess::class)->denyMutation($request);
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
         if (! $tenant || ! $entitlement->hasFeature($tenant, 'case_studies')) {
@@ -97,6 +103,11 @@ class CaseStudyController extends Controller
 
     public function run(Request $request, CaseParticipation $participation)
     {
+        $this->ensureOwner($request, $participation);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
+
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
         if (! $tenant || ! $entitlement->hasFeature($tenant, 'case_studies')) {
@@ -107,8 +118,6 @@ class CaseStudyController extends Controller
         if (! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies')) {
             abort(403, 'Admin telah membatasi akses Anda ke fitur Studi Kasus.');
         }
-
-        $this->ensureOwner($request, $participation);
 
         if ($participation->status === 'completed') {
             return redirect()->route('user.cases.result', $participation);
@@ -134,6 +143,9 @@ class CaseStudyController extends Controller
 
     public function submit(Request $request, CaseParticipation $participation)
     {
+        $this->ensureOwner($request, $participation);
+        app(ExpiredTrialAccess::class)->denyMutation($request);
+
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
         if (! $tenant || ! $entitlement->hasFeature($tenant, 'case_studies')) {
@@ -144,8 +156,6 @@ class CaseStudyController extends Controller
         if (! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies')) {
             abort(403, 'Admin telah membatasi akses Anda ke fitur Studi Kasus.');
         }
-
-        $this->ensureOwner($request, $participation);
 
         if ($participation->status === 'completed') {
             return redirect()->route('user.cases.result', $participation);
@@ -194,20 +204,19 @@ class CaseStudyController extends Controller
 
     public function result(Request $request, CaseParticipation $participation)
     {
+        $this->ensureOwner($request, $participation);
+        abort_unless($participation->status === 'completed', 403, 'Selesaikan studi kasus terlebih dahulu untuk melihat hasil.');
+
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
-        if (! $tenant || ! $entitlement->hasFeature($tenant, 'case_studies')) {
+        if (! app(ExpiredTrialAccess::class)->expired($tenant) && (! $tenant || ! $entitlement->hasFeature($tenant, 'case_studies'))) {
             abort(403, 'Organisasi Anda belum mengaktifkan fitur Studi Kasus.');
         }
 
         // Per-user feature access check
-        if (! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies')) {
+        if (! app(ExpiredTrialAccess::class)->expired($tenant) && ! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies')) {
             abort(403, 'Admin telah membatasi akses Anda ke fitur Studi Kasus.');
         }
-
-        $this->ensureOwner($request, $participation);
-
-        abort_unless($participation->status === 'completed', 403, 'Selesaikan studi kasus terlebih dahulu untuk melihat hasil.');
 
         $participation->load('caseStudy.scenes');
 

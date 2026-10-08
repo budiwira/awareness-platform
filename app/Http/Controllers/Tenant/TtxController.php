@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\TtxPlaybook;
 use App\Models\TtxRunbook;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
@@ -14,6 +15,9 @@ class TtxController extends Controller
 {
     public function index(Request $request)
     {
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
         if (! $tenant || ! $entitlement->hasFeature($tenant, 'ttx')) {
@@ -37,6 +41,10 @@ class TtxController extends Controller
 
     public function showPlaybook(Request $request, TtxPlaybook $playbook)
     {
+        abort_unless($playbook->tenant_id === $request->user()->tenant_id, 403);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
         if (! $tenant || ! $entitlement->hasFeature($tenant, 'ttx')) {
@@ -54,6 +62,10 @@ class TtxController extends Controller
 
     public function showRunbook(Request $request, TtxRunbook $runbook)
     {
+        abort_unless($runbook->tenant_id === $request->user()->tenant_id, 403);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
         if (! $tenant || ! $entitlement->hasFeature($tenant, 'ttx')) {

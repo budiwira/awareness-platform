@@ -16,6 +16,12 @@ const tierPercent = (count) => {
 };
 
 const tenantName = computed(() => usePage().props.auth?.user?.tenant_name ?? 'Organisasi');
+const lifecycle = computed(() => usePage().props.trial_lifecycle);
+const isTrial = computed(() => lifecycle.value?.subscription_type === 'trial');
+const isExpired = computed(() => lifecycle.value?.lifecycle_state === 'expired');
+const formatDate = (value) => value
+    ? new Date(value).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+    : '—';
 </script>
 
 <template>
@@ -46,6 +52,33 @@ const tenantName = computed(() => usePage().props.auth?.user?.tenant_name ?? 'Or
                 </div>
             </div>
         </div>
+
+        <BaseCard v-if="isTrial" class="mb-8 trial-status-card">
+            <div class="grid gap-5 md:grid-cols-[1fr_auto] md:items-center">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="chip-brand">Free Trial</span>
+                        <span v-if="isExpired" class="badge-danger">Berakhir</span>
+                    </div>
+                    <h2 class="mt-3 font-display text-xl font-bold t-ink">
+                        {{ isExpired ? 'Free Trial Anda telah berakhir' : `${lifecycle.days_remaining} hari tersisa` }}
+                    </h2>
+                    <p class="mt-1 text-sm t-muted">
+                        {{ isExpired ? 'Data organisasi tetap tersimpan. Ajukan paket untuk mengaktifkan kembali fitur.' : `Berakhir ${formatDate(lifecycle.expires_at)}` }}
+                    </p>
+                    <p class="mt-2 text-sm font-medium t-ink">
+                        {{ lifecycle.users_used }} dari {{ lifecycle.user_limit }} pengguna · Paket {{ lifecycle.package_name }}
+                    </p>
+                </div>
+                <Link
+                    :href="route('tenant.billing.index')"
+                    class="inline-flex min-h-[44px] items-center justify-center rounded-full px-5 py-2 font-semibold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
+                    style="background: var(--brand)"
+                >
+                    {{ isExpired ? 'Lihat paket & ajukan upgrade' : 'Lihat paket' }}
+                </Link>
+            </div>
+        </BaseCard>
 
         <!-- Stats utama dengan ScoreRing -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -140,7 +173,7 @@ const tenantName = computed(() => usePage().props.auth?.user?.tenant_name ?? 'Or
             <template #header>
                 <div class="flex items-center justify-between w-full">
                     <h3 class="font-display font-semibold t-ink">Phishing Awareness</h3>
-                    <Link :href="route('tenant.phishing.index')" class="text-sm text-brand hover:underline">
+                    <Link v-if="!isExpired" :href="route('tenant.phishing.index')" class="text-sm text-brand hover:underline">
                         Kelola kampanye
                     </Link>
                 </div>
@@ -170,7 +203,7 @@ const tenantName = computed(() => usePage().props.auth?.user?.tenant_name ?? 'Or
             <p class="text-sm mt-1 t-muted">Kelola program awareness dan pantau tindak lanjut organisasi.</p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Link :href="route('tenant.assignments.index')">
+            <Link v-if="!isExpired" :href="route('tenant.assignments.index')">
                 <BaseCard interactive>
                     <div class="flex items-center justify-between">
                         <div class="font-display font-semibold t-ink">Penugasan Training</div>
@@ -179,7 +212,7 @@ const tenantName = computed(() => usePage().props.auth?.user?.tenant_name ?? 'Or
                     <p class="text-sm mt-1" style="color: var(--muted)">Tugaskan modul ke anggota.</p>
                 </BaseCard>
             </Link>
-            <Link :href="route('tenant.ttx.sessions.index')">
+            <Link v-if="!isExpired" :href="route('tenant.ttx.sessions.index')">
                 <BaseCard interactive>
                     <div class="flex items-center justify-between">
                         <div class="font-display font-semibold t-ink">Tabletop Sessions</div>

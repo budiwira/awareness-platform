@@ -5,6 +5,7 @@ namespace App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use App\Models\CtfChallenge;
 use App\Models\CtfSolve;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
 use App\Support\Audit\Audit;
@@ -15,6 +16,10 @@ class CtfController extends Controller
 {
     public function index(Request $request)
     {
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
+
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 
@@ -60,6 +65,7 @@ class CtfController extends Controller
 
     public function submit(Request $request, CtfChallenge $challenge)
     {
+        app(ExpiredTrialAccess::class)->denyMutation($request);
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 

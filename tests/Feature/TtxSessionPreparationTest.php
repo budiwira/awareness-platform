@@ -1,9 +1,9 @@
 <?php
 
 use App\Enums\TtxSessionStatus;
-use App\Models\Tenant;
 use App\Models\Package;
 use App\Models\Subscription;
+use App\Models\Tenant;
 use App\Models\TtxExercise;
 use App\Models\TtxInject;
 use App\Models\TtxSession;
@@ -20,7 +20,7 @@ use Inertia\Testing\AssertableInertia as Assert;
  */
 function ttxPreparationFixture(): array
 {
-    $tenant = Tenant::factory()->create();
+    $tenant = Tenant::factory()->create(['onboarding_completed_at' => now()]);
     grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $exercise = TtxExercise::create([
@@ -93,6 +93,28 @@ test('expired trial cannot continue an existing TTX session mutation', function 
         ->assertForbidden();
 
     expect($session->fresh()->status)->toBe(TtxSessionStatus::Draft);
+});
+
+test('expired trial can read completed TTX result but interactive preparation redirects', function () {
+    [$tenant, $admin, , $session] = ttxPreparationFixture();
+    Subscription::where('tenant_id', $tenant->id)->delete();
+    Subscription::create([
+        'tenant_id' => $tenant->id,
+        'package_id' => Package::where('slug', 'trial')->sole()->id,
+        'kind' => 'trial',
+        'status' => 'active',
+        'started_at' => now()->subDays(15),
+        'ends_at' => now()->subSecond(),
+    ]);
+
+    $this->actingAs($admin)->get(route('tenant.ttx.sessions.prepare', $session))
+        ->assertStatus(303)
+        ->assertRedirect(route('tenant.dashboard'));
+
+    $session->forceFill(['status' => TtxSessionStatus::Completed])->save();
+    $this->get(route('tenant.ttx.sessions.result', $session))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Tenant/Ttx/Sessions/Debrief')->where('resultMode', true));
 });
 
 test('sessions index returns only current tenant sessions', function () {

@@ -9,10 +9,12 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\SubscriptionConversionService;
 use App\Services\TenantEntitlement;
+use App\Services\TrialLifecycleReadModel;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class BillingController extends Controller
@@ -22,15 +24,19 @@ class BillingController extends Controller
         $tenant = $request->user()->tenant;
 
         $current = $tenant->currentSubscription();
+        $lifecycle = app(TrialLifecycleReadModel::class)->forTenant($tenant);
         $entitlement = app(TenantEntitlement::class);
         $features = $entitlement->getEntitledFeatures($tenant);
         $moduleIds = $entitlement->getEntitledModuleIds($tenant);
-        $package = $current->package ?? Package::where('slug', 'starter')->first();
+        $package = $current?->package;
+        if ($package === null && $lifecycle['subscription_type'] === 'trial') {
+            $package = Package::where('slug', 'trial')->first();
+        }
 
         return Inertia::render('Tenant/Billing/Index', [
             'packages' => Package::where('is_active', true)->where('slug', '!=', 'trial')->orderBy('price_monthly')->get(),
             'current_plan' => $package,
-            'current_subscription' => $current,
+            'lifecycle' => $lifecycle,
             'entitlements' => [
                 'features' => $features,
                 'module_info' => $package?->includes_all_modules ? 'Semua modul published' : count($moduleIds).' modul kurasi',
@@ -86,18 +92,28 @@ class BillingController extends Controller
 
         $tenant = $request->user()->tenant;
 
-        PackageRequest::create([
-            'tenant_id' => $tenant->id,
-            'package_id' => $validated['package_id'],
-            'note' => $validated['note'] ?? null,
-            'status' => 'pending',
-            'requested_by' => $request->user()->id,
-        ]);
+        DB::transaction(function () use ($tenant, $validated, $request): void {
+            Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
 
-        Audit::log('billing.package_requested', null, [
-            'tenant_id' => $tenant->id,
-            'package_id' => $validated['package_id'],
-        ]);
+            if (PackageRequest::query()->where('tenant_id', $tenant->id)->where('status', 'pending')->exists()) {
+                throw ValidationException::withMessages([
+                    'package_id' => 'Organisasi Anda sudah memiliki permintaan paket yang sedang ditinjau.',
+                ]);
+            }
+
+            PackageRequest::create([
+                'tenant_id' => $tenant->id,
+                'package_id' => $validated['package_id'],
+                'note' => $validated['note'] ?? null,
+                'status' => 'pending',
+                'requested_by' => $request->user()->id,
+            ]);
+
+            Audit::log('billing.package_requested', null, [
+                'tenant_id' => $tenant->id,
+                'package_id' => $validated['package_id'],
+            ]);
+        });
 
         return redirect()->route('tenant.billing.index')->with('success', 'Permintaan perubahan Package berhasil diajukan.');
     }

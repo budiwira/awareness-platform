@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tenant;
 use App\Domain\Tabletop\ExerciseCapabilityCatalog;
 use App\Http\Controllers\Controller;
 use App\Models\TtxScenarioTemplate;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\TtxScenarioCatalogService;
 use Illuminate\Http\RedirectResponse;
@@ -14,9 +15,12 @@ use Inertia\Response;
 
 class TtxScenarioCatalogController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $this->authorizeTenant($request);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
 
         return Inertia::render('Tenant/Ttx/Scenarios/Index', [
             'scenarios' => TtxScenarioTemplate::query()

@@ -10,6 +10,7 @@ use App\Models\TtxSession;
 use App\Models\TtxSessionResponse;
 use App\Models\TtxSessionTeam;
 use App\Models\User;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\TtxSessionService;
 use Illuminate\Http\Request;
@@ -40,6 +41,9 @@ class TtxSessionController extends Controller
         Gate::authorize('viewAny', TtxSession::class);
 
         $sessions = $service->index($request->user());
+        if (app(ExpiredTrialAccess::class)->expired($request->user()->tenant)) {
+            $sessions = collect($sessions)->where('status', 'completed')->values()->all();
+        }
 
         return Inertia::render('Tenant/Ttx/Sessions/Index', [
             'sessions' => $sessions,
@@ -61,6 +65,12 @@ class TtxSessionController extends Controller
     public function show(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('view', $session);
+        abort_if(
+            app(ExpiredTrialAccess::class)->expired($request->user()->tenant)
+                && $session->status->value !== 'completed',
+            403,
+            'Free Trial organisasi Anda telah berakhir.'
+        );
 
         return response()->json($service->readModel($request->user(), $session));
     }
@@ -68,6 +78,9 @@ class TtxSessionController extends Controller
     public function prepare(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('prepare', $session);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
 
         return Inertia::render(
             'Tenant/Ttx/Sessions/Prepare',
@@ -210,6 +223,9 @@ class TtxSessionController extends Controller
     public function console(Request $request, TtxSession $session)
     {
         Gate::authorize('facilitate', $session);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
 
         return Inertia::render('Tenant/Ttx/Sessions/FacilitatorConsole', [
             'sessionId' => $session->id,
@@ -219,6 +235,9 @@ class TtxSessionController extends Controller
     public function workspace(Request $request, TtxSession $session)
     {
         Gate::authorize('participate', $session);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
 
         return Inertia::render('Tenant/Ttx/Sessions/ParticipantWorkspace', [
             'sessionId' => $session->id,
@@ -228,6 +247,13 @@ class TtxSessionController extends Controller
     public function debrief(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('debrief', $session);
+        if (app(ExpiredTrialAccess::class)->expired($request->user()->tenant) && $session->status->value !== 'completed') {
+            if ($request->expectsJson()) {
+                abort(403, 'Free Trial organisasi Anda telah berakhir.');
+            }
+
+            return app(ExpiredTrialAccess::class)->redirectBlockedGet($request);
+        }
         $payload = $service->debriefReadModel($request->user(), $session);
 
         if ($request->expectsJson()) {

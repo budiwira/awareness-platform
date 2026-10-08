@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ModuleAssignment;
 use App\Models\QuizAttempt;
 use App\Services\AssessmentLifecycle;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
 use App\Support\Audit\Audit;
@@ -24,8 +25,8 @@ class MyTrainingController extends Controller
             abort(403, 'Anda tidak terikat pada organisasi.');
         }
 
-        $entitlement = app(TenantEntitlement::class);
-        $entitledModuleIds = $entitlement->getEntitledModuleIds($tenant);
+        $expired = app(ExpiredTrialAccess::class)->expired($tenant);
+        $entitledModuleIds = $expired ? [] : app(TenantEntitlement::class)->getEntitledModuleIds($tenant);
 
         // User hanya bisa melihat assignment miliknya sendiri,
         // termasuk info apakah modulnya punya quiz aktif
@@ -34,13 +35,21 @@ class MyTrainingController extends Controller
             'module.quiz:id,training_module_id',
         ])
             ->where('user_id', $userId)
-            ->whereIn('training_module_id', $entitledModuleIds)
+            ->when(
+                $expired,
+                fn ($query) => $query->where('status', 'completed'),
+                fn ($query) => $query->whereIn('training_module_id', $entitledModuleIds)
+            )
             ->orderBy('created_at', 'desc')
             ->get();
 
         // Filter out modules revoked from this user
         $manager = app(UserAccessManager::class);
-        $assignments = $assignments->filter(function ($assignment) use ($manager, $request) {
+        $assignments = $assignments->filter(function ($assignment) use ($manager, $request, $expired) {
+            if ($expired) {
+                return true;
+            }
+
             return $manager->hasModuleAccessById($request->user(), $assignment->training_module_id);
         })->values();
 
@@ -53,6 +62,10 @@ class MyTrainingController extends Controller
     {
         if ($assignment->user_id !== auth()->id()) {
             abort(403, 'Anda tidak berhak melihat assignment ini.');
+        }
+
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet(request())) {
+            return $redirect;
         }
 
         $tenant = auth()->user()->tenant;
@@ -125,6 +138,8 @@ class MyTrainingController extends Controller
         if ($assignment->user_id !== $request->user()->id) {
             abort(403, 'Anda tidak berhak mengubah assignment ini.');
         }
+
+        app(ExpiredTrialAccess::class)->denyMutation($request);
 
         $user = $request->user();
         abort_if($assignment->status === 'cancelled', 422, 'Assignment sudah dibatalkan.');

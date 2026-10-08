@@ -5,6 +5,7 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 test('trial package manifest and subscription lifecycle constraints are canonical', function () {
     $trial = Package::where('slug', 'trial')->sole();
@@ -71,4 +72,17 @@ test('package course rls includes current subscription lifecycle bounds', functi
         ->and($policy)->toContain('subscription.started_at <= CURRENT_TIMESTAMP')
         ->and($policy)->toContain('subscription.ends_at IS NULL')
         ->and($policy)->toContain('subscription.ends_at > CURRENT_TIMESTAMP');
+});
+
+test('tenant onboarding state and one pending request invariant exist', function () {
+    expect(Schema::hasColumn('tenants', 'onboarding_completed_at'))->toBeTrue();
+
+    $definition = DB::connection('pgsql_owner')->table('pg_indexes')
+        ->where('schemaname', 'public')
+        ->where('tablename', 'package_requests')
+        ->where('indexname', 'package_requests_one_pending_per_tenant')
+        ->value('indexdef');
+
+    expect($definition)->toContain('UNIQUE')
+        ->and($definition)->toContain("WHERE ((status)::text = 'pending'::text)");
 });

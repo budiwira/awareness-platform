@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 function makeTrialTenant(string $status, ?Carbon $startedAt = null, ?Carbon $endsAt = null): array
 {
-    $tenant = Tenant::factory()->create();
+    $tenant = Tenant::factory()->create(['onboarding_completed_at' => now()]);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $subscription = Subscription::create([
         'tenant_id' => $tenant->id,
@@ -71,6 +71,23 @@ test('expired trial is blocked from direct user and premium activity mutations',
     ])->assertForbidden();
 
     expect(User::where('tenant_id', $tenant->id)->where('email', 'blocked@example.test')->exists())->toBeFalse();
+});
+
+test('expired tenant keeps restricted dashboard history billing profile and report reads', function () {
+    Carbon::setTestNow('2026-10-08 10:00:00');
+    [, $admin] = makeTrialTenant('active', now()->subDays(15), now()->subSecond());
+
+    $this->actingAs($admin)->get(route('tenant.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('trial_lifecycle.lifecycle_state', 'expired'));
+    $this->get(route('tenant.users.index'))->assertOk();
+    $this->get(route('tenant.assignments.index'))->assertOk();
+    $this->get(route('tenant.reports'))->assertOk();
+    $this->get(route('tenant.billing.index'))->assertOk();
+    $this->get(route('profile.edit'))->assertOk();
+    $this->get(route('tenant.reports.export'))
+        ->assertStatus(303)
+        ->assertRedirect(route('tenant.dashboard'));
 });
 
 test('wrong role cannot access trial registration or tenant mutation routes', function () {

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\CsvImporter;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Support\Audit\Audit;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -80,6 +81,8 @@ class UserController extends Controller
         if (! $user->isUser()) {
             abort(403, 'Tenant Admin hanya dapat mengelola akun learner.');
         }
+
+        app(ExpiredTrialAccess::class)->denyMutation($request);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],

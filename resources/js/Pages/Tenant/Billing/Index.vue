@@ -7,7 +7,7 @@ import { BaseButton, BaseSelect, BaseTextarea } from '@/Components';
 const props = defineProps({
   packages: Array,
   current_plan: Object,
-  current_subscription: Object,
+  lifecycle: Object,
   entitlements: Object,
   user_count: Number,
   requests: Array,
@@ -17,6 +17,8 @@ const errors = computed(() => usePage().props.errors ?? {});
 const showRequestForm = ref(false);
 const requestForm = ref({ package_id: '', note: '' });
 const submitting = ref(false);
+const pendingRequest = computed(() => props.lifecycle?.pending_request ?? null);
+const isExpiredTrial = computed(() => props.lifecycle?.subscription_type === 'trial' && props.lifecycle?.lifecycle_state === 'expired');
 
 const submitRequest = () => {
     if (submitting.value) return;
@@ -60,9 +62,15 @@ const formatDate = (d) => new Date(d).toLocaleDateString('id-ID', { day: 'numeri
         <div class="card p-6 mb-6 flex items-center justify-between">
             <div>
                 <div class="text-sm t-muted">Package aktif saat ini</div>
-                <div class="text-xl font-display font-bold t-ink mt-1">{{ current_plan?.name ?? 'Free' }}</div>
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                    <div class="text-xl font-display font-bold t-ink">{{ lifecycle?.package_name ?? current_plan?.name ?? 'Tidak ada paket' }}</div>
+                    <span v-if="isExpiredTrial" class="badge-danger">Berakhir</span>
+                </div>
                 <div class="text-xs t-muted mt-1">
-                    {{ user_count }} / {{ current_plan?.max_users }} users terpakai · {{ entitlements?.module_info }}
+                    {{ lifecycle?.users_used ?? user_count }} / {{ lifecycle?.user_limit ?? current_plan?.max_users ?? '—' }} pengguna terpakai · {{ entitlements?.module_info }}
+                </div>
+                <div v-if="lifecycle?.subscription_type === 'trial' && lifecycle?.expires_at" class="text-xs t-muted mt-1">
+                    Berakhir {{ formatDate(lifecycle.expires_at) }}
                 </div>
                 <div v-if="entitlements?.features?.length" class="flex flex-wrap gap-1 mt-2">
                     <span v-for="f in entitlements.features" :key="f" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium chip-brand chip-brand ">{{ f }}</span>
@@ -70,14 +78,14 @@ const formatDate = (d) => new Date(d).toLocaleDateString('id-ID', { day: 'numeri
             </div>
             <div class="text-right">
                 <div class="text-2xl font-bold text-indigo-600">{{ formatPrice(current_plan?.price_monthly ?? 0) }}</div>
-                <div v-if="current_subscription" class="text-xs t-muted mt-1">
-                    sejak {{ formatDate(current_subscription.started_at) }}
+                <div v-if="lifecycle?.started_at" class="text-xs t-muted mt-1">
+                    sejak {{ formatDate(lifecycle.started_at) }}
                 </div>
             </div>
         </div>
         <!-- Kartu fitur terkunci -->
         <div v-if="packages.length > 0" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-            <div v-for="f in ['training','reports_export','ttx','case_studies','ctf']" :key="f" class="card p-4 flex flex-col items-center text-center" :class="entitlements?.features?.includes(f) ? 'bg-surface' : 'bg-app border-dashed'">
+            <div v-for="f in ['training','reports_export','ttx','case_studies','ctf','phishing']" :key="f" class="card p-4 flex flex-col items-center text-center" :class="entitlements?.features?.includes(f) ? 'bg-surface' : 'bg-app border-dashed'">
                 <svg v-if="!entitlements?.features?.includes(f)" class="w-6 h-6 mb-2" style="color: var(--warn)" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                 </svg>
@@ -90,7 +98,14 @@ const formatDate = (d) => new Date(d).toLocaleDateString('id-ID', { day: 'numeri
         <div class="card p-6 mb-6">
             <h2 class="text-lg font-display font-semibold t-ink mb-4">Ajukan Perubahan Package</h2>
             
-            <div v-if="!showRequestForm">
+            <div v-if="pendingRequest" class="rounded-xl border b-line bg-surface-alt p-4" role="status">
+                <div class="font-semibold t-ink">Permintaan paket {{ pendingRequest.package_name }} sedang ditinjau.</div>
+                <p class="mt-1 text-sm t-muted">Diajukan {{ formatDate(pendingRequest.requested_at) }}. Anda tidak dapat mengirim permintaan lain sebelum proses ini selesai.</p>
+                <p v-if="pendingRequest.note" class="mt-2 text-sm t-muted">Catatan: {{ pendingRequest.note }}</p>
+                <BaseButton class="mt-4" variant="secondary" disabled>Lihat status permintaan</BaseButton>
+            </div>
+
+            <div v-else-if="!showRequestForm">
                 <BaseButton @click="showRequestForm = true">Ajukan Permintaan</BaseButton>
             </div>
 

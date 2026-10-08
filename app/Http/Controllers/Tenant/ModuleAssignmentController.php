@@ -8,6 +8,7 @@ use App\Models\ModuleAssignment;
 use App\Models\TrainingModule;
 use App\Models\User;
 use App\Notifications\TrainingAssigned;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
@@ -148,6 +149,7 @@ class ModuleAssignmentController extends Controller
     public function update(Request $request, ModuleAssignment $assignment)
     {
         Gate::authorize('update', $assignment);
+        app(ExpiredTrialAccess::class)->denyMutation($request);
 
         $validated = $request->validate([
             'status' => ['required', 'in:cancelled'],

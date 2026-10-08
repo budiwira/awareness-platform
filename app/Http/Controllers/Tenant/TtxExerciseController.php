@@ -11,6 +11,7 @@ use App\Models\TtxTeam;
 use App\Models\TtxTeamMember;
 use App\Models\User;
 use App\Notifications\TtxInvitation;
+use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
@@ -29,6 +30,9 @@ class TtxExerciseController extends Controller
 
     public function index(Request $request)
     {
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 
@@ -96,6 +100,10 @@ class TtxExerciseController extends Controller
 
     public function show(Request $request, TtxExercise $exercise)
     {
+        abort_unless($exercise->tenant_id === $request->user()->tenant_id, 403);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
         if (! $tenant || ! $entitlement->hasFeature($tenant, 'ttx')) {
@@ -233,6 +241,10 @@ class TtxExerciseController extends Controller
 
     public function evaluateForm(Request $request, TtxExercise $exercise)
     {
+        abort_unless($exercise->tenant_id === $request->user()->tenant_id, 403);
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
         $tenant = $request->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
         if (! $tenant || ! $entitlement->hasFeature($tenant, 'ttx')) {

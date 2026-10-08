@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\TtxSessionParticipant;
+use App\Services\ExpiredTrialAccess;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -14,6 +15,7 @@ class TtxSessionController extends Controller
     {
         $user = $request->user();
         abort_unless($user->is_active && $user->tenant_id !== null, 403);
+        $expired = app(ExpiredTrialAccess::class)->expired($user->tenant);
 
         $sessions = TtxSessionParticipant::query()
             ->where('tenant_id', $user->tenant_id)
@@ -22,6 +24,7 @@ class TtxSessionController extends Controller
             ->get()
             ->filter(fn (TtxSessionParticipant $assignment) => $assignment->session !== null)
             ->filter(fn (TtxSessionParticipant $assignment) => $assignment->session->status->value !== 'draft')
+            ->filter(fn (TtxSessionParticipant $assignment) => ! $expired || $assignment->session->status->value === 'completed')
             ->map(function (TtxSessionParticipant $assignment): array {
                 $status = $assignment->session->status->value;
 

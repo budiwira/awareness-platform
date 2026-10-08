@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\ExpiredTrialAccess;
 use App\Services\Reporting\TenantReportService;
 use App\Services\TenantEntitlement;
 use Illuminate\Http\Request;
@@ -38,6 +39,10 @@ class TenantReportController extends Controller
     public function export(Request $request)
     {
         $tenant = $request->user()->tenant;
+
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
 
         // Gate: reports_export feature
         if (! $this->entitlement->hasFeature($tenant, 'reports_export')) {
