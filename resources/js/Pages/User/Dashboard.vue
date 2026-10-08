@@ -55,7 +55,7 @@ const barColor = (v) => (v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(
 
         <Link :href="route('user.courses.index')" class="card mb-8 flex min-h-[44px] flex-col gap-4 p-6 transition duration-150 hover:shadow-md active:scale-[.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] sm:flex-row sm:items-center sm:justify-between">
             <div><h2 class="font-display text-lg font-semibold t-ink">Course Saya</h2><p class="mt-1 text-sm t-muted">{{ course_stats.active }} aktif · {{ course_stats.completed }} selesai · {{ course_stats.needs_attention }} perlu perhatian</p></div>
-            <span class="font-semibold" style="color: var(--brand)">Buka Course →</span>
+            <span class="font-semibold" style="color: var(--brand-contrast)">Buka Course →</span>
         </Link>
 
         <!-- Breakdown -->

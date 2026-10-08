@@ -83,7 +83,7 @@ const formatDate = (value) => value
 
         <Link :href="route('tenant.course-assignments.index')" class="card mb-8 flex min-h-[44px] flex-col gap-4 p-6 transition duration-150 hover:shadow-md active:scale-[.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] sm:flex-row sm:items-center sm:justify-between">
             <div><h2 class="font-display text-lg font-semibold t-ink">Penugasan Course</h2><p class="mt-1 text-sm t-muted">{{ courseStats.active }} aktif · {{ courseStats.completed }} selesai · {{ courseStats.needs_attention }} perlu perhatian</p></div>
-            <span class="font-semibold" style="color: var(--brand)">Kelola Course →</span>
+            <span class="font-semibold" style="color: var(--brand-contrast)">Kelola Course →</span>
         </Link>
 
         <!-- Stats utama dengan ScoreRing -->
