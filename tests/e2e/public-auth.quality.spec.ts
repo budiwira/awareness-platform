@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mkdirSync } from 'node:fs';
 
@@ -9,6 +9,7 @@ const viewports = [
 ];
 
 const screenshotDir = 'test-results/public-auth-qa';
+const waitForEntrance = async (page: Page) => expect(page.locator('.fade-in')).toHaveCSS('opacity', '1');
 
 test.beforeAll(() => mkdirSync(screenshotDir, { recursive: true }));
 
@@ -26,6 +27,7 @@ for (const viewport of viewports) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: /Transforming Human Awareness/ })).toBeVisible();
+    await waitForEntrance(page);
     await expect(page.getByRole('link', { name: 'Start Free Trial' }).first()).toHaveAttribute('href', '/login?view=signup');
     await expect(page.locator('body')).toHaveCSS('overflow-x', 'visible');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -33,6 +35,7 @@ for (const viewport of viewports) {
 
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'Welcome back to SecurAware' })).toBeVisible();
+    await waitForEntrance(page);
     await expect(page.getByLabel('Work Email')).toHaveAttribute('autocomplete', 'username');
     await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('autocomplete', 'current-password');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -41,9 +44,49 @@ for (const viewport of viewports) {
     await page.getByRole('tab', { name: 'Sign Up' }).click();
     await expect(page).toHaveURL(/view=signup/);
     await expect(page.getByRole('heading', { name: 'Start your free trial' })).toBeVisible();
+    await waitForEntrance(page);
     await expect(page.getByText('No credit card required.')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.screenshot({ path: `${screenshotDir}/signup-${viewport.name}-${viewport.width}.png`, fullPage: true });
+
+    expect(consoleErrors).toEqual([]);
+    expect(serverErrors).toEqual([]);
+  });
+}
+
+for (const viewport of viewports) {
+  test(`dark landing and auth are responsive at ${viewport.width}px`, async ({ page }) => {
+    const consoleErrors: string[] = [];
+    const serverErrors: string[] = [];
+    page.on('console', message => {
+      if (message.type() === 'error') consoleErrors.push(message.text());
+    });
+    page.on('response', response => {
+      if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`);
+    });
+    await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
+    await expect(page.locator('.public-page')).toHaveCSS('background-color', 'rgb(15, 20, 32)');
+    await waitForEntrance(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.screenshot({ path: `${screenshotDir}/landing-dark-${viewport.name}-${viewport.width}.png`, fullPage: true });
+
+    await page.goto('/login');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('.auth-card')).toHaveCSS('background-color', 'rgb(23, 30, 44)');
+    await waitForEntrance(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.screenshot({ path: `${screenshotDir}/signin-dark-${viewport.name}-${viewport.width}.png`, fullPage: true });
+
+    await page.goto('/login?view=signup');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await waitForEntrance(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.screenshot({ path: `${screenshotDir}/signup-dark-${viewport.name}-${viewport.width}.png`, fullPage: true });
 
     expect(consoleErrors).toEqual([]);
     expect(serverErrors).toEqual([]);
@@ -59,14 +102,19 @@ test('public navigation, theme, keyboard focus, and signup validation work', asy
     await expect(page.locator(`#${name.toLowerCase().replaceAll(' ', '-').replace('how-it-works', 'how-it-works')}`)).toBeInViewport();
   }
 
-  await page.getByRole('button', { name: /Switch to dark theme/ }).click();
+  const themeButton = page.getByRole('button', { name: /Switch to dark theme/ });
+  await themeButton.focus();
+  await expect(themeButton).toBeFocused();
+  await themeButton.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.setViewportSize({ width: 768, height: 1024 });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: `${screenshotDir}/landing-light-tablet-768.png`, fullPage: true });
 
   await page.goto('/login?view=signup');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByLabel('Full Name').fill('Preview User');
   await page.getByLabel('Work Email').fill('preview@example.test');
   await page.getByLabel('Password', { exact: true }).fill('not-submitted-password');
@@ -95,13 +143,18 @@ test('successful signup reaches the verification-next state', async ({ page }) =
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
-test('landing and authentication have no serious accessibility violations', async ({ page }) => {
+test('landing and authentication have no serious accessibility violations in light and dark themes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
-  for (const url of ['/', '/login', '/login?view=signup']) {
-    await page.goto(url);
-    const results = await new AxeBuilder({ page }).analyze();
-    expect(results.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
+  for (const theme of ['light', 'dark']) {
+    await page.goto('/');
+    await page.evaluate(value => localStorage.setItem('theme', value), theme);
+    for (const url of ['/', '/login', '/login?view=signup']) {
+      await page.goto(url);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
+    }
   }
 });

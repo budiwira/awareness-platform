@@ -6,6 +6,30 @@
 @tailwind utilities;
 
 :root {
+    color-scheme: dark;
+    --public-bg: #0f1420;
+    --public-surface: #171e2c;
+    --public-surface-raised: #1d2535;
+    --public-section-bg: #121925;
+    --public-border: #344056;
+    --public-card-border: #344056;
+    --public-text: #f4f7fb;
+    --public-text-muted: #bdc6d6;
+    --public-brand: #4f8cff;
+    --public-brand-strong: #1264e8;
+    --public-brand-hover: #2878ec;
+    --public-brand-soft: #20365e;
+    --public-brand-on-soft: #c5d8ff;
+    --public-button-primary: #1264e8;
+    --public-button-primary-text: #ffffff;
+    --public-input-bg: #151c29;
+    --public-input-border: #3b465b;
+    --public-outline-button-border: #3b465b;
+    --public-footer-bg: #0c111a;
+    --public-shadow: 0 20px 54px -10px rgba(0, 0, 0, .42);
+    --public-auth-page-bg: linear-gradient(#0f1420, #111827 58%, #0c111a);
+    --public-hero-wash: linear-gradient(95deg, #0f1420 11%, rgba(15, 20, 32, .78) 29.5%, rgba(15, 20, 32, .08) 56%);
+    --public-focus: #8ab4ff;
     --bg: #0A0A0E;
     --surface: #131320;
     --surface-2: #181826;
@@ -47,6 +71,30 @@
 }
 
 [data-theme="light"] {
+    color-scheme: light;
+    --public-bg: #ffffff;
+    --public-surface: #ffffff;
+    --public-surface-raised: #ffffff;
+    --public-section-bg: #f7f8fc;
+    --public-border: #e5e6ef;
+    --public-card-border: transparent;
+    --public-text: #17172a;
+    --public-text-muted: #6e7085;
+    --public-brand: #0866ff;
+    --public-brand-strong: #0866ff;
+    --public-brand-hover: #0652cc;
+    --public-brand-soft: #dae8ff;
+    --public-brand-on-soft: #0052cc;
+    --public-button-primary: #0866ff;
+    --public-button-primary-text: #ffffff;
+    --public-input-bg: #ffffff;
+    --public-input-border: #e5e6ef;
+    --public-outline-button-border: #95918a;
+    --public-footer-bg: #ffffff;
+    --public-shadow: 0 20px 54px -10px rgba(38, 36, 85, .07);
+    --public-auth-page-bg: linear-gradient(#fafafe, #f5f6fc 58%, #f8f9fc);
+    --public-hero-wash: linear-gradient(95deg, #ffffff 11%, rgba(255, 255, 255, .5) 29.5%, transparent 56%);
+    --public-focus: #0866ff;
     --bg: #f8fafc;
     --surface: #ffffff;
     --surface-2: #f1f5f9;

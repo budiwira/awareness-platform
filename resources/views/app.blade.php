@@ -10,6 +10,14 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
 
+        <script>
+            (() => {
+                const savedTheme = localStorage.getItem('theme');
+                const publicPath = location.pathname === '/' || location.pathname === '/login';
+                document.documentElement.dataset.theme = savedTheme || (publicPath ? 'light' : 'dark');
+            })();
+        </script>
+
         <!-- Scripts -->
         @routes
         @vite(['resources/js/app.js', "resources/js/Pages/{$page['component']}.vue"])
