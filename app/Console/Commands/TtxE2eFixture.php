@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Enums\TtxSessionInjectStatus;
 use App\Enums\UserRole;
+use App\Models\Package;
+use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TtxExercise;
 use App\Models\TtxInject;
@@ -55,11 +57,57 @@ class TtxE2eFixture extends Command
         Artisan::call('db:seed', ['--force' => true]);
         $this->info(Artisan::output());
 
+        $trialPackage = Package::where('slug', 'trial')->sole();
+        foreach ([
+            ['slug' => 'trial-onboarding', 'email' => 'trial-onboarding@e2e.local', 'completed' => false, 'ends_at' => now()->addDays(14)],
+            ['slug' => 'trial-onboarding-mobile', 'email' => 'trial-onboarding-mobile@e2e.local', 'completed' => false, 'ends_at' => now()->addDays(14)],
+            ['slug' => 'trial-active', 'email' => 'trial-active@e2e.local', 'completed' => true, 'ends_at' => now()->addDays(6)],
+            ['slug' => 'trial-active-mobile', 'email' => 'trial-active-mobile@e2e.local', 'completed' => true, 'ends_at' => now()->addDays(6)],
+            ['slug' => 'trial-expired', 'email' => 'trial-expired@e2e.local', 'completed' => true, 'ends_at' => now()->subMinute()],
+        ] as $fixture) {
+            $trialTenant = Tenant::create([
+                'name' => $fixture['completed'] ? 'E2E Trial Organization' : 'SecurAware Workspace',
+                'slug' => $fixture['slug'],
+                'status' => 'active',
+            ]);
+            if ($fixture['completed']) {
+                $trialTenant->forceFill(['onboarding_completed_at' => now()])->save();
+            }
+
+            $trialAdmin = User::create([
+                'name' => 'E2E Trial Admin',
+                'email' => $fixture['email'],
+                'password' => 'password',
+                'role' => UserRole::TenantAdmin,
+                'tenant_id' => $trialTenant->id,
+                'is_active' => true,
+            ]);
+            $trialAdmin->forceFill(['email_verified_at' => now()])->save();
+
+            Subscription::create([
+                'tenant_id' => $trialTenant->id,
+                'package_id' => $trialPackage->id,
+                'kind' => 'trial',
+                'status' => 'active',
+                'started_at' => now()->subDays(8),
+                'ends_at' => $fixture['ends_at'],
+            ]);
+        }
+        $this->info('Trial lifecycle browser fixtures created.');
+
         // ── E2E TENANT ────────────────────────────────────────────
         $tenant = Tenant::create([
             'name' => 'E2E Test Tenant',
             'slug' => 'e2e',
             'status' => 'active',
+        ]);
+        $tenant->forceFill(['onboarding_completed_at' => now()])->save();
+        Subscription::create([
+            'tenant_id' => $tenant->id,
+            'package_id' => Package::where('slug', 'pro')->sole()->id,
+            'kind' => 'standard',
+            'status' => 'active',
+            'started_at' => now(),
         ]);
         $this->info("E2E tenant created: id={$tenant->id}");
 

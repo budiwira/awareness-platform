@@ -46,7 +46,7 @@ const submit = () => form.post(route('trial.onboarding.store'), { preserveScroll
 .onboarding-card{width:min(100%,680px);padding:clamp(32px,7vw,72px);border:1px solid var(--line);border-radius:24px;background:var(--surface);box-shadow:var(--shadow-lg);text-align:center}
 .status-mark{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 24px;border-radius:20px;color:var(--ok);background:var(--ok-bg)}
 .status-mark svg{width:34px;height:34px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.eyebrow{margin:0 0 12px;color:var(--brand);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.eyebrow{margin:0 0 12px;color:var(--brand-chip-text);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
 h1{margin:0;color:var(--ink);font-size:clamp(2.25rem,6vw,4rem);line-height:1;letter-spacing:-.055em}
 .onboarding-card>p:last-of-type{max-width:530px;margin:22px auto 30px;color:var(--muted);font-size:16px;line-height:1.7}
 .onboarding-form{display:grid;gap:20px;max-width:480px;margin:0 auto;text-align:left}

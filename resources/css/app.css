@@ -15,6 +15,7 @@
     --brand: #7C3AED;
     --brand-mid: #8B5CF6;
     --brand-contrast: #A78BFA;
+    --brand-chip-text: #C4B5FD;
     --brand-strong: #6D28D9;
     --brand-soft: rgba(124,58,237,.15);
     --brand-dark-1: #170722;
@@ -55,6 +56,7 @@
     --brand: #0f766e;
     --brand-mid: #14b8a6;
     --brand-contrast: #0f766e;
+    --brand-chip-text: #115e59;
     --brand-strong: #115e59;
     --brand-soft: #ccfbf1;
     --brand-dark-1: #0f766e;
@@ -97,12 +99,15 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); backgroun
 .t-on-hero { color: var(--on-hero); }
 .t-on-hero-muted { color: var(--on-hero-muted); }
 .b-line { border-color: var(--line); }
-.chip-brand { background: var(--brand-soft); color: var(--brand-strong); border-color: var(--line); }
+.chip-brand { background: var(--brand-soft); color: var(--brand-chip-text); border-color: var(--line); }
 .badge-ok { background: var(--ok-bg); color: var(--ok); }
 .badge-warn { background: var(--warn-bg); color: var(--warn); }
 .badge-danger { background: var(--danger-bg); color: var(--danger); }
 .hero-brand { background: linear-gradient(135deg, var(--brand) 0%, var(--brand-strong) 100%); }
 .beam { height: 1px; background: linear-gradient(90deg, transparent 0%, var(--beam-glow) 50%, transparent 100%); }
+
+#nprogress .bar { background: var(--brand); }
+#nprogress .peg { box-shadow: 0 0 10px var(--brand), 0 0 5px var(--brand); }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); }
 

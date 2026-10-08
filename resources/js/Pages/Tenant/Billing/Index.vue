@@ -77,7 +77,7 @@ const formatDate = (d) => new Date(d).toLocaleDateString('id-ID', { day: 'numeri
                 </div>
             </div>
             <div class="text-right">
-                <div class="text-2xl font-bold text-indigo-600">{{ formatPrice(current_plan?.price_monthly ?? 0) }}</div>
+                <div class="text-2xl font-bold" style="color: var(--brand-chip-text)">{{ formatPrice(current_plan?.price_monthly ?? 0) }}</div>
                 <div v-if="lifecycle?.started_at" class="text-xs t-muted mt-1">
                     sejak {{ formatDate(lifecycle.started_at) }}
                 </div>
@@ -140,7 +140,7 @@ const formatDate = (d) => new Date(d).toLocaleDateString('id-ID', { day: 'numeri
                 <p class="text-sm">Belum ada permintaan perubahan Package.</p>
             </div>
 
-            <div v-else class="overflow-x-auto">
+            <div v-else class="overflow-x-auto" role="region" aria-label="Riwayat permintaan package" tabindex="0">
                 <table class="w-full text-sm">
                     <thead class="text-xs uppercase t-muted border-b b-line">
                         <tr>

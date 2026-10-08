@@ -216,7 +216,7 @@ const logout = () => router.post(route('logout'));
         <!-- Sidebar desktop -->
         <aside class="hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--sidebar)">
             <div class="flex items-center gap-3 px-6 h-16 border-b b-line">
-                <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold" style="background: var(--brand-soft); color: var(--brand-strong)">SA</div>
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold" style="background: var(--brand-soft); color: var(--brand-chip-text)">SA</div>
                 <div>
                     <div class="font-display font-semibold leading-tight t-ink">Awareness</div>
                     <div class="text-[11px] t-muted">Security Platform</div>
