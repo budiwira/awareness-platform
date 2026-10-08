@@ -15,11 +15,13 @@ use App\Http\Requests\Platform\Course\UpdateCourseQuizQuestionRequest;
 use App\Http\Requests\Platform\Course\UpdateCourseQuizRequest;
 use App\Http\Requests\Platform\Course\UpdateVideoItemRequest;
 use App\Models\Course;
+use App\Models\CourseVersion;
 use App\Services\CourseAuthoringReadModel;
 use App\Services\CourseAuthoringService;
 use App\Services\CurriculumOrderingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -33,9 +35,13 @@ class CourseCurriculumController extends Controller
 
     public function show(Request $request, Course $course): Response
     {
-        $version = $this->authoring->currentDraft($request->user(), $course);
+        Gate::forUser($request->user())->authorize('view', $course);
+        $course->load(['currentDraftVersion', 'currentPublishedVersion']);
+        $version = $course->currentDraftVersion ?? $course->currentPublishedVersion;
+        abort_unless($version instanceof CourseVersion, 404);
 
         return Inertia::render('Platform/Courses/Curriculum', [
+            'course' => $this->readModels->overview($request->user(), $course),
             'curriculum' => $this->readModels->curriculum($request->user(), $course, $version),
         ]);
     }

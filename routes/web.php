@@ -106,6 +106,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/courses/{course}/readiness', [PlatformCourseController::class, 'readiness'])->name('courses.readiness');
             Route::post('/courses/{course}/publish', [PlatformCourseController::class, 'publish'])->name('courses.publish');
             Route::get('/courses/{course}/curriculum', [PlatformCourseCurriculumController::class, 'show'])->name('courses.curriculum.show');
+            Route::get('/courses/{course}/settings', [PlatformCourseController::class, 'settings'])->name('courses.settings');
             Route::post('/courses/{course}/modules', [PlatformCourseCurriculumController::class, 'storeModule'])->name('courses.modules.store');
             Route::put('/courses/{course}/modules/reorder', [PlatformCourseCurriculumController::class, 'reorderModules'])->name('courses.modules.reorder');
             Route::patch('/courses/{course}/modules/{module}', [PlatformCourseCurriculumController::class, 'updateModule'])->whereNumber('module')->name('courses.modules.update');

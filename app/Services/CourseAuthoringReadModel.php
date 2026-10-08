@@ -37,7 +37,7 @@ class CourseAuthoringReadModel
 
         match ($status) {
             'draft' => $query->whereNotNull('current_draft_version_id'),
-            'published' => $query->whereNotNull('current_published_version_id')->whereNull('current_draft_version_id'),
+            'published' => $query->whereNotNull('current_published_version_id'),
             'retired' => $query->whereNotNull('retired_at'),
             default => null,
         };

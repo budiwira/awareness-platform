@@ -603,6 +603,65 @@ test('edit published creates one deep-cloned draft and reuses it on retry', func
         ->and($course->versions()->findOrFail($firstDraftId)->based_on_version_id)->toBe($version->id);
 });
 
+test('published-only Builder pages remain readable and Settings exposes only real metadata', function () {
+    $platform = User::factory()->superAdmin()->create();
+    [$course, $version] = courseHttpReady($platform, 'published-builder-readonly');
+    app(CoursePublicationService::class)->publish($platform, $course, $version);
+
+    $this->actingAs($platform)->get(route('platform.courses.curriculum.show', $course))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Platform/Courses/Curriculum')
+            ->where('course.draft', null)
+            ->where('course.published.id', $version->id)
+            ->where('curriculum.version.state', 'published'));
+
+    $this->actingAs($platform)->get(route('platform.courses.settings', $course))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Platform/Courses/Settings')
+            ->where('course.code', 'published-builder-readonly')
+            ->where('course.draft', null)
+            ->where('course.published.id', $version->id)
+            ->missing('course.certificate_enabled')
+            ->missing('course.price'));
+
+    $this->actingAs($platform)->get(route('platform.courses.readiness', $course))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Platform/Courses/Readiness')
+            ->where('course.draft_version_id', null)
+            ->where('readiness', null));
+});
+
+test('Published index filter includes a Course that also has a newer draft', function () {
+    $platform = User::factory()->superAdmin()->create();
+    [$course, $version] = courseHttpReady($platform, 'published-with-draft-filter');
+    app(CoursePublicationService::class)->publish($platform, $course, $version);
+    app(CourseDraftService::class)->getOrCreateDraft($platform, $course->fresh());
+
+    $this->actingAs($platform)->get(route('platform.courses.index', ['status' => 'published']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('courses', 1)
+            ->where('courses.0.id', $course->id)
+            ->where('courses.0.published.id', $version->id)
+            ->where('courses.0.draft.version_number', 2));
+});
+
+test('Settings denies Tenant Admin Learner and inactive Platform Admin', function (string $actorType) {
+    $platform = User::factory()->superAdmin()->create();
+    $course = courseHttpDraft($platform, 'settings-denial-'.$actorType);
+    $actor = match ($actorType) {
+        'tenant_admin' => User::factory()->tenantAdmin()->create(),
+        'learner' => User::factory()->create(['role' => UserRole::User]),
+        'inactive_platform' => User::factory()->superAdmin()->create(['is_active' => false]),
+    };
+
+    expect($this->actingAs($actor)->get(route('platform.courses.settings', $course))->getStatusCode())
+        ->toBeIn([403, 404]);
+})->with(['tenant_admin', 'learner', 'inactive_platform']);
+
 test('Package Course entitlement HTTP is idempotent and leaves legacy package modules untouched', function () {
     $platform = User::factory()->superAdmin()->create();
     [$course, $version] = courseHttpReady($platform, 'entitlement-http');

@@ -98,15 +98,23 @@ class CourseController extends Controller
 
     public function readiness(Request $request, Course $course): Response
     {
-        $version = $this->authoring->currentDraft($request->user(), $course);
+        Gate::forUser($request->user())->authorize('view', $course);
+        $course->load(['currentDraftVersion', 'currentPublishedVersion']);
+        $version = $course->currentDraftVersion;
 
         return Inertia::render('Platform/Courses/Readiness', [
             'course' => [
-                'id' => $course->id,
-                'code' => $course->code,
-                'draft_version_id' => $version->id,
+                ...$this->readModels->overview($request->user(), $course),
+                'draft_version_id' => $version?->id,
             ],
-            'readiness' => $this->readiness->assess($request->user(), $version),
+            'readiness' => $version === null ? null : $this->readiness->assess($request->user(), $version),
+        ]);
+    }
+
+    public function settings(Request $request, Course $course): Response
+    {
+        return Inertia::render('Platform/Courses/Settings', [
+            'course' => $this->readModels->overview($request->user(), $course),
         ]);
     }
 

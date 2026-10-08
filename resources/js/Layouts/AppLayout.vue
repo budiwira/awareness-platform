@@ -142,6 +142,7 @@ const menus = computed(() => {
                 { label: 'Billing Requests', route: 'platform.billing.requests' },
             ]},
             { section: 'Content', items: [
+                { label: 'Courses', route: 'platform.courses.index' },
                 { label: 'Modul Training', route: 'platform.modules.index' },
                 { label: 'Case Studies', route: 'platform.cases.index' },
                 { label: 'CTF', route: 'platform.ctf.index' },
