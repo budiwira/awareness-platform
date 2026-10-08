@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CourseAssignment;
 use App\Models\CourseModule;
+use App\Models\CourseVersion;
 use App\Models\LearningItem;
 use Illuminate\Support\Collection;
 
@@ -14,14 +15,36 @@ class CourseSequentialAccessService
      */
     public function state(CourseAssignment $assignment): array
     {
+        $completedIds = $assignment->completions()->pluck('learning_item_id')->map(fn ($id): int => (int) $id)->all();
+
+        return $this->stateForVersionId((int) $assignment->course_version_id, $completedIds);
+    }
+
+    /**
+     * Pure sequential state for assigned and ephemeral Preview contexts.
+     *
+     * @param  array<int, int>  $completedIds
+     * @return array{items: Collection<int, array{item: LearningItem, completed: bool, accessible: bool, locked: bool, current: bool}>, continue_item: LearningItem|null, complete: bool}
+     */
+    public function stateForVersion(CourseVersion $version, array $completedIds): array
+    {
+        return $this->stateForVersionId((int) $version->id, $completedIds);
+    }
+
+    /**
+     * @param  array<int, int>  $completedIds
+     * @return array{items: Collection<int, array{item: LearningItem, completed: bool, accessible: bool, locked: bool, current: bool}>, continue_item: LearningItem|null, complete: bool}
+     */
+    private function stateForVersionId(int $versionId, array $completedIds): array
+    {
+        $completedIds = array_values(array_unique(array_map('intval', $completedIds)));
         $items = CourseModule::query()
-            ->where('course_version_id', $assignment->course_version_id)
+            ->where('course_version_id', $versionId)
             ->orderBy('position')
             ->with(['learningItems' => fn ($query) => $query->orderBy('position')])
             ->get()
             ->flatMap(fn (CourseModule $module) => $module->learningItems)
             ->values();
-        $completedIds = $assignment->completions()->pluck('learning_item_id')->map(fn ($id): int => (int) $id)->all();
         $firstIncompleteRequired = $items->first(
             fn (LearningItem $item): bool => $item->is_required && ! in_array($item->id, $completedIds, true)
         );
