@@ -20,24 +20,31 @@ const emit = defineEmits(['close']);
 const dialog = ref();
 const showSlot = ref(props.show);
 const accessibleName = ref('Dialog');
+const previousFocus = ref(null);
+
+const focusableElements = () => Array.from(dialog.value?.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+) ?? []).filter((element) => element.offsetParent !== null);
 
 watch(
     () => props.show,
-    () => {
+    async () => {
         if (props.show) {
+            previousFocus.value = document.activeElement instanceof HTMLElement ? document.activeElement : null;
             document.body.style.overflow = 'hidden';
             showSlot.value = true;
 
+            await nextTick();
             dialog.value?.showModal();
-            nextTick(() => {
-                accessibleName.value = dialog.value?.querySelector('h1, h2')?.textContent?.trim() || 'Dialog';
-            });
+            accessibleName.value = dialog.value?.querySelector('h1, h2')?.textContent?.trim() || 'Dialog';
+            focusableElements()[0]?.focus();
         } else {
             document.body.style.overflow = '';
 
             setTimeout(() => {
                 dialog.value?.close();
                 showSlot.value = false;
+                previousFocus.value?.focus();
             }, 200);
         }
     },
@@ -50,6 +57,23 @@ const close = () => {
 };
 
 const closeOnEscape = (e) => {
+    if (e.key === 'Tab' && props.show) {
+        const focusable = focusableElements();
+        const first = focusable[0];
+        const last = focusable.at(-1);
+        if (!first || !last) return;
+
+        if (e.shiftKey && (document.activeElement === first || !dialog.value?.contains(document.activeElement))) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
+
+        return;
+    }
+
     if (e.key === 'Escape') {
         e.preventDefault();
 

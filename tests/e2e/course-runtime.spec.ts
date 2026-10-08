@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'fs';
 
@@ -30,6 +30,13 @@ async function noSeriousAxe(page: Page) {
   expect(result.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
 }
 
+async function verifyDialogFocusTrap(page: Page, dialog: Locator) {
+  for (let index = 0; index < 6; index += 1) {
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
+  }
+}
+
 test('Tenant Admin and learner complete the secure Course journey through certificate', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The dedicated responsive matrix runs in the desktop project.');
   test.setTimeout(180_000);
@@ -46,6 +53,7 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   const assign = page.getByRole('dialog', { name: 'Tugaskan Course' });
   await verifyResponsiveSurface(page);
   await noSeriousAxe(page);
+  await verifyDialogFocusTrap(page, assign);
   await page.keyboard.press('Escape');
   await expect(assign).not.toBeVisible();
   await expect(assignTrigger).toBeFocused();
@@ -103,6 +111,7 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   const grant = page.getByRole('dialog', { name: 'Beri 1 attempt tambahan' });
   await verifyResponsiveSurface(page);
   await noSeriousAxe(page);
+  await verifyDialogFocusTrap(page, grant);
   await page.keyboard.press('Escape');
   await expect(grant).not.toBeVisible();
   await expect(grantTrigger).toBeFocused();
@@ -163,6 +172,7 @@ test('Course production surfaces reflow at 390, 768 and 1440 in light and dark m
   const cancelDialog = page.getByRole('dialog', { name: 'Batalkan penugasan?' });
   await verifyResponsiveSurface(page);
   await noSeriousAxe(page);
+  await verifyDialogFocusTrap(page, cancelDialog);
   await page.keyboard.press('Escape');
   await expect(cancelDialog).not.toBeVisible();
   await expect(cancelTrigger).toBeFocused();

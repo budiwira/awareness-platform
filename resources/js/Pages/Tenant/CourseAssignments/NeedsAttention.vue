@@ -74,8 +74,8 @@ const grant = () => {
                 <h2 class="font-display text-xl font-semibold t-ink">Beri 1 attempt tambahan</h2>
                 <p class="mt-2 text-sm leading-6 t-muted">{{ selected?.learner.name }} akan memperoleh tepat satu kesempatan baru untuk {{ selected?.quiz_title }}.</p>
                 <label class="mt-6 block text-sm font-semibold t-ink" for="grant-reason">Alasan pemberian attempt</label>
-                <textarea id="grant-reason" v-model="form.reason" class="input mt-2 min-h-28 resize-y" maxlength="1000" required placeholder="Contoh: learner telah menyelesaikan sesi remediasi." />
-                <p v-if="form.errors.reason" class="mt-2 text-sm" style="color: var(--danger)" role="alert">{{ form.errors.reason }}</p>
+                <textarea id="grant-reason" v-model="form.reason" class="input mt-2 min-h-28 resize-y" maxlength="1000" required placeholder="Contoh: learner telah menyelesaikan sesi remediasi." :aria-invalid="Boolean(form.errors.reason)" :aria-describedby="form.errors.reason ? 'grant-reason-error' : undefined" />
+                <p v-if="form.errors.reason" id="grant-reason-error" class="mt-2 text-sm" style="color: var(--danger)" role="alert">{{ form.errors.reason }}</p>
                 <div class="mt-6 flex flex-wrap justify-end gap-3">
                     <button type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="form.processing" @click="closeGrant">Batal</button>
                     <button type="submit" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="form.processing || !form.reason.trim()">{{ form.processing ? 'Memberikan attempt…' : 'Konfirmasi +1 attempt' }}</button>
