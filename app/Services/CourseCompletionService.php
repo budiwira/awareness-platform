@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\CourseAssignmentStatus;
 use App\Models\CourseAssignment;
 use App\Models\CourseItemCompletion;
+use App\Models\CourseVideoProgress;
 use App\Models\LearningItem;
 use App\Models\User;
 use App\Support\Audit\Audit;
@@ -15,11 +16,22 @@ class CourseCompletionService
     public function __construct(
         private readonly CourseRuntimeAccessService $runtime,
         private readonly CourseSequentialAccessService $sequential,
+        private readonly CourseAssignmentLifecycleService $lifecycle,
     ) {}
 
     public function completeArticle(User $learner, CourseAssignment $assignment, int $itemId): CourseItemCompletion
     {
-        return DB::transaction(function () use ($learner, $assignment, $itemId): CourseItemCompletion {
+        return $this->completeItem($learner, $assignment, $itemId, 'article');
+    }
+
+    public function completeVideo(User $learner, CourseAssignment $assignment, int $itemId): CourseItemCompletion
+    {
+        return $this->completeItem($learner, $assignment, $itemId, 'video');
+    }
+
+    private function completeItem(User $learner, CourseAssignment $assignment, int $itemId, string $method): CourseItemCompletion
+    {
+        return DB::transaction(function () use ($learner, $assignment, $itemId, $method): CourseItemCompletion {
             $locked = CourseAssignment::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
             $this->runtime->assertReadable($learner, $locked);
 
@@ -35,21 +47,26 @@ class CourseCompletionService
             $itemState = $this->sequential->itemState($locked, $itemId);
             abort_if($itemState === null, 404);
             abort_unless($itemState['accessible'], 403, 'Item Course masih terkunci.');
-            abort_unless($itemState['item']->type === 'article', 422, 'Hanya Article yang dapat diselesaikan pada fase ini.');
+            abort_unless($itemState['item']->type === $method, 422, 'Metode penyelesaian tidak sesuai tipe item.');
+            if ($method === 'video') {
+                abort_unless(CourseVideoProgress::query()
+                    ->where('course_assignment_id', $locked->id)
+                    ->where('learning_item_id', $itemId)
+                    ->whereNotNull('completed_at')
+                    ->exists(), 422, 'Video belum mencapai cakupan tonton minimum.');
+            }
 
             CourseItemCompletion::query()->insertOrIgnore([
                 'course_assignment_id' => $locked->id,
                 'tenant_id' => $locked->tenant_id,
                 'learning_item_id' => $itemId,
-                'completion_method' => 'article',
+                'completion_method' => $method,
                 'completed_at' => now(),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
 
-            if ($locked->status === CourseAssignmentStatus::Assigned) {
-                $locked->forceFill(['status' => CourseAssignmentStatus::InProgress, 'started_at' => now()])->save();
-            }
+            $this->lifecycle->start($locked);
 
             $this->reconcileLocked($learner, $locked);
 
