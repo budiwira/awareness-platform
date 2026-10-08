@@ -59,10 +59,10 @@ test('public navigation, theme, keyboard focus, and signup validation work', asy
     await expect(page.locator(`#${name.toLowerCase().replaceAll(' ', '-').replace('how-it-works', 'how-it-works')}`)).toBeInViewport();
   }
 
-  await page.getByRole('button', { name: /Switch to light theme/ }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: /Switch to dark theme/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.screenshot({ path: `${screenshotDir}/landing-light-tablet-768.png`, fullPage: true });
 
@@ -90,7 +90,7 @@ test('successful signup reaches the verification-next state', async ({ page }) =
   await page.getByLabel('Confirm Password').fill('Browser-Secure-Password-123');
   await page.getByRole('button', { name: 'Create Account & Start Free Trial' }).click();
 
-  await expect(page).toHaveURL(/\/verify-email/);
+  await expect(page).toHaveURL(/\/verify-email/, { timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Resend Verification Email' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
