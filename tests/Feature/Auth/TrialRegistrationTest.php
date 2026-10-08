@@ -64,6 +64,7 @@ test('valid signup atomically provisions a dedicated pending trial and authentic
         ->and(Hash::check('Secure-password-123', $user->password))->toBeTrue()
         ->and($tenant->name)->toBe('SecurAware Workspace')
         ->and($tenant->slug)->toStartWith('workspace-')
+        ->and($tenant->onboarding_completed_at)->toBeNull()
         ->and($tenant->slug)->not->toBe('request-controlled')
         ->and($subscription->package->slug)->toBe('trial')
         ->and($subscription->kind)->toBe('trial')
@@ -143,7 +144,7 @@ test('valid email verification activates trial once at the configured duration',
         ['id' => $user->id, 'hash' => sha1($user->email)],
     );
 
-    $this->actingAs($user)->get($verificationUrl)->assertRedirect(route('trial.onboarding'));
+    $this->actingAs($user)->get($verificationUrl)->assertRedirect(route('trial.onboarding.show'));
     $subscription = Subscription::where('tenant_id', $user->tenant_id)->sole();
     $originalEnd = $subscription->ends_at;
 
@@ -153,11 +154,11 @@ test('valid email verification activates trial once at the configured duration',
         ->and($subscription->ends_at?->equalTo(now()->addDays(14)))->toBeTrue()
         ->and(AuditLog::where('tenant_id', $user->tenant_id)->where('action', 'trial.activated')->count())->toBe(1);
 
-    $this->actingAs($user)->get(route('trial.onboarding'))
+    $this->actingAs($user)->get(route('trial.onboarding.show'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('Tenant/TrialOnboarding')
-            ->where('durationDays', 14)
+            ->where('organizationName', '')
         );
 
     Carbon::setTestNow('2026-10-09 09:00:00');

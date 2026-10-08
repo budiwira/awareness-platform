@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $slug
  * @property string $status
+ * @property Carbon|null $onboarding_completed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, User> $users
@@ -26,6 +27,10 @@ class Tenant extends Model
     use HasFactory, HasUuids;
 
     protected $fillable = ['name', 'slug', 'status'];
+
+    protected $casts = [
+        'onboarding_completed_at' => 'datetime',
+    ];
 
     public function users(): HasMany
     {

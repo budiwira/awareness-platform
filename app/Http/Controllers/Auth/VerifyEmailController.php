@@ -33,7 +33,7 @@ class VerifyEmailController extends Controller
         }
 
         if ($activated) {
-            return redirect()->route('trial.onboarding');
+            return redirect()->route('trial.onboarding.show');
         }
 
         return redirect()->intended(route('dashboard', absolute: false).'?verified=1');

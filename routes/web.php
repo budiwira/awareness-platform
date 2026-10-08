@@ -22,6 +22,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Tenant\BillingController as TenantBillingController;
 use App\Http\Controllers\Tenant\ModuleAssignmentController as TenantAssignmentController;
 use App\Http\Controllers\Tenant\PhishingCampaignController as TenantPhishingController;
+use App\Http\Controllers\Tenant\TrialOnboardingController;
 use App\Http\Controllers\Tenant\TtxController as TenantTtxController;
 use App\Http\Controllers\Tenant\TtxExerciseController as TenantTtxExerciseController;
 use App\Http\Controllers\Tenant\TtxScenarioCatalogController as TenantTtxScenarioCatalogController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\User\MyScoreController as UserScoreController;
 use App\Http\Controllers\User\MyTrainingController as UserTrainingController;
 use App\Http\Controllers\User\TtxSessionController as UserTtxSessionController;
 use App\Http\Middleware\EnsureTrialEmailIsVerified;
+use App\Http\Middleware\EnsureTrialOnboardingIsComplete;
 use App\Models\CaseParticipation;
 use App\Models\CtfChallenge;
 use App\Models\CtfSolve;
@@ -60,19 +62,9 @@ Route::get('/', function () {
 // Public phishing trap
 Route::get('/phish/{token}', [PhishingTrapController::class, 'show'])->name('phishing.trap');
 
-Route::middleware(['auth', EnsureTrialEmailIsVerified::class])->group(function () {
-    Route::get('/onboarding', function (Request $request) {
-        abort_unless(
-            $request->user()->isTenantAdmin()
-            && $request->user()->tenant?->subscriptions()->where('kind', 'trial')->exists(),
-            403
-        );
-
-        return Inertia::render('Tenant/TrialOnboarding', [
-            'workspaceName' => $request->user()->tenant->name,
-            'durationDays' => config('securaware.trial.duration_days'),
-        ]);
-    })->name('trial.onboarding');
+Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboardingIsComplete::class])->group(function () {
+    Route::get('/onboarding', [TrialOnboardingController::class, 'show'])->name('trial.onboarding.show');
+    Route::post('/onboarding', [TrialOnboardingController::class, 'store'])->name('trial.onboarding.store');
 
     // Session read model is available to assigned participants as well as facilitators.
     Route::get('/ttx/sessions/{session}', [TenantTtxSessionController::class, 'show'])->name('tenant.ttx.sessions.show');

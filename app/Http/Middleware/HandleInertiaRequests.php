@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\TenantEntitlement;
+use App\Services\TrialLifecycleReadModel;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -18,6 +19,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $entitlements = null;
+        $trialLifecycle = null;
 
         if ($request->user() && $request->user()->tenant) {
             $entitlement = app(TenantEntitlement::class);
@@ -27,6 +29,7 @@ class HandleInertiaRequests extends Middleware
                 'features' => $entitlement->getEntitledFeatures($tenant),
                 'module_ids' => $entitlement->getEntitledModuleIds($tenant),
             ];
+            $trialLifecycle = app(TrialLifecycleReadModel::class)->forTenant($tenant);
         }
 
         return array_merge(parent::share($request), [
@@ -42,6 +45,7 @@ class HandleInertiaRequests extends Middleware
                 ) : null,
             ],
             'entitlements' => $entitlements,
+            'trial_lifecycle' => $trialLifecycle,
             'unread' => $request->user() ? $request->user()->unreadNotifications()->count() : 0,
             'flash' => [
                 'success' => $request->session()->get('success'),
