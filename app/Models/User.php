@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, CtfSolve> $ctfSolves
  * @property-read Collection<int, TtxScore> $ttxScores
  * @property-read Collection<int, QuizAttempt> $quizAttempts
+ * @property-read Collection<int, CourseAssignment> $courseAssignments
  * @property-read Collection<int, PhishingTarget> $phishingTargets
  * @property-read Collection<int, PhishingCampaign> $phishingCampaignsCreated
  * @property-read Collection<int, UserBadge> $userBadges
@@ -148,6 +149,12 @@ class User extends Authenticatable implements MustVerifyEmail
     public function quizAttempts(): HasMany
     {
         return $this->hasMany(QuizAttempt::class);
+    }
+
+    /** @return HasMany<CourseAssignment, $this> */
+    public function courseAssignments(): HasMany
+    {
+        return $this->hasMany(CourseAssignment::class, 'learner_id');
     }
 
     /**

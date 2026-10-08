@@ -40,4 +40,10 @@ class Course extends Model
         return $this->belongsToMany(Package::class, 'package_course')
             ->withPivot(['created_by', 'created_at']);
     }
+
+    /** @return HasMany<CourseAssignment, $this> */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(CourseAssignment::class);
+    }
 }

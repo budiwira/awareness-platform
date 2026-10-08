@@ -43,4 +43,10 @@ class CourseVersion extends Model
     {
         return $this->hasMany(MediaAsset::class);
     }
+
+    /** @return HasMany<CourseAssignment, $this> */
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(CourseAssignment::class);
+    }
 }

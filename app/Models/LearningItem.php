@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LearningItem extends Model
@@ -42,5 +43,11 @@ class LearningItem extends Model
     public function quizPlacement(): HasOne
     {
         return $this->hasOne(QuizPlacement::class);
+    }
+
+    /** @return HasMany<CourseItemCompletion, $this> */
+    public function completions(): HasMany
+    {
+        return $this->hasMany(CourseItemCompletion::class);
     }
 }
