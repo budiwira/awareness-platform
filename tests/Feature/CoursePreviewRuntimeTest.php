@@ -112,7 +112,7 @@ test('Platform Admin completes Article Video Quiz and Preview completion with ze
     $base = [$fixture['course'], $fixture['version']->id];
     $show = $this->actingAs($fixture['platform'])->get(route('platform.courses.preview.show', $base));
     $show->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
-        ->component('Platform/Courses/Preview', false)
+        ->component('Platform/Courses/Preview')
         ->where('runtime.preview.version_state', 'draft')
         ->where('runtime.progress.required_completed', 0)
         ->where('runtime.modules.0.items.0.accessible', true)

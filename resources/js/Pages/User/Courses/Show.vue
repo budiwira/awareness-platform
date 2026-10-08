@@ -4,26 +4,85 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { BaseBadge } from '@/Components';
 
-const props = defineProps({ runtime: { type: Object, required: true } });
+const props = defineProps({
+    runtime: { type: Object, required: true },
+    previewMode: { type: Boolean, default: false },
+    previewState: { type: String, default: '' },
+});
+const runtime = ref(props.runtime);
+const ephemeralState = ref(props.previewState);
 const form = useForm({});
+const actionBusy = ref(false);
+const previewError = ref('');
 const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value)) : '—';
-const completeArticle = () => form.post(route('user.courses.items.complete', [props.runtime.assignment.id, props.runtime.requested_item.id]), { preserveScroll: true });
+const formatDateTime = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
+const previewRouteArgs = () => [runtime.value.preview.course_id, runtime.value.preview.course_version_id];
+const applyPreviewResponse = (data) => {
+    if (data.runtime) runtime.value = data.runtime;
+    if (data.preview_state) ephemeralState.value = data.preview_state;
+};
+const previewPost = async (name, args = [], payload = {}) => {
+    previewError.value = '';
+    try {
+        const { data } = await axios.post(route(name, [...previewRouteArgs(), ...args]), { preview_state: ephemeralState.value, ...payload });
+        applyPreviewResponse(data);
+        return data;
+    } catch (error) {
+        previewError.value = error.response?.data?.errors?.preview_state?.[0]
+            ?? error.response?.data?.message
+            ?? 'Preview tidak dapat dilanjutkan. Muat ulang untuk memulai sesi baru.';
+        throw error;
+    }
+};
+const openItem = async (itemId) => {
+    if (!props.previewMode) return;
+    actionBusy.value = true;
+    try {
+        await previewPost('platform.courses.preview.view', [], { item_id: itemId });
+    } finally {
+        actionBusy.value = false;
+    }
+};
+const completeArticle = async () => {
+    if (!props.previewMode) {
+        form.post(route('user.courses.items.complete', [runtime.value.assignment.id, runtime.value.requested_item.id]), { preserveScroll: true });
+        return;
+    }
+    actionBusy.value = true;
+    try {
+        await previewPost('platform.courses.preview.article.complete', [runtime.value.requested_item.id]);
+    } finally {
+        actionBusy.value = false;
+    }
+};
+const resetPreview = async () => {
+    if (!window.confirm('Reset semua progres sementara Preview?')) return;
+    actionBusy.value = true;
+    try {
+        await previewPost('platform.courses.preview.reset');
+    } finally {
+        actionBusy.value = false;
+    }
+};
 const iconPath = (item) => item.completed ? 'M5 13l4 4L19 7' : (item.locked ? 'M8 11V7a4 4 0 118 0v4m-9 0h10v9H7z' : 'M9 5l7 7-7 7');
 
 const videoElement = ref(null);
 const sessionId = ref(null);
 const sessionError = ref('');
 const sessionStarting = ref(false);
-const progress = ref(props.runtime.requested_item?.video?.progress ?? null);
-const video = computed(() => props.runtime.requested_item?.type === 'video' ? props.runtime.requested_item.video : null);
+const progress = ref(runtime.value.requested_item?.video?.progress ?? null);
+const video = computed(() => runtime.value.requested_item?.type === 'video' ? runtime.value.requested_item.video : null);
 const externalUrl = computed(() => {
     if (video.value?.source_type === 'youtube') return `https://www.youtube-nocookie.com/embed/${video.value.external_video_id}`;
     if (video.value?.source_type === 'vimeo') return `https://player.vimeo.com/video/${video.value.external_video_id}`;
     return null;
 });
-const previousItem = computed(() => props.runtime.navigation?.previous ?? null);
-const nextItem = computed(() => props.runtime.navigation?.next ?? null);
-const quiz = computed(() => props.runtime.requested_item?.type === 'quiz' ? props.runtime.requested_item.quiz : null);
+const previousItem = computed(() => runtime.value.navigation?.previous ?? null);
+const nextItem = computed(() => runtime.value.navigation?.next ?? null);
+const quiz = computed(() => runtime.value.requested_item?.type === 'quiz' ? runtime.value.requested_item.quiz : null);
+const runtimeStatus = computed(() => props.previewMode
+    ? (runtime.value.preview.needs_attention ? 'needs_attention' : (runtime.value.required_complete ? 'completed' : 'in_progress'))
+    : runtime.value.assignment.status);
 const quizAttempt = ref(null);
 const quizResult = ref(null);
 const quizReview = ref(null);
@@ -50,7 +109,9 @@ const startQuiz = async () => {
     quizBusy.value = true;
     quizError.value = '';
     try {
-        const { data } = await axios.post(route('user.courses.items.quiz.start', [props.runtime.assignment.id, props.runtime.requested_item.id]));
+        const data = props.previewMode
+            ? await previewPost('platform.courses.preview.quiz.start', [runtime.value.requested_item.id])
+            : (await axios.post(route('user.courses.items.quiz.start', [runtime.value.assignment.id, runtime.value.requested_item.id]))).data;
         quizAttempt.value = data;
         answers.value = Object.fromEntries(data.questions.filter((question) => question.answer !== null).map((question) => [question.id, question.answer]));
         currentQuestion.value = 0;
@@ -66,9 +127,12 @@ const submitQuiz = async () => {
     quizBusy.value = true;
     quizError.value = '';
     try {
-        const { data } = await axios.post(route('user.courses.items.quiz.submit', [props.runtime.assignment.id, props.runtime.requested_item.id, quizAttempt.value.attempt_id]), { answers: answers.value });
+        const data = props.previewMode
+            ? await previewPost('platform.courses.preview.quiz.submit', [runtime.value.requested_item.id], { answers: answers.value })
+            : (await axios.post(route('user.courses.items.quiz.submit', [runtime.value.assignment.id, runtime.value.requested_item.id, quizAttempt.value.attempt_id]), { answers: answers.value })).data;
         quizResult.value = data;
         quizAttempt.value = null;
+        if (props.previewMode) await previewPost('platform.courses.preview.view', [], { item_id: runtime.value.requested_item.id });
     } catch (error) {
         quizError.value = error.response?.data?.message ?? 'Jawaban Quiz tidak dapat dikirim.';
     } finally {
@@ -79,7 +143,9 @@ const loadQuizReview = async (attemptId = quizResult.value?.attempt_id ?? quiz.v
     quizBusy.value = true;
     quizError.value = '';
     try {
-        const { data } = await axios.get(route('user.courses.items.quiz.review', [props.runtime.assignment.id, props.runtime.requested_item.id, attemptId]));
+        const data = props.previewMode
+            ? await previewPost('platform.courses.preview.quiz.review', [runtime.value.requested_item.id])
+            : (await axios.get(route('user.courses.items.quiz.review', [runtime.value.assignment.id, runtime.value.requested_item.id, attemptId]))).data;
         quizReview.value = data;
         quizResult.value = null;
     } catch (error) {
@@ -97,7 +163,7 @@ let sessionPromise = null;
 let eventQueue = Promise.resolve();
 let quizTimer = null;
 
-const videoRouteArgs = () => [props.runtime.assignment.id, props.runtime.requested_item.id];
+const videoRouteArgs = () => [runtime.value.assignment.id, runtime.value.requested_item.id];
 const stopHeartbeat = () => {
     if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -113,8 +179,11 @@ const ensureSession = async () => {
     if (sessionPromise) return sessionPromise;
     sessionStarting.value = true;
     sessionError.value = '';
-    sessionPromise = axios.post(route('user.courses.items.video.session', videoRouteArgs()))
-        .then(({ data }) => {
+    const request = props.previewMode
+        ? previewPost('platform.courses.preview.video.session', [runtime.value.requested_item.id])
+        : axios.post(route('user.courses.items.video.session', videoRouteArgs())).then(({ data }) => data);
+    sessionPromise = request
+        .then((data) => {
             sessionId.value = data.session_id;
             sessionStartedAt = performance.now();
             lastPosition = videoElement.value?.currentTime ?? 0;
@@ -135,19 +204,23 @@ const sendEvent = async (playerState, resetAnchor = false) => {
     const activeSession = await ensureSession();
     if (!activeSession || !videoElement.value) return;
     const currentPosition = videoElement.value.currentTime;
-    const { data } = await axios.post(route('user.courses.items.video.events', videoRouteArgs()), {
+    const payload = {
         session_id: activeSession,
         sequence: ++sequence,
         from_seconds: resetAnchor ? currentPosition : lastPosition,
         to_seconds: currentPosition,
         client_elapsed_ms: Math.max(0, Math.round(performance.now() - sessionStartedAt)),
         player_state: playerState,
-    });
+    };
+    const data = props.previewMode
+        ? await previewPost('platform.courses.preview.video.events', [runtime.value.requested_item.id], payload)
+        : (await axios.post(route('user.courses.items.video.events', videoRouteArgs()), payload)).data;
     lastPosition = currentPosition;
     progress.value = data;
     if (data.completed) {
         stopHeartbeat();
-        router.reload({ only: ['runtime'], preserveScroll: true });
+        if (props.previewMode) await previewPost('platform.courses.preview.view', [], { item_id: runtime.value.requested_item.id });
+        else router.reload({ only: ['runtime'], preserveScroll: true });
     }
 };
 const queueEvent = (playerState, resetAnchor = false) => {
@@ -185,11 +258,12 @@ onMounted(() => {
     document.addEventListener('visibilitychange', handleVisibility);
     quizTimer = window.setInterval(syncQuizTimer, 1000);
 });
-watch(() => props.runtime.requested_item?.id, () => {
+watch(() => props.runtime, (next) => { runtime.value = next; });
+watch(() => runtime.value.requested_item?.id, () => {
     stopHeartbeat();
     sessionId.value = null;
     sessionError.value = '';
-    progress.value = props.runtime.requested_item?.video?.progress ?? null;
+    progress.value = runtime.value.requested_item?.video?.progress ?? null;
     sequence = 0;
     lastPosition = 0;
     sessionStartedAt = 0;
@@ -211,6 +285,17 @@ onBeforeUnmount(() => {
 <template>
     <Head :title="runtime.course.title" />
     <AppLayout :title="runtime.course.title">
+        <section v-if="previewMode" class="preview-banner fade-in" data-testid="preview-banner" aria-label="Mode Preview sebagai Learner">
+            <div>
+                <p class="font-display text-sm font-semibold t-ink">Preview sebagai Learner · {{ runtime.preview.version_state === 'draft' ? 'Draft' : 'Published' }} v{{ runtime.preview.version_number }}</p>
+                <p class="mt-1 text-xs leading-5 t-muted">Progres ini sementara, tidak disimpan sebagai aktivitas Learner, dan berakhir saat halaman dimuat ulang atau token kedaluwarsa pada {{ formatDateTime(runtime.preview.expires_at) }}.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="btn btn-secondary" :disabled="actionBusy" @click="resetPreview">{{ actionBusy ? 'Memproses…' : 'Reset Preview' }}</button>
+                <a :href="runtime.preview.exit_url" class="btn btn-primary">Keluar Preview</a>
+            </div>
+        </section>
+        <p v-if="previewError" class="mt-4 rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ previewError }}</p>
         <section class="course-hero fade-in">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="max-w-3xl">
@@ -218,10 +303,13 @@ onBeforeUnmount(() => {
                     <h1 class="font-display mt-2 text-2xl font-semibold t-ink">{{ runtime.course.title }}</h1>
                     <p v-if="runtime.course.description" class="mt-3 text-sm leading-6 t-muted">{{ runtime.course.description }}</p>
                 </div>
-                <BaseBadge :variant="runtime.required_complete ? 'success' : runtime.assignment.status === 'needs_attention' ? 'danger' : 'info'">{{ runtime.required_complete ? 'Course selesai' : runtime.assignment.status === 'needs_attention' ? 'Perlu perhatian' : 'Sedang dipelajari' }}</BaseBadge>
+                <BaseBadge :variant="runtime.required_complete ? 'success' : runtimeStatus === 'needs_attention' ? 'danger' : 'info'">{{ runtime.required_complete ? 'Course selesai' : runtimeStatus === 'needs_attention' ? 'Perlu perhatian' : 'Sedang dipelajari' }}</BaseBadge>
             </div>
             <div class="mt-6 max-w-xl" aria-live="polite"><div class="flex items-center justify-between gap-3 text-sm"><span class="t-muted">Progres materi wajib</span><strong class="tabular-nums t-ink">{{ runtime.progress.percentage }}%</strong></div><div class="mt-2 h-2 overflow-hidden rounded-full" style="background: var(--surface-2)" role="progressbar" aria-label="Progres Course" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="runtime.progress.percentage"><div class="h-full rounded-full transition-[width] duration-200" style="background: var(--brand)" :style="{ width: `${runtime.progress.percentage}%` }" /></div><p class="mt-2 text-xs t-muted">{{ runtime.progress.required_completed }} / {{ runtime.progress.required_total }} wajib<span v-if="runtime.progress.optional_total"> · {{ runtime.progress.optional_completed }} / {{ runtime.progress.optional_total }} opsional</span></p></div>
-            <Link v-if="runtime.continue_learning" :href="route('user.courses.items.show', [runtime.assignment.id, runtime.continue_learning.item_id])" class="btn btn-primary mt-6 transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">
+            <button v-if="previewMode && runtime.continue_learning" type="button" class="btn btn-primary mt-6 transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="actionBusy" @click="openItem(runtime.continue_learning.item_id)">
+                Lanjutkan: {{ runtime.continue_learning.title }}
+            </button>
+            <Link v-else-if="runtime.continue_learning" :href="route('user.courses.items.show', [runtime.assignment.id, runtime.continue_learning.item_id])" class="btn btn-primary mt-6 transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">
                 Lanjutkan: {{ runtime.continue_learning.title }}
             </Link>
         </section>
@@ -232,8 +320,19 @@ onBeforeUnmount(() => {
                     <h2 class="font-display px-2 text-sm font-semibold t-ink">{{ module.position }}. {{ module.title }}</h2>
                     <ul class="mt-2 space-y-1">
                         <li v-for="item in module.items" :key="item.id">
+                            <button
+                                v-if="previewMode && item.accessible"
+                                type="button"
+                                class="course-item-link w-full text-left"
+                                :class="{ 'course-item-current': runtime.requested_item?.id === item.id }"
+                                :disabled="actionBusy"
+                                @click="openItem(item.id)"
+                            >
+                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="iconPath(item)" /></svg>
+                                <span class="min-w-0 flex-1 truncate">{{ item.title }}</span><span v-if="!item.required" class="text-xs t-muted">Opsional</span>
+                            </button>
                             <Link
-                                v-if="item.accessible"
+                                v-else-if="item.accessible"
                                 :href="route('user.courses.items.show', [runtime.assignment.id, item.id])"
                                 class="course-item-link"
                                 :class="{ 'course-item-current': runtime.requested_item?.id === item.id }"
@@ -257,9 +356,9 @@ onBeforeUnmount(() => {
                         <BaseBadge :variant="runtime.requested_item.completed ? 'success' : 'neutral'">{{ runtime.requested_item.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
                     </div>
                     <div class="prose prose-slate mx-auto mt-7 max-w-3xl dark:prose-invert" v-html="runtime.requested_item.content_html" />
-                    <form v-if="!runtime.requested_item.completed && runtime.assignment.status !== 'completed'" class="mt-8 border-t b-line pt-6" @submit.prevent="completeArticle">
-                        <button class="btn btn-primary w-full justify-center transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:w-auto" type="submit" :disabled="form.processing">
-                            {{ form.processing ? 'Menyimpan progres…' : 'Tandai sebagai selesai' }}
+                    <form v-if="!runtime.requested_item.completed && runtimeStatus !== 'completed'" class="mt-8 border-t b-line pt-6" @submit.prevent="completeArticle">
+                        <button class="btn btn-primary w-full justify-center transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:w-auto" type="submit" :disabled="form.processing || actionBusy">
+                            {{ form.processing || actionBusy ? (previewMode ? 'Memproses Preview…' : 'Menyimpan progres…') : 'Tandai sebagai selesai' }}
                         </button>
                     </form>
                 </article>
@@ -325,9 +424,11 @@ onBeforeUnmount(() => {
                         <p v-else class="text-sm leading-6 t-muted">Video eksternal opsional dapat ditonton, tetapi tidak menghasilkan completion otoritatif.</p>
 
                         <div class="flex flex-wrap items-center justify-between gap-3 border-t b-line pt-5">
-                            <Link v-if="previousItem" :href="route('user.courses.items.show', [runtime.assignment.id, previousItem.item_id])" class="btn btn-secondary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi sebelumnya</Link>
+                            <button v-if="previewMode && previousItem" type="button" class="btn btn-secondary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="actionBusy" @click="openItem(previousItem.item_id)">Materi sebelumnya</button>
+                            <Link v-else-if="previousItem" :href="route('user.courses.items.show', [runtime.assignment.id, previousItem.item_id])" class="btn btn-secondary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi sebelumnya</Link>
                             <span v-else />
-                            <Link v-if="nextItem" :href="route('user.courses.items.show', [runtime.assignment.id, nextItem.item_id])" class="btn btn-primary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi berikutnya</Link>
+                            <button v-if="previewMode && nextItem" type="button" class="btn btn-primary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="actionBusy" @click="openItem(nextItem.item_id)">Materi berikutnya</button>
+                            <Link v-else-if="nextItem" :href="route('user.courses.items.show', [runtime.assignment.id, nextItem.item_id])" class="btn btn-primary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi berikutnya</Link>
                         </div>
                     </div>
                 </article>
@@ -353,7 +454,7 @@ onBeforeUnmount(() => {
                         <div v-if="quizError" class="rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ quizError }}</div>
                         <div v-if="quiz.status === 'needs_attention' && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--warn); background: var(--warn-bg)">
                             <h3 class="font-display font-semibold t-ink">Quiz memerlukan perhatian</h3>
-                            <p class="mt-2 text-sm leading-6 t-muted">Batas attempt telah habis. Hubungi Admin Organisasi untuk evaluasi dan satu attempt tambahan.</p>
+                            <p class="mt-2 text-sm leading-6 t-muted">{{ previewMode ? 'Batas attempt sementara telah habis. Reset Preview untuk mengulang simulasi tanpa membuat grant.' : 'Batas attempt telah habis. Hubungi Admin Organisasi untuk evaluasi dan satu attempt tambahan.' }}</p>
                         </div>
 
                         <div v-if="quizAttempt" class="space-y-5">
@@ -405,12 +506,13 @@ onBeforeUnmount(() => {
                     <h2 class="font-display text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
                     <p class="mt-2 text-sm t-muted">Runtime {{ runtime.requested_item.type }} akan tersedia pada fase berikutnya.</p>
                 </div>
-                <div v-else-if="runtime.assignment.status === 'completed'" class="card p-8 text-center fade-in">
+                <div v-else-if="runtimeStatus === 'completed'" class="card p-8 text-center fade-in">
                     <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl" style="background: var(--brand-soft); color: var(--brand)"><svg class="h-7 w-7" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg></div>
                     <p class="mt-6 text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--brand-contrast)">Course selesai</p>
                     <h2 class="font-display mt-2 text-2xl font-semibold t-ink">Selamat, {{ runtime.learner_name }}</h2>
-                    <p class="mx-auto mt-3 max-w-xl text-sm leading-6 t-muted">Anda telah menyelesaikan seluruh materi wajib {{ runtime.course.title }} pada {{ formatDate(runtime.assignment.completed_at) }}. Materi tetap dapat ditinjau melalui kurikulum.</p>
-                    <Link v-if="runtime.certificate_available" :href="route('user.courses.certificate', runtime.assignment.id)" class="btn btn-primary mt-6">Lihat sertifikat</Link>
+                    <p v-if="previewMode" class="mx-auto mt-3 max-w-xl text-sm leading-6 t-muted">Seluruh materi wajib selesai dalam simulasi ini. Tidak ada assignment, audit lifecycle, atau sertifikat yang dibuat.</p>
+                    <p v-else class="mx-auto mt-3 max-w-xl text-sm leading-6 t-muted">Anda telah menyelesaikan seluruh materi wajib {{ runtime.course.title }} pada {{ formatDate(runtime.assignment.completed_at) }}. Materi tetap dapat ditinjau melalui kurikulum.</p>
+                    <Link v-if="!previewMode && runtime.certificate_available" :href="route('user.courses.certificate', runtime.assignment.id)" class="btn btn-primary mt-6">Lihat sertifikat</Link>
                 </div>
                 <div v-else class="card p-8 fade-in">
                     <h2 class="font-display text-xl font-semibold t-ink">Tentang Course ini</h2>
@@ -425,8 +527,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .course-hero { border: 1px solid var(--line); border-radius: 1.5rem; padding: clamp(1.5rem, 4vw, 2.5rem); background: linear-gradient(135deg, var(--surface), var(--brand-soft)); box-shadow: var(--shadow-sm); }
 .course-item-link { display: flex; align-items: center; gap: .65rem; border-radius: .85rem; padding: .7rem .75rem; color: var(--muted); transition: background-color 160ms ease, color 160ms ease, transform 160ms ease; }
-a.course-item-link:hover { background: var(--surface-2); color: var(--ink); } a.course-item-link:active { transform: scale(.99); } a.course-item-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.course-item-link:hover { background: var(--surface-2); color: var(--ink); } .course-item-link:active { transform: scale(.99); } .course-item-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .course-item-current { background: var(--brand-soft); color: var(--brand-chip-text); }
+.preview-banner { position: sticky; top: .75rem; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid var(--brand); border-radius: 1rem; padding: 1rem; background: var(--surface); box-shadow: var(--shadow-sm); }
 .video-stage { background: var(--ink); }
 .quiz-stat { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid var(--line); border-radius: 1rem; padding: .85rem 1rem; background: var(--surface-2); }
 .quiz-option { display: flex; min-height: 44px; cursor: pointer; align-items: center; gap: .75rem; border: 1px solid var(--line); border-radius: 1rem; padding: .8rem 1rem; color: var(--ink); transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease; }
@@ -434,4 +537,5 @@ a.course-item-link:hover { background: var(--surface-2); color: var(--ink); } a.
 .quiz-option:active { transform: scale(.995); }
 .quiz-option:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .course-item-link, .video-stage * { transition: none !important; } }
+@media (max-width: 640px) { .preview-banner { align-items: stretch; flex-direction: column; } }
 </style>

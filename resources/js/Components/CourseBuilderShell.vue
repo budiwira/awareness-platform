@@ -32,7 +32,15 @@ const tabs = computed(() => [
                     <p v-if="course.draft && course.published" class="mt-2 text-sm t-muted">Editing Draft v{{ course.draft.version_number }} berdasarkan Published v{{ course.published.version_number }}.</p>
                     <p v-else-if="course.published && !course.draft" class="mt-2 text-sm t-muted">Versi terbit bersifat immutable. Buat draft untuk melakukan perubahan.</p>
                 </div>
-                <slot name="actions" />
+                <div class="flex flex-wrap items-center gap-2">
+                    <slot name="actions" />
+                    <a v-if="course.draft" :href="route('platform.courses.preview.show', [course.id, course.draft.id])" target="_blank" rel="noopener" class="btn btn-secondary" data-testid="preview-draft">
+                        Preview Draft v{{ course.draft.version_number }}
+                    </a>
+                    <a v-if="course.published" :href="route('platform.courses.preview.show', [course.id, course.published.id])" target="_blank" rel="noopener" class="btn btn-secondary" data-testid="preview-published">
+                        Preview Published v{{ course.published.version_number }}
+                    </a>
+                </div>
             </div>
         </header>
         <nav class="card sticky top-16 z-10 overflow-x-auto p-2" aria-label="Navigasi Course Builder">
