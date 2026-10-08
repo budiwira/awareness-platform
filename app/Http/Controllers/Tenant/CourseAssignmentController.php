@@ -4,15 +4,32 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\CancelCourseAssignmentRequest;
+use App\Http\Requests\Tenant\GrantCourseQuizAttemptRequest;
 use App\Http\Requests\Tenant\StoreCourseAssignmentRequest;
 use App\Models\CourseAssignment;
 use App\Services\CourseAssignmentService;
+use App\Services\CourseNeedsAttentionReadModel;
+use App\Services\CourseQuizAttemptGrantService;
 use App\Services\ExpiredTrialAccess;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CourseAssignmentController extends Controller
 {
-    public function __construct(private readonly CourseAssignmentService $assignments) {}
+    public function __construct(
+        private readonly CourseAssignmentService $assignments,
+        private readonly CourseQuizAttemptGrantService $quizGrants,
+        private readonly CourseNeedsAttentionReadModel $needsAttention,
+    ) {}
+
+    public function needsAttention(Request $request): Response
+    {
+        return Inertia::render('Tenant/CourseAssignments/NeedsAttention', [
+            'assignments' => $this->needsAttention->list($request->user()),
+        ]);
+    }
 
     public function store(StoreCourseAssignmentRequest $request): RedirectResponse
     {
@@ -28,5 +45,13 @@ class CourseAssignmentController extends Controller
         $this->assignments->cancel($request->user(), $courseAssignment, $request->string('cancellation_reason')->toString());
 
         return back()->with('success', 'Penugasan Course dibatalkan.');
+    }
+
+    public function grantQuizAttempt(GrantCourseQuizAttemptRequest $request, CourseAssignment $courseAssignment, int $item): RedirectResponse
+    {
+        app(ExpiredTrialAccess::class)->denyMutation($request);
+        $this->quizGrants->grant($request->user(), $courseAssignment, $item, $request->string('reason')->toString());
+
+        return back()->with('success', 'Satu attempt tambahan berhasil diberikan.');
     }
 }

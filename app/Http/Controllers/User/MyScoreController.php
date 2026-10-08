@@ -25,7 +25,7 @@ class MyScoreController extends Controller
             ->where('user_id', $userId)->orderBy('created_at', 'desc')->get();
 
         $attempts = QuizAttempt::with('quiz:id,title')
-            ->where('user_id', $userId)->orderBy('created_at', 'desc')->get();
+            ->where('user_id', $userId)->whereNull('course_assignment_id')->orderBy('created_at', 'desc')->get();
 
         $cases = CaseParticipation::where('user_id', $userId)->get();
         $solves = CtfSolve::where('user_id', $userId)->get();

@@ -17,6 +17,7 @@ class TenantReportService
     {
         $assignments = ModuleAssignment::where('tenant_id', $tenantId);
         $quizAttempts = QuizAttempt::where('tenant_id', $tenantId)
+            ->whereNull('course_assignment_id')
             ->where('status', 'submitted');
         $phishingTargets = PhishingTarget::whereHas('campaign', function ($q) use ($tenantId) {
             $q->where('tenant_id', $tenantId);
@@ -51,7 +52,8 @@ class TenantReportService
                 }, '>=', 2)
                 // OR low quiz score
                     ->orWhereHas('quizAttempts', function ($subQ) {
-                        $subQ->where('status', 'submitted')
+                        $subQ->whereNull('course_assignment_id')
+                            ->where('status', 'submitted')
                             ->where('score', '<', 60);
                     })
                 // OR clicked phishing
@@ -96,6 +98,7 @@ class TenantReportService
 
             // Average quiz score up to that day
             $avgScore = QuizAttempt::where('tenant_id', $tenantId)
+                ->whereNull('course_assignment_id')
                 ->where('status', 'submitted')
                 ->whereDate('submitted_at', '<=', $date)
                 ->avg('score');
@@ -130,7 +133,7 @@ class TenantReportService
     {
         $users = User::where('tenant_id', $tenantId)
             ->whereNull('deleted_at')
-            ->with(['assignments', 'quizAttempts', 'phishingTargets'])
+            ->with(['assignments', 'quizAttempts' => fn ($query) => $query->whereNull('course_assignment_id'), 'phishingTargets'])
             ->get();
 
         $tiers = [
@@ -155,7 +158,7 @@ class TenantReportService
     {
         $users = User::where('tenant_id', $tenantId)
             ->whereNull('deleted_at')
-            ->with(['assignments', 'quizAttempts', 'phishingTargets'])
+            ->with(['assignments', 'quizAttempts' => fn ($query) => $query->whereNull('course_assignment_id'), 'phishingTargets'])
             ->get();
 
         $result = [];
@@ -196,6 +199,7 @@ class TenantReportService
             ->get();
 
         $quizAttempts = QuizAttempt::where('user_id', $user->id)
+            ->whereNull('course_assignment_id')
             ->with('quiz')
             ->orderBy('submitted_at', 'desc')
             ->get();
@@ -267,7 +271,7 @@ class TenantReportService
     {
         $users = User::where('tenant_id', $tenantId)
             ->whereNull('deleted_at')
-            ->with(['assignments', 'quizAttempts', 'phishingTargets'])
+            ->with(['assignments', 'quizAttempts' => fn ($query) => $query->whereNull('course_assignment_id'), 'phishingTargets'])
             ->get();
 
         $csv = "user_name,email,awareness_score,completion_rate,quiz_score,phishing_received,phishing_clicked,risk_tier\n";

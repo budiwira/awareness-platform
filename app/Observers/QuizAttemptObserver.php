@@ -17,7 +17,7 @@ class QuizAttemptObserver
     public function created(QuizAttempt $quizAttempt): void
     {
         // Hanya cek badge jika quiz sudah submitted dan passed
-        if ($quizAttempt->status === 'submitted' && $quizAttempt->passed) {
+        if ($quizAttempt->course_assignment_id === null && $quizAttempt->status === 'submitted' && $quizAttempt->passed) {
             $this->badgeService->checkQuizPerformance($quizAttempt->user);
         }
     }
@@ -28,7 +28,7 @@ class QuizAttemptObserver
     public function updated(QuizAttempt $quizAttempt): void
     {
         // Cek badge saat quiz di-submit
-        if ($quizAttempt->status === 'submitted' && $quizAttempt->passed) {
+        if ($quizAttempt->course_assignment_id === null && $quizAttempt->status === 'submitted' && $quizAttempt->passed) {
             $this->badgeService->checkQuizPerformance($quizAttempt->user);
         }
     }

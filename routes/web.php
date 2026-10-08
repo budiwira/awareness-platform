@@ -34,6 +34,7 @@ use App\Http\Controllers\TenantReportController;
 use App\Http\Controllers\User\BadgeController;
 use App\Http\Controllers\User\CaseStudyController as UserCaseController;
 use App\Http\Controllers\User\CourseLearningController as UserCourseLearningController;
+use App\Http\Controllers\User\CourseQuizController as UserCourseQuizController;
 use App\Http\Controllers\User\CtfController as UserCtfController;
 use App\Http\Controllers\User\LeaderboardController;
 use App\Http\Controllers\User\ModuleQuizController as UserQuizController;
@@ -211,7 +212,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
 
                 $users = User::where('tenant_id', $tenantId)->get();
                 $assignments = ModuleAssignment::where('tenant_id', $tenantId)->get();
-                $attempts = QuizAttempt::where('tenant_id', $tenantId)->get();
+                $attempts = QuizAttempt::where('tenant_id', $tenantId)->whereNull('course_assignment_id')->get();
                 $totalCtfPoints = (int) CtfChallenge::where('is_active', true)->sum('points');
 
                 $gAssign = $assignments->groupBy('user_id');
@@ -310,6 +311,8 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::post('/assignments', [TenantAssignmentController::class, 'store'])->name('assignments.store');
             Route::patch('/assignments/{assignment}', [TenantAssignmentController::class, 'update'])->name('assignments.update');
             Route::post('/course-assignments', [TenantCourseAssignmentController::class, 'store'])->name('course-assignments.store');
+            Route::get('/course-assignments/needs-attention', [TenantCourseAssignmentController::class, 'needsAttention'])->name('course-assignments.needs-attention');
+            Route::post('/course-assignments/{courseAssignment}/items/{item}/quiz-attempt-grants', [TenantCourseAssignmentController::class, 'grantQuizAttempt'])->whereNumber('item')->name('course-assignments.quiz-attempt-grants.store');
             Route::patch('/course-assignments/{courseAssignment}/cancel', [TenantCourseAssignmentController::class, 'cancel'])->name('course-assignments.cancel');
             Route::get('/reports/export', [TenantReportController::class, 'export'])->name('reports.export');
             Route::get('/reports/users/{user}', [TenantReportController::class, 'showUser'])->name('reports.users.show');
@@ -384,7 +387,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                 $user = $request->user();
 
                 $assignments = ModuleAssignment::where('user_id', $user->id)->get();
-                $attempts = QuizAttempt::where('user_id', $user->id)->get();
+                $attempts = QuizAttempt::where('user_id', $user->id)->whereNull('course_assignment_id')->get();
                 $cases = CaseParticipation::where('user_id', $user->id)->get();
                 $solves = CtfSolve::where('user_id', $user->id)->get();
                 $ttx = TtxScore::where('user_id', $user->id)->get();
@@ -418,6 +421,10 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::post('/courses/{courseAssignment}/items/{item}/complete', [UserCourseLearningController::class, 'completeArticle'])->whereNumber('item')->name('courses.items.complete');
             Route::post('/courses/{courseAssignment}/items/{item}/video/session', [UserCourseLearningController::class, 'startVideoSession'])->whereNumber('item')->name('courses.items.video.session');
             Route::post('/courses/{courseAssignment}/items/{item}/video/events', [UserCourseLearningController::class, 'storeVideoEvent'])->whereNumber('item')->middleware('throttle:course-video-progress')->name('courses.items.video.events');
+            Route::post('/courses/{courseAssignment}/items/{item}/quiz/start', [UserCourseQuizController::class, 'start'])->whereNumber('item')->name('courses.items.quiz.start');
+            Route::get('/courses/{courseAssignment}/items/{item}/quiz/attempts/{attempt}', [UserCourseQuizController::class, 'attempt'])->whereNumber(['item', 'attempt'])->name('courses.items.quiz.attempt');
+            Route::post('/courses/{courseAssignment}/items/{item}/quiz/attempts/{attempt}/submit', [UserCourseQuizController::class, 'submit'])->whereNumber(['item', 'attempt'])->name('courses.items.quiz.submit');
+            Route::get('/courses/{courseAssignment}/items/{item}/quiz/attempts/{attempt}/review', [UserCourseQuizController::class, 'review'])->whereNumber(['item', 'attempt'])->name('courses.items.quiz.review');
 
             // Route Quizzes for Users
             Route::get('/training/{assignment}/quiz', [UserQuizController::class, 'show'])->name('training.quiz');

@@ -15,6 +15,7 @@ class CourseLearnerReadModel
     public function __construct(
         private readonly CourseRuntimeAccessService $runtime,
         private readonly CourseSequentialAccessService $sequential,
+        private readonly CourseQuizRuntimeService $quizRuntime,
     ) {}
 
     /** @return array<int, array<string, mixed>> */
@@ -59,13 +60,13 @@ class CourseLearnerReadModel
         }
 
         $itemsByModule = $state['items']->groupBy(fn (array $itemState): int => $itemState['item']->course_module_id);
-        $modules = $assignment->courseVersion->modules()->get()->map(function ($module) use ($itemsByModule): array {
+        $modules = $assignment->courseVersion->modules()->get()->map(function ($module) use ($itemsByModule, $assignment): array {
             return [
                 'id' => $module->id,
                 'title' => $module->title,
                 'description' => $module->description,
                 'position' => $module->position,
-                'items' => $itemsByModule->get($module->id, collect())->map(fn (array $itemState): array => $this->itemProjection($itemState))->values()->all(),
+                'items' => $itemsByModule->get($module->id, collect())->map(fn (array $itemState): array => $this->itemProjection($assignment, $itemState))->values()->all(),
             ];
         })->all();
 
@@ -73,11 +74,13 @@ class CourseLearnerReadModel
         if ($requestedState !== null) {
             /** @var LearningItem $item */
             $item = $requestedState['item'];
-            $requestedItem = $this->itemProjection($requestedState);
+            $requestedItem = $this->itemProjection($assignment, $requestedState);
             if ($item->type === 'article') {
                 $requestedItem['content_html'] = ArticleContent::query()->where('learning_item_id', $item->id)->value('content_html');
             } elseif ($item->type === 'video') {
                 $requestedItem['video'] = $this->videoProjection($assignment, $item);
+            } elseif ($item->type === 'quiz') {
+                $requestedItem['quiz'] = $this->quizRuntime->state($learner, $assignment, $item->id);
             }
         }
 
@@ -107,9 +110,9 @@ class CourseLearnerReadModel
     }
 
     /** @param array{item: LearningItem, completed: bool, accessible: bool, locked: bool, current: bool} $state */
-    private function itemProjection(array $state): array
+    private function itemProjection(CourseAssignment $assignment, array $state): array
     {
-        return [
+        $projection = [
             'id' => $state['item']->id,
             'type' => $state['item']->type,
             'title' => $state['item']->title,
@@ -120,6 +123,15 @@ class CourseLearnerReadModel
             'locked' => $state['locked'],
             'current' => $state['current'],
         ];
+        if ($state['item']->type === 'quiz') {
+            $projection['quiz_state'] = match (true) {
+                $state['locked'] => 'locked',
+                $state['completed'] => 'passed',
+                default => $this->quizRuntime->state($assignment->learner, $assignment, $state['item']->id)['status'],
+            };
+        }
+
+        return $projection;
     }
 
     /** @return array<string, mixed> */

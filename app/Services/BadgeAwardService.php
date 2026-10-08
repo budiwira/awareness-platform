@@ -113,6 +113,7 @@ class BadgeAwardService
     {
         // Count passed quizzes
         $passedCount = $user->quizAttempts()
+            ->whereNull('course_assignment_id')
             ->where('passed', true)
             ->distinct('quiz_id')
             ->count('quiz_id');
@@ -121,6 +122,7 @@ class BadgeAwardService
 
         // Perfect score
         $hasPerfectScore = $user->quizAttempts()
+            ->whereNull('course_assignment_id')
             ->where('score', 100)
             ->exists();
 

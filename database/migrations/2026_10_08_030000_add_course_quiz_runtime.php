@@ -59,6 +59,7 @@ return new class extends Migration
         DB::statement("ALTER TABLE course_quiz_attempt_grants ADD CONSTRAINT course_quiz_grants_reason_check CHECK (btrim(reason) <> '' AND char_length(reason) <= 1000)");
 
         $this->addInvariantTriggers($hasLegacyAssignmentLink);
+        $this->extendCourseAssignmentTransitionGuard();
         $this->replaceAttemptRls();
         $this->addGrantRls();
         $this->extendQuizContentRls();
@@ -213,6 +214,55 @@ return new class extends Migration
         SQL);
     }
 
+    private function extendCourseAssignmentTransitionGuard(): void
+    {
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION enforce_course_assignment_invariants()
+            RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE actor_role text := NULLIF(current_setting('app.role', true), '');
+            DECLARE actor_id bigint := NULLIF(current_setting('app.user_id', true), '')::bigint;
+            DECLARE grant_id bigint := NULLIF(current_setting('app.course_quiz_grant_id', true), '')::bigint;
+            BEGIN
+                IF TG_OP = 'UPDATE' THEN
+                    IF (OLD.tenant_id, OLD.learner_id, OLD.course_id, OLD.course_version_id, OLD.assigned_by, OLD.assigned_at)
+                        IS DISTINCT FROM
+                       (NEW.tenant_id, NEW.learner_id, NEW.course_id, NEW.course_version_id, NEW.assigned_by, NEW.assigned_at) THEN
+                        RAISE EXCEPTION 'Course assignment identity and pinned version are immutable.' USING ERRCODE = '23514';
+                    END IF;
+
+                    IF OLD.status = 'assigned' AND NEW.status NOT IN ('assigned', 'in_progress', 'cancelled')
+                        OR OLD.status = 'in_progress' AND NEW.status NOT IN ('in_progress', 'needs_attention', 'completed', 'cancelled')
+                        OR OLD.status = 'needs_attention' AND NEW.status NOT IN ('needs_attention', 'in_progress', 'cancelled')
+                        OR OLD.status IN ('completed', 'cancelled') AND NEW.status <> OLD.status THEN
+                        RAISE EXCEPTION 'Illegal Course assignment status transition.' USING ERRCODE = '23514';
+                    END IF;
+
+                    IF NEW.status = 'cancelled' AND OLD.status <> 'cancelled' AND actor_role IS NOT NULL
+                        AND (actor_role <> 'tenant_admin' OR actor_id IS DISTINCT FROM NEW.cancelled_by) THEN
+                        RAISE EXCEPTION 'Only the acting Tenant Admin may cancel a Course assignment.' USING ERRCODE = '42501';
+                    END IF;
+
+                    IF OLD.status = 'needs_attention' AND NEW.status = 'in_progress' AND actor_role IS NOT NULL
+                        AND (actor_role <> 'tenant_admin' OR NOT EXISTS (
+                            SELECT 1 FROM course_quiz_attempt_grants attempt_grant
+                            WHERE attempt_grant.id = grant_id AND attempt_grant.course_assignment_id = NEW.id AND attempt_grant.granted_by = actor_id
+                        )) THEN
+                        RAISE EXCEPTION 'Needs Attention requires the acting Tenant Admin grant.' USING ERRCODE = '42501';
+                    END IF;
+
+                    IF NEW.status IN ('in_progress', 'completed') AND NEW.status <> OLD.status AND actor_role IS NOT NULL
+                        AND NOT (OLD.status = 'needs_attention' AND NEW.status = 'in_progress')
+                        AND (actor_role <> 'user' OR actor_id IS DISTINCT FROM NEW.learner_id) THEN
+                        RAISE EXCEPTION 'Only the assigned learner may advance Course runtime state.' USING ERRCODE = '42501';
+                    END IF;
+                END IF;
+
+                RETURN NEW;
+            END;
+            $$
+        SQL);
+    }
+
     private function addGrantRls(): void
     {
         DB::statement('ALTER TABLE course_quiz_attempt_grants ENABLE ROW LEVEL SECURITY');
@@ -277,6 +327,37 @@ return new class extends Migration
         DB::statement('DROP POLICY IF EXISTS quizzes_course_learner_select ON quizzes');
         DB::statement('DROP POLICY IF EXISTS quiz_placements_course_learner_select ON quiz_placements');
         DB::statement('DROP FUNCTION IF EXISTS course_quiz_runtime_allows_item(bigint)');
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION enforce_course_assignment_invariants()
+            RETURNS trigger LANGUAGE plpgsql AS $$
+            DECLARE actor_role text := NULLIF(current_setting('app.role', true), '');
+            DECLARE actor_id bigint := NULLIF(current_setting('app.user_id', true), '')::bigint;
+            BEGIN
+                IF TG_OP = 'UPDATE' THEN
+                    IF (OLD.tenant_id, OLD.learner_id, OLD.course_id, OLD.course_version_id, OLD.assigned_by, OLD.assigned_at)
+                        IS DISTINCT FROM
+                       (NEW.tenant_id, NEW.learner_id, NEW.course_id, NEW.course_version_id, NEW.assigned_by, NEW.assigned_at) THEN
+                        RAISE EXCEPTION 'Course assignment identity and pinned version are immutable.' USING ERRCODE = '23514';
+                    END IF;
+                    IF OLD.status = 'assigned' AND NEW.status NOT IN ('assigned', 'in_progress', 'cancelled')
+                        OR OLD.status = 'in_progress' AND NEW.status NOT IN ('in_progress', 'needs_attention', 'completed', 'cancelled')
+                        OR OLD.status = 'needs_attention' AND NEW.status NOT IN ('needs_attention', 'in_progress', 'cancelled')
+                        OR OLD.status IN ('completed', 'cancelled') AND NEW.status <> OLD.status THEN
+                        RAISE EXCEPTION 'Illegal Course assignment status transition.' USING ERRCODE = '23514';
+                    END IF;
+                    IF NEW.status = 'cancelled' AND OLD.status <> 'cancelled' AND actor_role IS NOT NULL
+                        AND (actor_role <> 'tenant_admin' OR actor_id IS DISTINCT FROM NEW.cancelled_by) THEN
+                        RAISE EXCEPTION 'Only the acting Tenant Admin may cancel a Course assignment.' USING ERRCODE = '42501';
+                    END IF;
+                    IF NEW.status IN ('in_progress', 'completed') AND NEW.status <> OLD.status AND actor_role IS NOT NULL
+                        AND (actor_role <> 'user' OR actor_id IS DISTINCT FROM NEW.learner_id) THEN
+                        RAISE EXCEPTION 'Only the assigned learner may advance Course runtime state.' USING ERRCODE = '42501';
+                    END IF;
+                END IF;
+                RETURN NEW;
+            END;
+            $$
+        SQL);
         Schema::dropIfExists('course_quiz_attempt_grants');
         DB::statement('DROP FUNCTION IF EXISTS enforce_course_quiz_grant_invariants()');
         DB::statement('DROP POLICY IF EXISTS quiz_attempts_course_update ON quiz_attempts');

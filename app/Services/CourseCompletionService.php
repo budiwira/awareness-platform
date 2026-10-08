@@ -7,6 +7,7 @@ use App\Models\CourseAssignment;
 use App\Models\CourseItemCompletion;
 use App\Models\CourseVideoProgress;
 use App\Models\LearningItem;
+use App\Models\QuizAttempt;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
@@ -86,6 +87,33 @@ class CourseCompletionService
 
             return $locked->fresh();
         }, 3);
+    }
+
+    public function completePassedQuizLocked(User $learner, CourseAssignment $assignment, LearningItem $item, QuizAttempt $attempt): CourseItemCompletion
+    {
+        abort_unless($attempt->passed === true && $attempt->status === 'submitted', 422, 'Quiz hanya dapat diselesaikan setelah lulus.');
+        abort_unless($attempt->course_assignment_id === $assignment->id && $attempt->learning_item_id === $item->id, 422, 'Attempt Quiz tidak sesuai item Course.');
+        abort_unless($item->type === 'quiz', 422, 'Item Course bukan Quiz.');
+
+        CourseItemCompletion::query()->insertOrIgnore([
+            'course_assignment_id' => $assignment->id,
+            'tenant_id' => $assignment->tenant_id,
+            'learning_item_id' => $item->id,
+            'completion_method' => 'quiz',
+            'completed_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->lifecycle->start($assignment);
+        if ($assignment->status === CourseAssignmentStatus::NeedsAttention) {
+            $assignment->forceFill(['status' => CourseAssignmentStatus::InProgress])->save();
+        }
+        $this->reconcileLocked($learner, $assignment);
+
+        return CourseItemCompletion::query()
+            ->where('course_assignment_id', $assignment->id)
+            ->where('learning_item_id', $item->id)
+            ->firstOrFail();
     }
 
     private function reconcileLocked(User $learner, CourseAssignment $assignment): void
