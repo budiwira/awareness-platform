@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class CourseEntitlementService
 {
@@ -16,17 +17,34 @@ class CourseEntitlementService
         Gate::forUser($actor)->authorize('manageEntitlements', $course);
 
         return DB::transaction(function () use ($actor, $package, $course): bool {
+            $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
+
+            $alreadyGranted = DB::table('package_course')
+                ->where('package_id', $package->id)
+                ->where('course_id', $lockedCourse->id)
+                ->exists();
+
+            if ($alreadyGranted) {
+                return false;
+            }
+
+            if (! $lockedCourse->versions()->where('state', 'published')->exists()) {
+                throw ValidationException::withMessages([
+                    'course' => 'Course harus memiliki versi terbit sebelum ditambahkan ke Package.',
+                ]);
+            }
+
             $inserted = DB::table('package_course')->insertOrIgnore([
                 'package_id' => $package->id,
-                'course_id' => $course->id,
+                'course_id' => $lockedCourse->id,
                 'created_by' => $actor->id,
                 'created_at' => now(),
             ]) === 1;
 
             if ($inserted) {
-                Audit::logAs($actor, 'course.entitlement_created', $course, [
+                Audit::logAs($actor, 'course.entitlement_created', $lockedCourse, [
                     'package_id' => $package->id,
-                    'course_id' => $course->id,
+                    'course_id' => $lockedCourse->id,
                 ]);
             }
 

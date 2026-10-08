@@ -605,7 +605,8 @@ test('edit published creates one deep-cloned draft and reuses it on retry', func
 
 test('Package Course entitlement HTTP is idempotent and leaves legacy package modules untouched', function () {
     $platform = User::factory()->superAdmin()->create();
-    $course = courseHttpDraft($platform, 'entitlement-http');
+    [$course, $version] = courseHttpReady($platform, 'entitlement-http');
+    app(CoursePublicationService::class)->publish($platform, $course, $version);
     $package = Package::query()->create([
         'name' => 'Package HTTP', 'slug' => 'package-http', 'price_monthly' => 0,
         'max_users' => 10, 'features' => [], 'includes_all_modules' => false, 'is_active' => true,
@@ -620,6 +621,24 @@ test('Package Course entitlement HTTP is idempotent and leaves legacy package mo
     $this->actingAs($platform)->delete(route('platform.packages.courses.destroy', [$package, $course]))->assertRedirect();
     expect(DB::table('package_course')->where('package_id', $package->id)->where('course_id', $course->id)->exists())->toBeFalse()
         ->and(Course::query()->whereKey($course->id)->exists())->toBeTrue();
+});
+
+test('Package Course entitlement HTTP rejects a draft-only Course without side effects', function () {
+    $platform = User::factory()->superAdmin()->create();
+    $course = courseHttpDraft($platform, 'draft-entitlement-http');
+    $package = Package::query()->create([
+        'name' => 'Draft Package', 'slug' => 'draft-package', 'price_monthly' => 0,
+        'max_users' => 10, 'features' => [], 'includes_all_modules' => false, 'is_active' => true,
+    ]);
+
+    $this->actingAs($platform)
+        ->post(route('platform.packages.courses.store', [$package, $course]))
+        ->assertSessionHasErrors('course');
+
+    $this->assertDatabaseMissing('package_course', [
+        'package_id' => $package->id,
+        'course_id' => $course->id,
+    ]);
 });
 
 test('Tenant Admin Learner and inactive Platform Admin are denied across every Course authoring endpoint', function () {

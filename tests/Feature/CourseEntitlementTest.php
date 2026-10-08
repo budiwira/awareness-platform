@@ -8,6 +8,7 @@ use App\Services\CourseEntitlementService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 require_once __DIR__.'/../Support/CourseCurriculum.php';
 
@@ -24,9 +25,25 @@ function courseEntitlementPackage(): Package
     ]);
 }
 
+function publishEntitlementCourse(User $platform, CourseVersion $draft): CourseVersion
+{
+    $draft->forceFill([
+        'state' => 'published',
+        'published_by' => $platform->id,
+        'published_at' => now(),
+    ])->save();
+    $draft->course->forceFill([
+        'current_draft_version_id' => null,
+        'current_published_version_id' => $draft->id,
+    ])->save();
+
+    return $draft->fresh();
+}
+
 test('platform admin manages unique Package Course entitlement with audit and reverse relations', function () {
     $platform = User::factory()->superAdmin()->create();
-    [$course] = curriculumDraft($platform);
+    [$course, $draft] = curriculumDraft($platform);
+    publishEntitlementCourse($platform, $draft);
     $package = courseEntitlementPackage();
     $service = app(CourseEntitlementService::class);
 
@@ -73,22 +90,11 @@ test('entitlement identity survives Course version changes and removal preserves
         'updated_at' => now(),
     ]);
 
+    $published = publishEntitlementCourse($platform, $draft);
+
     $this->actingAs($platform);
     $service = app(CourseEntitlementService::class);
     $service->grant($platform, $package, $course);
-
-    $published = CourseVersion::forceCreate([
-        'course_id' => $course->id,
-        'version_number' => 2,
-        'based_on_version_id' => $draft->id,
-        'state' => 'published',
-        'title' => 'Versi Terbit',
-        'learning_objectives' => [],
-        'created_by' => $platform->id,
-        'published_by' => $platform->id,
-        'published_at' => now(),
-    ]);
-    $course->forceFill(['current_published_version_id' => $published->id])->save();
 
     expect(DB::table('package_course')->where('course_id', $course->id)->count())->toBe(1)
         ->and($service->revoke($platform, $package, $course))->toBeTrue()
@@ -122,3 +128,32 @@ test('tenant admin learner and inactive Platform Admin cannot manage Course enti
         'course_id' => $course->id,
     ]);
 })->with(['tenant_admin', 'learner', 'inactive_platform']);
+
+test('new entitlement requires any published Course version and permits a newer draft', function () {
+    $platform = User::factory()->superAdmin()->create();
+    [$course, $draft] = curriculumDraft($platform);
+    $package = courseEntitlementPackage();
+    $service = app(CourseEntitlementService::class);
+
+    expect(fn () => $service->grant($platform, $package, $course))
+        ->toThrow(ValidationException::class);
+    $this->assertDatabaseMissing('package_course', [
+        'package_id' => $package->id,
+        'course_id' => $course->id,
+    ]);
+
+    publishEntitlementCourse($platform, $draft);
+    $newerDraft = CourseVersion::forceCreate([
+        'course_id' => $course->id,
+        'version_number' => 2,
+        'based_on_version_id' => $draft->id,
+        'state' => 'draft',
+        'title' => 'Versi Draft Baru',
+        'learning_objectives' => [],
+        'created_by' => $platform->id,
+    ]);
+    $course->forceFill(['current_draft_version_id' => $newerDraft->id])->save();
+
+    expect($service->grant($platform, $package, $course->fresh()))->toBeTrue()
+        ->and($service->grant($platform, $package, $course->fresh()))->toBeFalse();
+});
