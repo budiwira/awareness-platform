@@ -204,6 +204,8 @@ test('caption authoring creates lists updates deletes and projects only safe fie
     Storage::fake('private');
     $platform = User::factory()->superAdmin()->create();
     [$course, $version, $module, $video] = mediaCourse($platform, 'caption-crud');
+    $videoAsset = uploadMedia($platform, $course, $version->id, 'video', mp4File())->json('id');
+    $posterAsset = uploadMedia($platform, $course, $version->id, 'poster', pngFile('poster.png'))->json('id');
     $firstAsset = uploadMedia($platform, $course, $version->id, 'caption', webVtt('id.vtt'))->json('id');
     $secondAsset = uploadMedia($platform, $course, $version->id, 'caption', webVtt('en.vtt'))->json('id');
     $base = route('platform.courses.captions.store', [$course, $version->id, $module->id, $video->id]);
@@ -226,8 +228,16 @@ test('caption authoring creates lists updates deletes and projects only safe fie
         'media_asset_id' => $secondAsset, 'is_default' => false,
     ])->assertOk()->assertJsonPath('language_code', 'en-US')->assertJsonPath('media.id', $secondAsset);
 
+    app(CourseAuthoringService::class)->updateVideo($platform, $course, $module->id, $video->id, [
+        'title' => 'Video Privat', 'is_required' => true, 'estimated_duration_seconds' => 60,
+        'source_type' => 'private', 'media_asset_id' => $videoAsset, 'duration_seconds' => 60,
+        'poster_media_asset_id' => $posterAsset,
+    ]);
+
     $curriculum = app(CourseAuthoringReadModel::class)->curriculum($platform, $course, $version);
-    expect($curriculum['modules'][0]['items'][0]['video']['captions'][0]['media']['id'])->toBe($secondAsset)
+    expect($curriculum['modules'][0]['items'][0]['video']['media']['id'])->toBe($videoAsset)
+        ->and($curriculum['modules'][0]['items'][0]['video']['poster']['id'])->toBe($posterAsset)
+        ->and($curriculum['modules'][0]['items'][0]['video']['captions'][0]['media']['id'])->toBe($secondAsset)
         ->and(json_encode($curriculum))->not->toContain('storage_key', 'storage_disk', 'sha256');
 
     $this->deleteJson(route('platform.courses.captions.destroy', [$course, $version->id, $module->id, $video->id, $captionId]))

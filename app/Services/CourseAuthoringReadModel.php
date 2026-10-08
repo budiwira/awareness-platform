@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\CourseVersion;
+use App\Models\MediaAsset;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -98,6 +99,8 @@ class CourseAuthoringReadModel
             'modules.learningItems:id,course_module_id,type,title,position,is_required,estimated_duration_seconds',
             'modules.learningItems.articleContent:learning_item_id,content_html',
             'modules.learningItems.videoContent:learning_item_id,source_type,media_asset_id,external_video_id,duration_seconds,poster_media_asset_id',
+            'modules.learningItems.videoContent.mediaAsset:id,course_version_id,kind,mime_type,byte_size,original_filename',
+            'modules.learningItems.videoContent.posterMediaAsset:id,course_version_id,kind,mime_type,byte_size,original_filename',
             'modules.learningItems.videoContent.captionTracks:id,video_learning_item_id,language_code,label,source_type,media_asset_id,provider_track_id,is_default',
             'modules.learningItems.videoContent.captionTracks.mediaAsset:id,course_version_id,kind,mime_type,byte_size,original_filename',
             'modules.learningItems.quizPlacement:learning_item_id,quiz_id,purpose,base_attempt_limit,learner_instructions',
@@ -134,6 +137,8 @@ class CourseAuthoringReadModel
                         'external_video_id' => $item->videoContent->external_video_id,
                         'duration_seconds' => $item->videoContent->duration_seconds,
                         'poster_media_asset_id' => $item->videoContent->poster_media_asset_id,
+                        'media' => $this->mediaProjection($item->videoContent->mediaAsset),
+                        'poster' => $this->mediaProjection($item->videoContent->posterMediaAsset),
                         'captions' => $item->videoContent->captionTracks->map(fn ($caption): array => [
                             'id' => $caption->id,
                             'language_code' => $caption->language_code,
@@ -219,6 +224,23 @@ class CourseAuthoringReadModel
             'estimated_duration_minutes' => $version->estimated_duration_minutes,
             'published_at' => $version->published_at?->toIso8601String(),
             'updated_at' => $version->updated_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function mediaProjection(?MediaAsset $asset): ?array
+    {
+        if ($asset === null) {
+            return null;
+        }
+
+        return [
+            'id' => $asset->id,
+            'kind' => $asset->kind,
+            'original_filename' => $asset->original_filename,
+            'mime_type' => $asset->mime_type,
+            'byte_size' => $asset->byte_size,
+            'url' => route('course-media.show', $asset, false),
         ];
     }
 }
