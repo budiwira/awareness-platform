@@ -416,6 +416,8 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/courses/{courseAssignment}/continue', [UserCourseLearningController::class, 'continue'])->name('courses.continue');
             Route::get('/courses/{courseAssignment}/items/{item}', [UserCourseLearningController::class, 'item'])->whereNumber('item')->name('courses.items.show');
             Route::post('/courses/{courseAssignment}/items/{item}/complete', [UserCourseLearningController::class, 'completeArticle'])->whereNumber('item')->name('courses.items.complete');
+            Route::post('/courses/{courseAssignment}/items/{item}/video/session', [UserCourseLearningController::class, 'startVideoSession'])->whereNumber('item')->name('courses.items.video.session');
+            Route::post('/courses/{courseAssignment}/items/{item}/video/events', [UserCourseLearningController::class, 'storeVideoEvent'])->whereNumber('item')->middleware('throttle:course-video-progress')->name('courses.items.video.events');
 
             // Route Quizzes for Users
             Route::get('/training/{assignment}/quiz', [UserQuizController::class, 'show'])->name('training.quiz');

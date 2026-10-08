@@ -9,15 +9,18 @@ use App\Models\Course;
 use App\Models\MediaAsset;
 use App\Services\CourseMediaService;
 use App\Services\CourseRuntimeMediaAccess;
+use App\Services\PrivateCourseMediaResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class CourseMediaController extends Controller
 {
-    public function __construct(private readonly CourseMediaService $media) {}
+    public function __construct(
+        private readonly CourseMediaService $media,
+        private readonly PrivateCourseMediaResponse $privateMedia,
+    ) {}
 
     public function store(UploadCourseMediaRequest $request, Course $course, int $version): JsonResponse
     {
@@ -32,23 +35,15 @@ class CourseMediaController extends Controller
         return response()->json($this->media->assetProjection($asset), 201);
     }
 
-    public function show(Request $request, MediaAsset $asset): StreamedResponse
+    public function show(Request $request, MediaAsset $asset): Response
     {
         if ($request->user()->isUser()) {
             app(CourseRuntimeMediaAccess::class)->authorize($request->user(), $asset);
         } else {
             Gate::forUser($request->user())->authorize('view', $asset->courseVersion);
         }
-        abort_unless($asset->storage_disk === 'private', 404);
-        abort_unless(preg_match('#\Acourse-media/'.$asset->course_version_id.'/[0-9a-f-]{36}\.(?:jpg|png|webp|mp4|webm|vtt)\z#', $asset->storage_key) === 1, 404);
-        abort_unless(Storage::disk('private')->exists($asset->storage_key), 404);
 
-        return Storage::disk('private')->response($asset->storage_key, $asset->original_filename, [
-            'Content-Type' => $asset->mime_type,
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-            'Content-Disposition' => 'inline',
-        ]);
+        return $this->privateMedia->respond($request, $asset);
     }
 
     public function captions(Request $request, Course $course, int $version, int $module, int $item): JsonResponse

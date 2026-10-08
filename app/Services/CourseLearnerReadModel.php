@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\ArticleContent;
 use App\Models\CourseAssignment;
 use App\Models\CourseVersion;
+use App\Models\CourseVideoProgress;
 use App\Models\LearningItem;
 use App\Models\User;
+use App\Models\VideoContent;
 
 class CourseLearnerReadModel
 {
@@ -74,6 +76,8 @@ class CourseLearnerReadModel
             $requestedItem = $this->itemProjection($requestedState);
             if ($item->type === 'article') {
                 $requestedItem['content_html'] = ArticleContent::query()->where('learning_item_id', $item->id)->value('content_html');
+            } elseif ($item->type === 'video') {
+                $requestedItem['video'] = $this->videoProjection($assignment, $item);
             }
         }
 
@@ -115,6 +119,50 @@ class CourseLearnerReadModel
             'accessible' => $state['accessible'],
             'locked' => $state['locked'],
             'current' => $state['current'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function videoProjection(CourseAssignment $assignment, LearningItem $item): array
+    {
+        $video = VideoContent::query()
+            ->with(['captionTracks' => fn ($query) => $query->orderByDesc('is_default')->orderBy('language_code')])
+            ->whereKey($item->id)
+            ->firstOrFail();
+        $progress = CourseVideoProgress::query()
+            ->where('course_assignment_id', $assignment->id)
+            ->where('learning_item_id', $item->id)
+            ->first();
+        $durationMs = $video->duration_seconds * 1000;
+        $covered = $progress === null ? 0 : $progress->covered_duration_ms;
+
+        return [
+            'source_type' => $video->source_type,
+            'duration_seconds' => $video->duration_seconds,
+            'media_url' => $video->source_type === 'private' && $video->media_asset_id !== null
+                ? route('course-media.show', $video->media_asset_id)
+                : null,
+            'poster_url' => $video->poster_media_asset_id !== null
+                ? route('course-media.show', $video->poster_media_asset_id)
+                : null,
+            'external_video_id' => $video->source_type === 'private' ? null : $video->external_video_id,
+            'captions' => $video->captionTracks->map(fn ($caption): array => [
+                'language_code' => $caption->language_code,
+                'label' => $caption->label,
+                'is_default' => $caption->is_default,
+                'url' => $caption->source_type === 'uploaded' && $caption->media_asset_id !== null
+                    ? route('course-media.show', $caption->media_asset_id)
+                    : null,
+                'provider_track_id' => $caption->source_type === 'provider' ? $caption->provider_track_id : null,
+            ])->all(),
+            'progress' => [
+                'covered_duration_ms' => $covered,
+                'coverage_percent' => $durationMs > 0 ? round(($covered / $durationMs) * 100, 2) : 0.0,
+                'completed' => $progress?->completed_at !== null,
+            ],
+            'telemetry_enabled' => $video->source_type === 'private'
+                && ($progress === null || $progress->completed_at === null)
+                && in_array($assignment->status->value, ['assigned', 'in_progress', 'needs_attention'], true),
         ];
     }
 }

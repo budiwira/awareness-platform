@@ -48,6 +48,19 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('course-video-progress', function (Request $request): Limit {
+            $assignment = $request->route('courseAssignment');
+            $actor = $request->user();
+            $identity = implode(':', [
+                $actor === null ? 'guest' : $actor->id,
+                is_object($assignment) && method_exists($assignment, 'getRouteKey') ? $assignment->getRouteKey() : ($assignment ?? 'assignment'),
+                $request->route('item') ?? 'item',
+                $request->input('session_id', 'session'),
+            ]);
+
+            return Limit::perMinute(30)->by('course-video:'.hash('sha256', $identity));
+        });
+
         Gate::policy(Course::class, CoursePolicy::class);
         Gate::policy(CourseVersion::class, CourseVersionPolicy::class);
         Gate::policy(TtxSession::class, TtxSessionPolicy::class);

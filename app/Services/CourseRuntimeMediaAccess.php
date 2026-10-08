@@ -32,8 +32,21 @@ class CourseRuntimeMediaAccess
                 ->where('learning_items.type', 'article')
                 ->where('article_contents.content_html', 'like', '%/course-media/'.$asset->id.'%')
                 ->pluck('learning_items.id');
+            $videoIds = LearningItem::query()
+                ->join('course_modules', 'course_modules.id', '=', 'learning_items.course_module_id')
+                ->join('video_contents', 'video_contents.learning_item_id', '=', 'learning_items.id')
+                ->leftJoin('video_caption_tracks', 'video_caption_tracks.video_learning_item_id', '=', 'learning_items.id')
+                ->where('course_modules.course_version_id', $assignment->course_version_id)
+                ->where('learning_items.type', 'video')
+                ->where(function ($query) use ($asset): void {
+                    $query->where('video_contents.media_asset_id', $asset->id)
+                        ->orWhere('video_contents.poster_media_asset_id', $asset->id)
+                        ->orWhere('video_caption_tracks.media_asset_id', $asset->id);
+                })
+                ->distinct()
+                ->pluck('learning_items.id');
 
-            if ($articleIds->contains(fn ($id): bool => $this->sequential->itemState($assignment, (int) $id)['accessible'] ?? false)) {
+            if ($articleIds->merge($videoIds)->contains(fn ($id): bool => $this->sequential->itemState($assignment, (int) $id)['accessible'] ?? false)) {
                 return;
             }
         }

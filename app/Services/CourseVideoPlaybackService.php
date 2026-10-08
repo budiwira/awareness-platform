@@ -24,7 +24,7 @@ class CourseVideoPlaybackService
     {
         return DB::transaction(function () use ($learner, $assignment, $itemId): CourseVideoPlaybackSession {
             $locked = CourseAssignment::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
-            $video = $this->assertPrivateVideoAccessible($learner, $locked, $itemId);
+            $video = $this->assertPrivateVideoAccessible($learner, $locked, $itemId, true);
             abort_if($video->duration_seconds <= 0, 422, 'Durasi Video tidak valid.');
 
             return CourseVideoPlaybackSession::query()->forceCreate([
@@ -45,7 +45,7 @@ class CourseVideoPlaybackService
     {
         return DB::transaction(function () use ($learner, $assignment, $itemId, $sessionId, $event): array {
             $lockedAssignment = CourseAssignment::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
-            $video = $this->assertPrivateVideoAccessible($learner, $lockedAssignment, $itemId);
+            $video = $this->assertPrivateVideoAccessible($learner, $lockedAssignment, $itemId, false);
             $durationMs = $video->duration_seconds * 1000;
             abort_if($durationMs <= 0, 422, 'Durasi Video tidak valid.');
 
@@ -66,6 +66,7 @@ class CourseVideoPlaybackService
             if ($event['sequence'] <= $session->last_sequence) {
                 return $this->projection($progress, $durationMs, false, false);
             }
+            $this->runtime->assertMutable($learner, $lockedAssignment);
 
             $fromMs = $this->secondsToMilliseconds($event['from_seconds'], $durationMs);
             $toMs = $this->secondsToMilliseconds($event['to_seconds'], $durationMs);
@@ -113,9 +114,13 @@ class CourseVideoPlaybackService
         }, 3);
     }
 
-    private function assertPrivateVideoAccessible(User $learner, CourseAssignment $assignment, int $itemId): VideoContent
+    private function assertPrivateVideoAccessible(User $learner, CourseAssignment $assignment, int $itemId, bool $mutable): VideoContent
     {
-        $this->runtime->assertMutable($learner, $assignment);
+        if ($mutable) {
+            $this->runtime->assertMutable($learner, $assignment);
+        } else {
+            $this->runtime->assertReadable($learner, $assignment);
+        }
         $itemState = $this->sequential->itemState($assignment, $itemId);
         abort_if($itemState === null, 404);
         abort_unless($itemState['accessible'], 403, 'Item Course masih terkunci.');

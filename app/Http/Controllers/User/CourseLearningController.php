@@ -3,9 +3,13 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\User\StartCourseVideoSessionRequest;
+use App\Http\Requests\User\StoreCourseVideoEventRequest;
 use App\Models\CourseAssignment;
 use App\Services\CourseCompletionService;
 use App\Services\CourseLearnerReadModel;
+use App\Services\CourseVideoPlaybackService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -16,6 +20,7 @@ class CourseLearningController extends Controller
     public function __construct(
         private readonly CourseLearnerReadModel $readModel,
         private readonly CourseCompletionService $completion,
+        private readonly CourseVideoPlaybackService $videoPlayback,
     ) {}
 
     public function index(Request $request): Response
@@ -61,5 +66,36 @@ class CourseLearningController extends Controller
         $this->completion->completeArticle($request->user(), $courseAssignment, $item);
 
         return redirect()->route('user.courses.show', $courseAssignment)->with('success', 'Article ditandai selesai.');
+    }
+
+    public function startVideoSession(StartCourseVideoSessionRequest $request, CourseAssignment $courseAssignment, int $item): JsonResponse
+    {
+        $session = $this->videoPlayback->createSession($request->user(), $courseAssignment, $item);
+
+        return response()->json([
+            'session_id' => $session->id,
+            'expires_at' => $session->expires_at->toIso8601String(),
+            'heartbeat_seconds' => (int) config('course_video.heartbeat_seconds'),
+        ], 201);
+    }
+
+    public function storeVideoEvent(StoreCourseVideoEventRequest $request, CourseAssignment $courseAssignment, int $item): JsonResponse
+    {
+        $validated = $request->validated();
+        $result = $this->videoPlayback->recordEvent(
+            $request->user(),
+            $courseAssignment,
+            $item,
+            $validated['session_id'],
+            [
+                'sequence' => $validated['sequence'],
+                'from_seconds' => $validated['from_seconds'],
+                'to_seconds' => $validated['to_seconds'],
+                'client_elapsed_ms' => $validated['client_elapsed_ms'],
+                'player_state' => $validated['player_state'],
+            ],
+        );
+
+        return response()->json($result);
     }
 }

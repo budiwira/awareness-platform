@@ -15,11 +15,12 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VideoContent;
+use App\Services\CourseSequentialAccessService;
 use App\Services\CourseVideoPlaybackService;
 use Carbon\CarbonImmutable;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-function videoPlaybackFixture(bool $locked = false, string $sourceType = 'private'): array
+function videoPlaybackFixture(bool $locked = false, string $sourceType = 'private', bool $required = true): array
 {
     $platform = User::factory()->superAdmin()->create();
     $tenant = Tenant::factory()->create();
@@ -55,7 +56,7 @@ function videoPlaybackFixture(bool $locked = false, string $sourceType = 'privat
     ]);
     $item = LearningItem::forceCreate([
         'course_module_id' => $module->id, 'type' => 'video', 'title' => 'Video Aman',
-        'position' => $locked ? 2 : 1, 'is_required' => true,
+        'position' => $locked ? 2 : 1, 'is_required' => $required,
     ]);
     VideoContent::forceCreate([
         'learning_item_id' => $item->id, 'source_type' => $sourceType,
@@ -63,15 +64,24 @@ function videoPlaybackFixture(bool $locked = false, string $sourceType = 'privat
         'external_video_id' => $sourceType === 'youtube' ? 'AbCdEf123' : null,
         'duration_seconds' => 100,
     ]);
+    $followingRequired = null;
+    if (! $required) {
+        $followingRequired = LearningItem::forceCreate([
+            'course_module_id' => $module->id, 'type' => 'article', 'title' => 'Article wajib',
+            'position' => 2, 'is_required' => true,
+        ]);
+        ArticleContent::forceCreate(['learning_item_id' => $followingRequired->id, 'content_html' => '<p>Wajib</p>']);
+    }
     $version->forceFill(['state' => 'published', 'published_by' => $platform->id, 'published_at' => now()])->save();
     $course->forceFill(['current_published_version_id' => $version->id])->save();
+    $package->courses()->attach($course->id, ['created_by' => $platform->id, 'created_at' => now()]);
     $assignment = CourseAssignment::forceCreate([
         'tenant_id' => $tenant->id, 'learner_id' => $learner->id,
         'course_id' => $course->id, 'course_version_id' => $version->id,
         'assigned_by' => $admin->id, 'status' => CourseAssignmentStatus::Assigned, 'assigned_at' => now(),
     ]);
 
-    return compact('tenant', 'admin', 'learner', 'subscription', 'assignment', 'item', 'blocker');
+    return compact('tenant', 'admin', 'learner', 'package', 'subscription', 'course', 'assignment', 'item', 'blocker', 'followingRequired');
 }
 
 /** @return array{sequence: int, from_seconds: float, to_seconds: float, client_elapsed_ms: int, player_state: string} */
@@ -118,6 +128,9 @@ test('single-pass unique coverage completes a private Video and reuses Course co
         ->and($fixture['assignment']->completions()->where('learning_item_id', $fixture['item']->id)->value('completion_method'))->toBe('video')
         ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Completed)
         ->and(AuditLog::where('action', 'course.completed')->where('subject_id', (string) $fixture['assignment']->id)->count())->toBe(1);
+
+    $replay = $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $session->id, playbackEvent(10, 80, 90, 90000));
+    expect($replay)->toMatchArray(['accepted' => false, 'credited' => false, 'covered_duration_ms' => 90000, 'completed' => true]);
 });
 
 test('89.99 percent remains incomplete and exact 90 percent completes', function () {
@@ -160,6 +173,12 @@ test('replay bulk claim seek pause overlap and out-of-order events do not inflat
     $this->travel(10)->seconds();
     $overlap = $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $second->id, playbackEvent(2, 5, 15, 10000));
     expect($overlap)->toMatchArray(['credited' => true, 'covered_duration_ms' => 15000, 'coverage_percent' => 15.0]);
+
+    $bounded = $service->createSession($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
+    $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $bounded->id, playbackEvent(1, 95, 95, 0, 'seeking'));
+    $this->travel(10)->seconds();
+    $clamped = $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $bounded->id, playbackEvent(2, 95, 120, 10000));
+    expect($clamped)->toMatchArray(['credited' => true, 'covered_duration_ms' => 20000, 'coverage_percent' => 20.0]);
 });
 
 test('session creation rejects locked external expired-subscription foreign and wrong-role access', function () {
@@ -191,4 +210,43 @@ test('expired playback sessions reject events without creating progress', functi
     expect(fn () => $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $session->id, playbackEvent(1, 0, 0, 0)))
         ->toThrow(HttpException::class)
         ->and($fixture['assignment']->videoProgress()->exists())->toBeFalse();
+});
+
+test('optional Video completion does not complete Course or block the following required item', function () {
+    $fixture = videoPlaybackFixture(required: false);
+    $service = app(CourseVideoPlaybackService::class);
+    $session = $service->createSession($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
+    $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $session->id, playbackEvent(1, 0, 0, 0));
+    for ($sequence = 2; $sequence <= 10; $sequence++) {
+        $start = ($sequence - 2) * 10;
+        $this->travel(10)->seconds();
+        $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $session->id, playbackEvent($sequence, $start, $start + 10, ($sequence - 1) * 10000));
+    }
+
+    $next = app(CourseSequentialAccessService::class)->itemState($fixture['assignment'], $fixture['followingRequired']->id);
+    expect($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::InProgress)
+        ->and($fixture['assignment']->fresh()->completed_at)->toBeNull()
+        ->and($next['accessible'])->toBeTrue();
+});
+
+test('subscription pause preserves coverage and reactivation plus entitlement removal resumes it', function () {
+    $fixture = videoPlaybackFixture();
+    $service = app(CourseVideoPlaybackService::class);
+    $first = $service->createSession($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
+    $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $first->id, playbackEvent(1, 0, 0, 0));
+    $this->travel(10)->seconds();
+    $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $first->id, playbackEvent(2, 0, 10, 10000));
+
+    $fixture['subscription']->update(['ends_at' => now()]);
+    expect(fn () => $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $first->id, playbackEvent(3, 10, 20, 20000)))
+        ->toThrow(HttpException::class)
+        ->and($fixture['assignment']->videoProgress()->value('covered_duration_ms'))->toBe(10000);
+
+    $fixture['subscription']->update(['ends_at' => now()->addDay()]);
+    $fixture['package']->courses()->detach($fixture['course']->id);
+    $second = $service->createSession($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
+    $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $second->id, playbackEvent(1, 10, 10, 0));
+    $this->travel(10)->seconds();
+    $resumed = $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $second->id, playbackEvent(2, 10, 20, 10000));
+    expect($resumed)->toMatchArray(['covered_duration_ms' => 20000, 'coverage_percent' => 20.0]);
 });
