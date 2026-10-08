@@ -32,13 +32,14 @@ class CourseRuntimeMediaAccess
                 ->where('learning_items.type', 'article')
                 ->get(['learning_items.id as learning_item_id', 'article_contents.content_html'])
                 ->filter(function ($article) use ($asset): bool {
+                    $contentHtml = (string) $article->getAttribute('content_html');
                     preg_match_all(
                         '#<img\b[^>]*\bsrc\s*=\s*["\']/course-media/([1-9][0-9]*)["\'][^>]*>#i',
-                        $article->content_html,
+                        $contentHtml,
                         $matches,
                     );
 
-                    return in_array((string) $asset->id, $matches[1] ?? [], true);
+                    return in_array((string) $asset->id, $matches[1], true);
                 })
                 ->pluck('learning_item_id');
             $videoIds = LearningItem::query()
