@@ -21,12 +21,22 @@ const form = useForm({
     learning_objectives: [...(version.value?.learning_objectives ?? [''])],
     estimated_duration_minutes: version.value?.estimated_duration_minutes ?? null,
 });
+const snapshot = () => JSON.stringify({
+    version_id: form.version_id,
+    title: form.title,
+    description: form.description,
+    learning_objectives: form.learning_objectives,
+    estimated_duration_minutes: form.estimated_duration_minutes,
+});
+const savedSnapshot = ref(snapshot());
+const isDirty = computed(() => snapshot() !== savedSnapshot.value);
 let removeBefore;
-const beforeUnload = (event) => { if (editable.value && form.isDirty) { event.preventDefault(); event.returnValue = ''; } };
+let saving = false;
+const beforeUnload = (event) => { if (editable.value && isDirty.value) { event.preventDefault(); event.returnValue = ''; } };
 onMounted(() => {
     window.addEventListener('beforeunload', beforeUnload);
     removeBefore = router.on('before', (event) => {
-        if (editable.value && form.isDirty && !window.confirm('Perubahan Overview belum disimpan. Tinggalkan halaman?')) event.preventDefault();
+        if (!saving && editable.value && isDirty.value && !window.confirm('Perubahan Overview belum disimpan. Tinggalkan halaman?')) event.preventDefault();
     });
 });
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); removeBefore?.(); });
@@ -34,11 +44,13 @@ function addObjective() { if (form.learning_objectives.length < 100) form.learni
 function removeObjective(index) { form.learning_objectives.splice(index, 1); if (!form.learning_objectives.length) form.learning_objectives.push(''); }
 function save() {
     saved.value = ''; serverError.value = '';
+    saving = true;
     form.transform((data) => ({ ...data, learning_objectives: data.learning_objectives.filter((item) => item.trim() !== '') }))
         .patch(route('platform.courses.draft.update', props.course.id), {
             preserveScroll: true,
-            onSuccess: () => { form.defaults(); form.reset(); saved.value = 'Overview tersimpan.'; },
+            onSuccess: () => { form.defaults(); savedSnapshot.value = snapshot(); saved.value = 'Overview tersimpan.'; },
             onError: (errors) => { if (!Object.keys(errors).length) serverError.value = 'Overview gagal disimpan. Muat ulang dan coba lagi.'; },
+            onFinish: () => { saving = false; },
         });
 }
 function createDraft() {
@@ -65,7 +77,7 @@ function createDraft() {
                 </div>
                 <fieldset class="mt-6" :disabled="!editable"><legend class="font-semibold t-ink">Learning objectives</legend><div class="mt-3 space-y-3"><div v-for="(_, index) in form.learning_objectives" :key="index" class="flex items-start gap-2"><BaseInput :id="`overview-objective-${index}`" v-model="form.learning_objectives[index]" :label="`Objective ${index + 1}`" :error="form.errors[`learning_objectives.${index}`]" class="flex-1" /><BaseButton v-if="editable" variant="ghost" :aria-label="`Hapus objective ${index + 1}`" @click="removeObjective(index)">Hapus</BaseButton></div></div><BaseButton v-if="editable" class="mt-3" variant="secondary" :disabled="form.learning_objectives.length >= 100" @click="addObjective">Tambah objective</BaseButton></fieldset>
                 <p class="sr-only" aria-live="polite">{{ saved || serverError }}</p>
-                <div v-if="editable" class="mt-7 flex justify-end"><BaseButton type="submit" :loading="form.processing" :disabled="!form.isDirty">{{ form.processing ? 'Menyimpan…' : 'Simpan Overview' }}</BaseButton></div>
+                <div v-if="editable" class="mt-7 flex justify-end"><BaseButton type="submit" :loading="form.processing" :disabled="!isDirty">{{ form.processing ? 'Menyimpan…' : 'Simpan Overview' }}</BaseButton></div>
             </form>
         </CourseBuilderShell>
     </AppLayout>

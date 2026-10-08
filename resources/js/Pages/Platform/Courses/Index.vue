@@ -54,7 +54,7 @@ function createDraft(course) { router.post(route('platform.courses.draft.store',
     <AppLayout title="Courses">
         <main class="fade-in space-y-6">
             <header class="card flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
-                <div><p class="text-sm font-semibold uppercase tracking-wide" style="color:var(--brand)">Content</p><h1 class="font-display mt-2 text-3xl t-ink">Courses</h1><p class="mt-2 max-w-2xl text-sm t-muted">Bangun kurikulum terstruktur dan terbitkan versi yang siap digunakan organisasi.</p></div>
+                <div><p class="text-sm font-semibold uppercase tracking-wide t-muted">Content</p><h2 class="font-display mt-2 text-3xl t-ink">Courses</h2><p class="mt-2 max-w-2xl text-sm t-muted">Bangun kurikulum terstruktur dan terbitkan versi yang siap digunakan organisasi.</p></div>
                 <BaseButton class="w-full sm:w-auto" @click="createOpen = true">Create Course</BaseButton>
             </header>
             <form class="card grid gap-4 p-4 md:grid-cols-[1fr_220px_auto] md:items-end" @submit.prevent="visit()">

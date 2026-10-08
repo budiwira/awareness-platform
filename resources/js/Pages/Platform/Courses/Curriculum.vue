@@ -15,7 +15,8 @@ import { useToast } from '@/Composables/useToast';
 
 const props = defineProps({ course: Object, curriculum: Object });
 const toast = useToast();
-const modules = ref(structuredClone(props.curriculum.modules ?? []));
+const cloneData = (value) => JSON.parse(JSON.stringify(value ?? []));
+const modules = ref(cloneData(props.curriculum.modules));
 const editable = computed(() => Boolean(props.course.draft));
 const itemCount = computed(() => modules.value.reduce((total, module) => total + module.items.length, 0));
 const moduleOpen = ref(false);
@@ -29,7 +30,7 @@ const reorderError = ref('');
 const moduleForm = useForm({ title: '', description: '' });
 
 watch(() => props.curriculum.modules, (value) => {
-    modules.value = structuredClone(value ?? []);
+    modules.value = cloneData(value);
     if (editorItem.value) {
         const module = modules.value.find((entry) => entry.id === editorModule.value?.id);
         editorModule.value = module ?? editorModule.value;
@@ -55,12 +56,12 @@ function confirmDelete() {
 }
 function moveModule(index, direction) {
     const target = index + direction; if (target < 0 || target >= modules.value.length) return;
-    const previous = structuredClone(modules.value); const next = [...modules.value]; [next[index], next[target]] = [next[target], next[index]]; modules.value = next; reorderError.value = '';
+    const previous = cloneData(modules.value); const next = [...modules.value]; [next[index], next[target]] = [next[target], next[index]]; modules.value = next; reorderError.value = '';
     router.put(route('platform.courses.modules.reorder', props.course.id), { module_ids: next.map((module) => module.id) }, { preserveScroll: true, only: ['curriculum'], onSuccess: () => toast.success('Urutan modul tersimpan.'), onError: () => { modules.value = previous; reorderError.value = 'Urutan modul gagal disimpan dan telah dikembalikan.'; toast.error(reorderError.value); } });
 }
 function moveItem(moduleIndex, itemIndex, direction) {
     const target = itemIndex + direction; const module = modules.value[moduleIndex]; if (target < 0 || target >= module.items.length) return;
-    const previous = structuredClone(module.items); const next = [...module.items]; [next[itemIndex], next[target]] = [next[target], next[itemIndex]]; module.items = next; reorderError.value = '';
+    const previous = cloneData(module.items); const next = [...module.items]; [next[itemIndex], next[target]] = [next[target], next[itemIndex]]; module.items = next; reorderError.value = '';
     router.put(route('platform.courses.items.reorder', [props.course.id, module.id]), { learning_item_ids: next.map((item) => item.id) }, { preserveScroll: true, only: ['curriculum'], onSuccess: () => toast.success('Urutan item tersimpan.'), onError: () => { module.items = previous; reorderError.value = 'Urutan Learning Item gagal disimpan dan telah dikembalikan.'; toast.error(reorderError.value); } });
 }
 const typeLabel = { article: 'Article', video: 'Video', quiz: 'Quiz' };

@@ -1,0 +1,220 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+const mp4 = Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 2, 0, 0x69, 0x73, 0x6f, 0x6d, 0x69, 0x73, 0x6f, 0x32]);
+const vtt = Buffer.from('WEBVTT\n\n00:00.000 --> 00:02.000\nKonten aman.\n');
+
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
+
+async function noSeriousAxe(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(result.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
+}
+
+async function addModule(page: Page, title: string) {
+  await page.getByRole('button', { name: 'Add Module' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Add Module' });
+  await dialog.getByLabel('Judul modul').fill(title);
+  await dialog.getByLabel('Deskripsi').fill(`Deskripsi ${title}`);
+  await dialog.getByRole('button', { name: 'Simpan Module' }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+}
+
+function moduleCard(page: Page, title: string): Locator {
+  return page.locator('article.card').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+}
+
+function itemCard(module: Locator, title: string): Locator {
+  return module.locator('article').filter({ hasText: title }).first();
+}
+
+test('Platform Admin completes the Course Builder journey across themes and responsive sizes', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The full responsive matrix is exercised explicitly in the desktop project.');
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(7_000);
+
+  const browserErrors: string[] = [];
+  page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`));
+  page.on('response', response => { if (response.status() >= 500) browserErrors.push(`${response.status()} ${response.url()}`); });
+  page.on('requestfailed', request => {
+    if (request.failure()?.errorText !== 'net::ERR_ABORTED') browserErrors.push(`failed: ${request.url()}`);
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/platform/courses');
+  await expect(page.getByRole('heading', { level: 2, name: 'Courses' })).toBeVisible();
+  await noOverflow(page);
+
+  for (const theme of ['light', 'dark']) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.waitForTimeout(250);
+    await noSeriousAxe(page);
+  }
+
+  const createTrigger = page.getByRole('button', { name: 'Create Course' }).first();
+  await createTrigger.click();
+  await expect(page.getByRole('dialog', { name: 'Create Course' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Create Course' })).not.toBeVisible();
+  await expect(createTrigger).toBeFocused();
+  await createTrigger.click();
+
+  const create = page.getByRole('dialog', { name: 'Create Course' });
+  const code = `builder-qa-${Date.now()}`;
+  await create.getByLabel('Kode Course').fill(code);
+  await create.getByLabel('Judul').fill('Course Builder QA');
+  await create.getByLabel('Deskripsi').fill('Course authoring end-to-end yang aman.');
+  await create.getByLabel('Estimasi durasi (menit)').fill('30');
+  await create.getByRole('textbox', { name: 'Objective 1', exact: true }).fill('Memahami praktik keamanan dasar');
+  await create.getByRole('button', { name: 'Create Course', exact: true }).click();
+  await expect(page).toHaveURL(/\/platform\/courses\/\d+$/);
+
+  await page.getByLabel('Judul').fill('Course Builder QA Terverifikasi');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('tab', { name: 'Curriculum' }).click();
+  await expect(page).toHaveURL(/\/platform\/courses\/\d+$/);
+  await page.getByRole('button', { name: 'Simpan Overview' }).click();
+  await expect(page.getByText('Overview tersimpan.').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Simpan Overview' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Curriculum' }).click();
+  await expect(page).toHaveURL(/\/curriculum$/);
+
+  await addModule(page, 'Modul Utama');
+  await addModule(page, 'Modul Penutup');
+  const primary = moduleCard(page, 'Modul Utama');
+  const closing = moduleCard(page, 'Modul Penutup');
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('/modules/reorder') && response.status() < 400),
+    primary.getByRole('button', { name: 'Move Down' }).click(),
+  ]);
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('article.card').filter({ has: page.getByRole('heading', { level: 3 }) }).first()).toContainText('Modul Penutup');
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('/modules/reorder') && response.status() < 400),
+    primary.getByRole('button', { name: 'Move Up' }).click(),
+  ]);
+  await page.waitForLoadState('networkidle');
+
+  await primary.getByRole('button', { name: 'Article', exact: true }).click();
+  let editor = page.getByRole('dialog', { name: 'Add article' });
+  await editor.getByLabel('Judul item').fill('Artikel Aman');
+  await editor.getByLabel('Estimasi durasi (detik)').fill('180');
+  const articleBody = editor.getByRole('textbox', { name: 'Konten artikel' });
+  await articleBody.fill('Gunakan autentikasi multifaktor untuk melindungi akun.');
+  const promptAnswers = ['Diagram autentikasi multifaktor', 'Alur autentikasi'];
+  const promptHandler = async dialog => dialog.accept(promptAnswers.shift() ?? '');
+  page.on('dialog', promptHandler);
+  await editor.locator('input[type="file"][accept*="image/png"]').setInputFiles({ name: 'article.png', mimeType: 'image/png', buffer: png });
+  await expect(editor.getByText('Gambar berhasil ditambahkan.').first()).toBeVisible();
+  page.off('dialog', promptHandler);
+  await editor.getByRole('button', { name: 'Simpan article' }).click();
+  await expect(primary.getByRole('heading', { name: 'Artikel Aman' })).toBeVisible();
+
+  await primary.getByRole('button', { name: 'Video', exact: true }).click();
+  editor = page.getByRole('dialog', { name: 'Add video' });
+  await editor.getByLabel('Judul item').fill('Video Privat');
+  await editor.getByLabel('Estimasi durasi (detik)').fill('120');
+  await editor.getByLabel('Durasi video (detik)').fill('100');
+  await editor.getByLabel('Private video file').setInputFiles({ name: 'secure.mp4', mimeType: 'video/mp4', buffer: mp4 });
+  await expect(editor.getByText('Video berhasil diunggah.').first()).toBeVisible();
+  await editor.getByLabel('Poster opsional').setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: png });
+  await expect(editor.getByText('Poster berhasil diunggah.').first()).toBeVisible();
+  await editor.getByRole('button', { name: 'Simpan video' }).click();
+  await expect(primary.getByRole('heading', { name: 'Video Privat' })).toBeVisible();
+
+  await itemCard(primary, 'Video Privat').getByRole('button', { name: 'Edit' }).click();
+  editor = page.getByRole('dialog', { name: 'Edit video' });
+  await editor.getByLabel('WebVTT file').setInputFiles({ name: 'id.vtt', mimeType: 'text/vtt', buffer: vtt });
+  await editor.getByLabel('Label').fill('Bahasa Indonesia');
+  await editor.getByLabel('Default caption').check();
+  await editor.getByRole('button', { name: 'Add caption' }).click();
+  await expect(editor.getByText('Bahasa Indonesia', { exact: true })).toBeVisible();
+  await editor.getByRole('button', { name: 'Simpan video' }).click();
+
+  await primary.getByRole('button', { name: 'Quiz', exact: true }).click();
+  editor = page.getByRole('dialog', { name: 'Add quiz' });
+  await editor.getByLabel('Judul item').fill('Quiz Keamanan');
+  await editor.getByLabel('Estimasi durasi (detik)').fill('300');
+  await editor.getByLabel('Judul Quiz').fill('Evaluasi Keamanan');
+  await editor.getByLabel('Batas percobaan').fill('3');
+  await editor.getByLabel('Passing score (%)').fill('80');
+  await editor.getByLabel('Durasi Quiz (menit)').fill('5');
+  await editor.getByRole('button', { name: 'Simpan quiz' }).click();
+  await expect(primary.getByRole('heading', { name: 'Quiz Keamanan' })).toBeVisible();
+
+  await itemCard(primary, 'Quiz Keamanan').getByRole('button', { name: 'Edit' }).click();
+  editor = page.getByRole('dialog', { name: 'Edit quiz' });
+  await editor.getByLabel('Pertanyaan').fill('Apa tindakan paling aman?');
+  await editor.getByRole('textbox', { name: 'Pilihan 1', exact: true }).fill('Aktifkan MFA');
+  await editor.getByRole('textbox', { name: 'Pilihan 2', exact: true }).fill('Bagikan kata sandi');
+  await editor.getByLabel('Jadikan pilihan 1 jawaban benar').check();
+  await editor.getByRole('button', { name: 'Tambah pertanyaan', exact: true }).click();
+  await expect(editor.getByRole('heading', { name: 'Apa tindakan paling aman?' })).toBeVisible();
+  await editor.getByLabel('Pertanyaan').fill('Apa yang dilakukan saat menerima tautan mencurigakan?');
+  await editor.getByRole('textbox', { name: 'Pilihan 1', exact: true }).fill('Klik segera');
+  await editor.getByRole('textbox', { name: 'Pilihan 2', exact: true }).fill('Laporkan');
+  await editor.getByLabel('Jadikan pilihan 2 jawaban benar').check();
+  await editor.getByRole('button', { name: 'Tambah pertanyaan', exact: true }).click();
+  await expect(editor.getByRole('heading', { name: 'Apa yang dilakukan saat menerima tautan mencurigakan?' })).toBeVisible();
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('/questions/reorder') && response.status() < 400),
+    editor.locator('article').filter({ hasText: 'Apa tindakan paling aman?' }).getByRole('button', { name: 'Turun' }).click(),
+  ]);
+  await page.waitForLoadState('networkidle');
+  await editor.getByRole('button', { name: 'Simpan quiz' }).click();
+
+  await closing.getByRole('button', { name: 'Article', exact: true }).click();
+  editor = page.getByRole('dialog', { name: 'Add article' });
+  await editor.getByLabel('Judul item').fill('Ringkasan');
+  await editor.getByLabel('Estimasi durasi (detik)').fill('60');
+  await editor.getByRole('textbox', { name: 'Konten artikel' }).fill('Ringkasan akhir Course.');
+  await editor.getByRole('button', { name: 'Simpan article' }).click();
+  await expect(closing.getByRole('heading', { name: 'Ringkasan' })).toBeVisible();
+
+  await Promise.all([
+    page.waitForResponse(response => response.url().includes('/items/reorder') && response.status() < 400),
+    itemCard(primary, 'Artikel Aman').getByRole('button', { name: 'Move Down' }).click(),
+  ]);
+  await page.waitForLoadState('networkidle');
+  const deleteTrigger = itemCard(primary, 'Artikel Aman').getByRole('button', { name: 'Delete' });
+  await deleteTrigger.click();
+  await expect(page.getByRole('dialog', { name: 'Konfirmasi delete' })).toContainText('Artikel Aman');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Konfirmasi delete' })).not.toBeVisible();
+
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await noOverflow(page);
+    await expect(page.getByRole('heading', { name: 'Course Curriculum' })).toBeVisible();
+  }
+  await itemCard(primary, 'Quiz Keamanan').getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit quiz' })).toBeVisible();
+  await noOverflow(page);
+  await page.keyboard.press('Escape');
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Metadata Course' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Review & Publish' }).click();
+  await expect(page.getByRole('heading', { name: 'Publication Blockers' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish Course' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Publish Course' }).click();
+  const publish = page.getByRole('dialog', { name: 'Konfirmasi publikasi' });
+  await expect(publish).toContainText('immutable');
+  await publish.getByRole('button', { name: 'Publish Course' }).click();
+  await expect(page.getByText('Published v1').first()).toBeVisible();
+  await expect(page.getByText('Published version is immutable')).toBeVisible();
+  await page.getByRole('button', { name: 'Create Draft to Edit' }).click();
+  await expect(page.getByText('Draft v2').first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Kembali ke Courses' }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('heading', { name: 'Course Builder QA Terverifikasi' })).toBeVisible();
+  await noOverflow(page);
+  await noSeriousAxe(page);
+  expect(browserErrors).toEqual([]);
+});

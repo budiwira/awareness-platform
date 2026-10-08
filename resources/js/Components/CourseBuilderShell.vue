@@ -27,7 +27,7 @@ const tabs = computed(() => [
                         <BaseBadge v-if="course.published" variant="success">Published v{{ course.published.version_number }}</BaseBadge>
                         <BaseBadge v-if="course.retired_at" variant="danger">Retired</BaseBadge>
                     </div>
-                    <h1 class="font-display mt-3 break-words text-2xl t-ink sm:text-3xl">{{ displayVersion?.title ?? 'Course' }}</h1>
+                    <h2 class="font-display mt-3 break-words text-2xl t-ink sm:text-3xl">{{ displayVersion?.title ?? 'Course' }}</h2>
                     <p class="mt-1 font-mono text-sm t-muted">{{ course.code }}</p>
                     <p v-if="course.draft && course.published" class="mt-2 text-sm t-muted">Editing Draft v{{ course.draft.version_number }} berdasarkan Published v{{ course.published.version_number }}.</p>
                     <p v-else-if="course.published && !course.draft" class="mt-2 text-sm t-muted">Versi terbit bersifat immutable. Buat draft untuk melakukan perubahan.</p>

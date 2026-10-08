@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const props = defineProps({
     show: {
@@ -19,6 +19,7 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 const dialog = ref();
 const showSlot = ref(props.show);
+const accessibleName = ref('Dialog');
 
 watch(
     () => props.show,
@@ -28,6 +29,9 @@ watch(
             showSlot.value = true;
 
             dialog.value?.showModal();
+            nextTick(() => {
+                accessibleName.value = dialog.value?.querySelector('h1, h2')?.textContent?.trim() || 'Dialog';
+            });
         } else {
             document.body.style.overflow = '';
 
@@ -78,6 +82,7 @@ const maxWidthClass = computed(() => {
     <dialog
         class="z-50 m-0 min-h-full min-w-full overflow-y-auto bg-transparent backdrop:bg-transparent"
         ref="dialog"
+        :aria-label="accessibleName"
     >
         <div
             class="fixed inset-0 z-50 overflow-y-auto px-4 py-6 sm:px-0"
