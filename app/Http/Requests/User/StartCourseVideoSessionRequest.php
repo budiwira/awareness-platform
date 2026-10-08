@@ -21,9 +21,14 @@ class StartCourseVideoSessionRequest extends FormRequest
             'learning_item_id' => ['prohibited'],
             'covered_duration_ms' => ['prohibited'],
             'coverage_percent' => ['prohibited'],
+            'complete' => ['prohibited'],
             'completed' => ['prohibited'],
             'completed_at' => ['prohibited'],
+            'percent' => ['prohibited'],
+            'watched' => ['prohibited'],
             'watched_ranges' => ['prohibited'],
+            'completion_method' => ['prohibited'],
+            'duration_seconds' => ['prohibited'],
         ];
     }
 }

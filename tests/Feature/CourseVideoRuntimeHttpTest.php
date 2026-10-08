@@ -133,16 +133,16 @@ test('Video session and event endpoints reject authority fields and accept only 
     $sessionRoute = route('user.courses.items.video.session', [$fixture['assignment'], $fixture['item']->id]);
     $eventRoute = route('user.courses.items.video.events', [$fixture['assignment'], $fixture['item']->id]);
 
-    $this->actingAs($fixture['learner'])->postJson($sessionRoute, ['completed' => true])
-        ->assertUnprocessable()->assertJsonValidationErrors('completed');
+    $this->actingAs($fixture['learner'])->postJson($sessionRoute, ['complete' => true, 'percent' => 90, 'watched' => [[0, 100]]])
+        ->assertUnprocessable()->assertJsonValidationErrors(['complete', 'percent', 'watched']);
     $session = $this->postJson($sessionRoute)->assertCreated()
         ->assertJsonStructure(['session_id', 'expires_at', 'heartbeat_seconds']);
     $payload = [
         'session_id' => $session->json('session_id'), 'sequence' => 1,
         'from_seconds' => 0, 'to_seconds' => 0, 'client_elapsed_ms' => 0, 'player_state' => 'playing',
     ];
-    $this->postJson($eventRoute, [...$payload, 'watched_ranges' => [[0, 100000]], 'coverage_percent' => 100])
-        ->assertUnprocessable()->assertJsonValidationErrors(['watched_ranges', 'coverage_percent']);
+    $this->postJson($eventRoute, [...$payload, 'watched' => [[0, 100000]], 'percent' => 100, 'complete' => true])
+        ->assertUnprocessable()->assertJsonValidationErrors(['watched', 'percent', 'complete']);
     $this->postJson($eventRoute, $payload)->assertOk()
         ->assertJson(['accepted' => true, 'credited' => false, 'covered_duration_ms' => 0, 'completed' => false]);
     $this->postJson($eventRoute, [...$payload, 'sequence' => 2, 'from_seconds' => -1])
