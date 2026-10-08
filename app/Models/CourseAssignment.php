@@ -72,4 +72,16 @@ class CourseAssignment extends Model
     {
         return $this->hasMany(CourseVideoPlaybackSession::class);
     }
+
+    /** @return HasMany<QuizAttempt, $this> */
+    public function quizAttempts(): HasMany
+    {
+        return $this->hasMany(QuizAttempt::class);
+    }
+
+    /** @return HasMany<CourseQuizAttemptGrant, $this> */
+    public function quizAttemptGrants(): HasMany
+    {
+        return $this->hasMany(CourseQuizAttemptGrant::class);
+    }
 }

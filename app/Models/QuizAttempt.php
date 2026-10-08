@@ -12,6 +12,11 @@ use Illuminate\Support\Carbon;
  * @property int $quiz_id
  * @property int $user_id
  * @property string $tenant_id
+ * @property int|null $module_assignment_id
+ * @property string|null $assessment_purpose
+ * @property int|null $course_assignment_id
+ * @property int|null $learning_item_id
+ * @property int|null $attempt_number
  * @property string $status
  * @property Carbon|null $started_at
  * @property Carbon|null $deadline_at
@@ -34,6 +39,11 @@ class QuizAttempt extends Model
         'quiz_id',
         'user_id',
         'tenant_id',
+        'module_assignment_id',
+        'assessment_purpose',
+        'course_assignment_id',
+        'learning_item_id',
+        'attempt_number',
         'status',
         'started_at',
         'deadline_at',
@@ -63,5 +73,17 @@ class QuizAttempt extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<CourseAssignment, $this> */
+    public function courseAssignment(): BelongsTo
+    {
+        return $this->belongsTo(CourseAssignment::class);
+    }
+
+    /** @return BelongsTo<LearningItem, $this> */
+    public function learningItem(): BelongsTo
+    {
+        return $this->belongsTo(LearningItem::class);
     }
 }
