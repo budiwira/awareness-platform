@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 function ttxPlaybookPreparationFixture(): array
 {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $otherAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $participant = User::factory()->create(['tenant_id' => $tenant->id]);
