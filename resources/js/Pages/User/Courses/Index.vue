@@ -44,14 +44,20 @@ const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'n
                     <BaseBadge :variant="variants[assignment.status] ?? 'neutral'">{{ labels[assignment.status] ?? assignment.status }}</BaseBadge>
                 </div>
                 <p class="text-sm t-muted">Ditugaskan {{ formatDate(assignment.assigned_at) }}</p>
+                <div>
+                    <div class="flex items-center justify-between gap-3 text-sm"><span class="t-muted">Progres wajib</span><strong class="tabular-nums t-ink">{{ assignment.progress.percentage }}%</strong></div>
+                    <div class="mt-2 h-2 overflow-hidden rounded-full" style="background: var(--surface-2)" role="progressbar" :aria-label="`Progres ${assignment.title}`" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="assignment.progress.percentage"><div class="h-full rounded-full transition-[width] duration-200" style="background: var(--brand)" :style="{ width: `${assignment.progress.percentage}%` }" /></div>
+                    <p class="mt-2 text-xs t-muted">{{ assignment.progress.required_completed }} dari {{ assignment.progress.required_total }} materi wajib selesai<span v-if="assignment.progress.optional_total"> · {{ assignment.progress.optional_completed }}/{{ assignment.progress.optional_total }} opsional</span></p>
+                </div>
                 <Link
                     v-if="assignment.runtime_available"
                     :href="route('user.courses.continue', assignment.id)"
                     class="btn btn-primary mt-auto w-full justify-center transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                 >
-                    {{ assignment.status === 'completed' ? 'Tinjau Course' : 'Lanjutkan belajar' }}
+                    {{ assignment.status === 'completed' ? 'Lihat penyelesaian' : assignment.status === 'needs_attention' ? 'Lihat yang perlu perhatian' : 'Lanjutkan belajar' }}
                     <svg class="ml-2 h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 12h14m-6-6 6 6-6 6" /></svg>
                 </Link>
+                <Link v-if="assignment.certificate_available" :href="route('user.courses.certificate', assignment.id)" class="btn btn-secondary w-full justify-center focus-visible:outline-none focus-visible:ring-2">Lihat sertifikat</Link>
                 <p v-else class="rounded-xl px-4 py-3 text-sm t-muted" style="background: var(--surface-2)">Akses belajar sedang dijeda. Progres tetap tersimpan.</p>
             </article>
         </div>

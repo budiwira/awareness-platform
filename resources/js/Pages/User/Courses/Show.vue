@@ -6,6 +6,7 @@ import { BaseBadge } from '@/Components';
 
 const props = defineProps({ runtime: { type: Object, required: true } });
 const form = useForm({});
+const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value)) : '—';
 const completeArticle = () => form.post(route('user.courses.items.complete', [props.runtime.assignment.id, props.runtime.requested_item.id]), { preserveScroll: true });
 const iconPath = (item) => item.completed ? 'M5 13l4 4L19 7' : (item.locked ? 'M8 11V7a4 4 0 118 0v4m-9 0h10v9H7z' : 'M9 5l7 7-7 7');
 
@@ -20,10 +21,8 @@ const externalUrl = computed(() => {
     if (video.value?.source_type === 'vimeo') return `https://player.vimeo.com/video/${video.value.external_video_id}`;
     return null;
 });
-const orderedItems = computed(() => props.runtime.modules.flatMap((module) => module.items));
-const currentIndex = computed(() => orderedItems.value.findIndex((item) => item.id === props.runtime.requested_item?.id));
-const previousItem = computed(() => orderedItems.value.slice(0, currentIndex.value).reverse().find((item) => item.accessible) ?? null);
-const nextItem = computed(() => orderedItems.value.slice(currentIndex.value + 1).find((item) => item.accessible) ?? null);
+const previousItem = computed(() => props.runtime.navigation?.previous ?? null);
+const nextItem = computed(() => props.runtime.navigation?.next ?? null);
 const quiz = computed(() => props.runtime.requested_item?.type === 'quiz' ? props.runtime.requested_item.quiz : null);
 const quizAttempt = ref(null);
 const quizResult = ref(null);
@@ -219,8 +218,9 @@ onBeforeUnmount(() => {
                     <h1 class="font-display mt-2 text-2xl font-semibold t-ink">{{ runtime.course.title }}</h1>
                     <p v-if="runtime.course.description" class="mt-3 text-sm leading-6 t-muted">{{ runtime.course.description }}</p>
                 </div>
-                <BaseBadge :variant="runtime.required_complete ? 'success' : 'info'">{{ runtime.required_complete ? 'Materi wajib selesai' : 'Sedang dipelajari' }}</BaseBadge>
+                <BaseBadge :variant="runtime.required_complete ? 'success' : runtime.assignment.status === 'needs_attention' ? 'danger' : 'info'">{{ runtime.required_complete ? 'Course selesai' : runtime.assignment.status === 'needs_attention' ? 'Perlu perhatian' : 'Sedang dipelajari' }}</BaseBadge>
             </div>
+            <div class="mt-6 max-w-xl" aria-live="polite"><div class="flex items-center justify-between gap-3 text-sm"><span class="t-muted">Progres materi wajib</span><strong class="tabular-nums t-ink">{{ runtime.progress.percentage }}%</strong></div><div class="mt-2 h-2 overflow-hidden rounded-full" style="background: var(--surface-2)" role="progressbar" aria-label="Progres Course" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="runtime.progress.percentage"><div class="h-full rounded-full transition-[width] duration-200" style="background: var(--brand)" :style="{ width: `${runtime.progress.percentage}%` }" /></div><p class="mt-2 text-xs t-muted">{{ runtime.progress.required_completed }} / {{ runtime.progress.required_total }} wajib<span v-if="runtime.progress.optional_total"> · {{ runtime.progress.optional_completed }} / {{ runtime.progress.optional_total }} opsional</span></p></div>
             <Link v-if="runtime.continue_learning" :href="route('user.courses.items.show', [runtime.assignment.id, runtime.continue_learning.item_id])" class="btn btn-primary mt-6 transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">
                 Lanjutkan: {{ runtime.continue_learning.title }}
             </Link>
@@ -256,10 +256,10 @@ onBeforeUnmount(() => {
                         <div><p class="text-xs font-semibold uppercase tracking-wide t-muted">Article</p><h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2></div>
                         <BaseBadge :variant="runtime.requested_item.completed ? 'success' : 'neutral'">{{ runtime.requested_item.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
                     </div>
-                    <div class="prose prose-slate mt-7 max-w-none dark:prose-invert" v-html="runtime.requested_item.content_html" />
+                    <div class="prose prose-slate mx-auto mt-7 max-w-3xl dark:prose-invert" v-html="runtime.requested_item.content_html" />
                     <form v-if="!runtime.requested_item.completed && runtime.assignment.status !== 'completed'" class="mt-8 border-t b-line pt-6" @submit.prevent="completeArticle">
                         <button class="btn btn-primary w-full justify-center transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:w-auto" type="submit" :disabled="form.processing">
-                            {{ form.processing ? 'Menyimpan progres…' : 'Tandai Article selesai' }}
+                            {{ form.processing ? 'Menyimpan progres…' : 'Tandai sebagai selesai' }}
                         </button>
                     </form>
                 </article>
@@ -312,22 +312,22 @@ onBeforeUnmount(() => {
                     <div class="space-y-5 p-6 sm:p-8">
                         <div v-if="video.source_type === 'private'" aria-live="polite">
                             <div class="flex items-center justify-between gap-4 text-sm">
-                                <span class="font-medium t-ink">Cakupan tonton unik</span>
+                                <span class="font-medium t-ink">Ditonton</span>
                                 <span class="tabular-nums t-muted">{{ Number(progress?.coverage_percent ?? 0).toFixed(2) }}%</span>
                             </div>
                             <div class="mt-2 h-2 overflow-hidden rounded-full" style="background: var(--surface-2)" role="progressbar" aria-label="Cakupan tonton unik" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="progress?.coverage_percent ?? 0">
                                 <div class="h-full rounded-full transition-[width] duration-200" style="background: var(--brand)" :style="{ width: `${Math.min(100, progress?.coverage_percent ?? 0)}%` }" />
                             </div>
-                            <p class="mt-2 text-xs leading-5 t-muted">Video selesai setelah server menerima sedikitnya 90% rentang pemutaran unik. Data ini tidak membuktikan perhatian penonton.</p>
+                            <p class="mt-2 text-xs leading-5 t-muted">Tonton setidaknya 90% video ini untuk menyelesaikan materi. Progres dihitung dari rentang pemutaran unik yang diterima server.</p>
                             <p v-if="sessionStarting" class="mt-3 text-sm t-muted">Menyiapkan sesi progres…</p>
                             <p v-if="sessionError" class="mt-3 rounded-xl border p-3 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ sessionError }}</p>
                         </div>
                         <p v-else class="text-sm leading-6 t-muted">Video eksternal opsional dapat ditonton, tetapi tidak menghasilkan completion otoritatif.</p>
 
                         <div class="flex flex-wrap items-center justify-between gap-3 border-t b-line pt-5">
-                            <Link v-if="previousItem" :href="route('user.courses.items.show', [runtime.assignment.id, previousItem.id])" class="btn btn-secondary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi sebelumnya</Link>
+                            <Link v-if="previousItem" :href="route('user.courses.items.show', [runtime.assignment.id, previousItem.item_id])" class="btn btn-secondary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi sebelumnya</Link>
                             <span v-else />
-                            <Link v-if="nextItem" :href="route('user.courses.items.show', [runtime.assignment.id, nextItem.id])" class="btn btn-primary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi berikutnya</Link>
+                            <Link v-if="nextItem" :href="route('user.courses.items.show', [runtime.assignment.id, nextItem.item_id])" class="btn btn-primary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi berikutnya</Link>
                         </div>
                     </div>
                 </article>
@@ -371,16 +371,16 @@ onBeforeUnmount(() => {
                             <div class="flex flex-wrap justify-between gap-3 border-t b-line pt-5">
                                 <button type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="currentQuestion === 0" @click="currentQuestion--">Sebelumnya</button>
                                 <button v-if="currentQuestion < quizAttempt.questions.length - 1" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" @click="currentQuestion++">Berikutnya</button>
-                                <button v-else type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="submitQuiz">{{ quizBusy ? 'Mengirim jawabanâ€¦' : 'Kirim Quiz' }}</button>
+                                <button v-else type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="submitQuiz">{{ quizBusy ? 'Mengirim jawaban…' : 'Kirim Quiz' }}</button>
                             </div>
                         </div>
 
                         <div v-else-if="quizResult" class="rounded-2xl border p-5 b-line" aria-live="polite">
                             <h3 class="font-display text-lg font-semibold t-ink">{{ quizResult.passed ? 'Quiz lulus' : 'Quiz belum lulus' }}</h3>
-                            <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? 'â€”' }}</strong>. {{ quizResult.message }}</p>
+                            <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? '—' }}</strong>. {{ quizResult.message }}</p>
                             <div class="mt-5 flex flex-wrap gap-3">
-                                <button v-if="quizResult.passed" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka reviewâ€¦' : 'Tinjau jawaban' }}</button>
-                                <button v-else-if="quizResult.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attemptâ€¦' : 'Coba lagi' }}</button>
+                                <button v-if="quizResult.passed" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban' }}</button>
+                                <button v-else-if="quizResult.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attempt…' : 'Coba lagi' }}</button>
                             </div>
                         </div>
 
@@ -395,9 +395,9 @@ onBeforeUnmount(() => {
 
                         <div v-else class="flex flex-wrap gap-3">
                             <button v-if="quiz.status !== 'passed' && quiz.status !== 'needs_attention' && quiz.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">
-                                {{ quizBusy ? 'Menyiapkan attemptâ€¦' : quiz.active_attempt_id ? 'Lanjutkan attempt' : 'Mulai Quiz' }}
+                                {{ quizBusy ? 'Menyiapkan attempt…' : quiz.active_attempt_id ? 'Lanjutkan attempt' : 'Mulai Quiz' }}
                             </button>
-                            <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka reviewâ€¦' : 'Tinjau jawaban lulus' }}</button>
+                            <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban lulus' }}</button>
                         </div>
                     </div>
                 </article>
@@ -405,9 +405,17 @@ onBeforeUnmount(() => {
                     <h2 class="font-display text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
                     <p class="mt-2 text-sm t-muted">Runtime {{ runtime.requested_item.type }} akan tersedia pada fase berikutnya.</p>
                 </div>
+                <div v-else-if="runtime.assignment.status === 'completed'" class="card p-8 text-center fade-in">
+                    <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl" style="background: var(--brand-soft); color: var(--brand)"><svg class="h-7 w-7" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg></div>
+                    <p class="mt-6 text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--brand)">Course selesai</p>
+                    <h2 class="font-display mt-2 text-2xl font-semibold t-ink">Selamat, {{ runtime.learner_name }}</h2>
+                    <p class="mx-auto mt-3 max-w-xl text-sm leading-6 t-muted">Anda telah menyelesaikan seluruh materi wajib {{ runtime.course.title }} pada {{ formatDate(runtime.assignment.completed_at) }}. Materi tetap dapat ditinjau melalui kurikulum.</p>
+                    <Link v-if="runtime.certificate_available" :href="route('user.courses.certificate', runtime.assignment.id)" class="btn btn-primary mt-6">Lihat sertifikat</Link>
+                </div>
                 <div v-else class="card p-8 fade-in">
-                    <h2 class="font-display text-xl font-semibold t-ink">Pilih materi untuk mulai belajar</h2>
-                    <p class="mt-2 text-sm t-muted">Gunakan navigasi Course atau tombol Lanjutkan untuk membuka item berikutnya.</p>
+                    <h2 class="font-display text-xl font-semibold t-ink">Tentang Course ini</h2>
+                    <p class="mt-2 text-sm leading-6 t-muted">Pilih materi melalui kurikulum atau gunakan tombol Lanjutkan Learning untuk membuka item berikutnya.</p>
+                    <div v-if="runtime.course.learning_objectives?.length" class="mt-6"><h3 class="font-display font-semibold t-ink">Tujuan pembelajaran</h3><ul class="mt-3 space-y-2 text-sm t-muted"><li v-for="objective in runtime.course.learning_objectives" :key="objective" class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0" style="color: var(--brand)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg><span>{{ objective }}</span></li></ul></div>
                 </div>
             </main>
         </div>

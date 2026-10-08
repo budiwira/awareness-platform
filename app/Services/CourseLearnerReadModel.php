@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ArticleContent;
 use App\Models\CourseAssignment;
+use App\Models\CourseCertificate;
 use App\Models\CourseVersion;
 use App\Models\CourseVideoProgress;
 use App\Models\LearningItem;
@@ -26,11 +27,14 @@ class CourseLearnerReadModel
         return CourseAssignment::query()
             ->where('learner_id', $learner->id)
             ->where('tenant_id', $learner->tenant_id)
+            ->where('status', '<>', 'cancelled')
             ->with('courseVersion:id,title,version_number')
             ->latest('assigned_at')
             ->get()
             ->map(function (CourseAssignment $assignment) use ($available): array {
                 $version = $assignment->getRelation('courseVersion');
+
+                $progress = $this->progress($assignment);
 
                 return [
                     'id' => $assignment->id,
@@ -40,6 +44,8 @@ class CourseLearnerReadModel
                     'title' => $version instanceof CourseVersion ? $version->title : 'Course tersimpan',
                     'version_number' => $version instanceof CourseVersion ? $version->version_number : null,
                     'runtime_available' => $available && $assignment->status->value !== 'cancelled',
+                    'progress' => $progress,
+                    'certificate_available' => $assignment->status->value === 'completed' && $assignment->certificate()->exists(),
                 ];
             })->all();
     }
@@ -71,6 +77,7 @@ class CourseLearnerReadModel
         })->all();
 
         $requestedItem = null;
+        $navigation = ['previous' => null, 'next' => null];
         if ($requestedState !== null) {
             /** @var LearningItem $item */
             $item = $requestedState['item'];
@@ -81,6 +88,16 @@ class CourseLearnerReadModel
                 $requestedItem['video'] = $this->videoProjection($assignment, $item);
             } elseif ($item->type === 'quiz') {
                 $requestedItem['quiz'] = $this->quizRuntime->state($learner, $assignment, $item->id);
+            }
+            $ordered = $state['items']->values();
+            $index = $ordered->search(fn (array $itemState): bool => $itemState['item']->id === $item->id);
+            if ($index !== false) {
+                $previous = $ordered->slice(0, $index)->reverse()->first(fn (array $itemState): bool => $itemState['accessible']);
+                $next = $ordered->slice($index + 1)->first(fn (array $itemState): bool => $itemState['accessible']);
+                $navigation = [
+                    'previous' => $previous ? ['item_id' => $previous['item']->id, 'title' => $previous['item']->title] : null,
+                    'next' => $next ? ['item_id' => $next['item']->id, 'title' => $next['item']->title] : null,
+                ];
             }
         }
 
@@ -99,13 +116,32 @@ class CourseLearnerReadModel
                 'estimated_duration_minutes' => $assignment->courseVersion->estimated_duration_minutes,
                 'version_number' => $assignment->courseVersion->version_number,
             ],
+            'learner_name' => $learner->name,
+            'progress' => $this->progress($assignment),
             'modules' => $modules,
             'continue_learning' => $state['continue_item'] ? [
                 'item_id' => $state['continue_item']->id,
                 'title' => $state['continue_item']->title,
             ] : null,
             'required_complete' => $state['complete'],
+            'certificate_available' => $assignment->status->value === 'completed' && $assignment->certificate()->exists(),
+            'navigation' => $navigation,
             'requested_item' => $requestedItem,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function certificate(User $learner, CourseAssignment $assignment): array
+    {
+        abort_unless($assignment->tenant_id === $learner->tenant_id && $assignment->learner_id === $learner->id, 403);
+        $certificate = CourseCertificate::query()->where('course_assignment_id', $assignment->id)->firstOrFail();
+
+        return [
+            'learner_name' => $certificate->learner_name_snapshot,
+            'course_title' => $certificate->course_title_snapshot,
+            'course_version' => $certificate->course_version_snapshot,
+            'issued_at' => $certificate->issued_at?->toIso8601String(),
+            'verification_code' => $certificate->verification_code,
         ];
     }
 
@@ -175,6 +211,27 @@ class CourseLearnerReadModel
             'telemetry_enabled' => $video->source_type === 'private'
                 && ($progress === null || $progress->completed_at === null)
                 && in_array($assignment->status->value, ['assigned', 'in_progress', 'needs_attention'], true),
+        ];
+    }
+
+    /** @return array{required_completed: int, required_total: int, percentage: int, optional_completed: int, optional_total: int} */
+    private function progress(CourseAssignment $assignment): array
+    {
+        $items = LearningItem::query()
+            ->join('course_modules', 'course_modules.id', '=', 'learning_items.course_module_id')
+            ->where('course_modules.course_version_id', $assignment->course_version_id)
+            ->get(['learning_items.id', 'learning_items.is_required']);
+        $completedIds = $assignment->completions()->pluck('learning_item_id');
+        $required = $items->where('is_required', true);
+        $optional = $items->where('is_required', false);
+        $requiredCompleted = $required->whereIn('id', $completedIds)->count();
+
+        return [
+            'required_completed' => $requiredCompleted,
+            'required_total' => $required->count(),
+            'percentage' => $required->isEmpty() ? 100 : (int) round(($requiredCompleted / $required->count()) * 100),
+            'optional_completed' => $optional->whereIn('id', $completedIds)->count(),
+            'optional_total' => $optional->count(),
         ];
     }
 }

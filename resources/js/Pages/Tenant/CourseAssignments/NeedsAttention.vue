@@ -12,7 +12,7 @@ const pageError = ref('');
 const form = useForm({ reason: '' });
 const hasAssignments = computed(() => props.assignments.length > 0);
 const dateFormatter = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-const formatDate = (value) => value ? dateFormatter.format(new Date(value)) : 'â€”';
+const formatDate = (value) => value ? dateFormatter.format(new Date(value)) : '—';
 const openGrant = (assignment) => {
     selected.value = assignment;
     pageError.value = '';
@@ -78,7 +78,7 @@ const grant = () => {
                 <p v-if="form.errors.reason" class="mt-2 text-sm" style="color: var(--danger)" role="alert">{{ form.errors.reason }}</p>
                 <div class="mt-6 flex flex-wrap justify-end gap-3">
                     <button type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="form.processing" @click="closeGrant">Batal</button>
-                    <button type="submit" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="form.processing || !form.reason.trim()">{{ form.processing ? 'Memberikan attemptâ€¦' : 'Konfirmasi +1 attempt' }}</button>
+                    <button type="submit" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="form.processing || !form.reason.trim()">{{ form.processing ? 'Memberikan attempt…' : 'Konfirmasi +1 attempt' }}</button>
                 </div>
             </form>
         </Modal>

@@ -7,6 +7,7 @@ use App\Http\Requests\Tenant\CancelCourseAssignmentRequest;
 use App\Http\Requests\Tenant\GrantCourseQuizAttemptRequest;
 use App\Http\Requests\Tenant\StoreCourseAssignmentRequest;
 use App\Models\CourseAssignment;
+use App\Services\CourseAssignmentReadModel;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseNeedsAttentionReadModel;
 use App\Services\CourseQuizAttemptGrantService;
@@ -20,9 +21,34 @@ class CourseAssignmentController extends Controller
 {
     public function __construct(
         private readonly CourseAssignmentService $assignments,
+        private readonly CourseAssignmentReadModel $readModel,
         private readonly CourseQuizAttemptGrantService $quizGrants,
         private readonly CourseNeedsAttentionReadModel $needsAttention,
     ) {}
+
+    public function index(Request $request): Response
+    {
+        return Inertia::render('Tenant/CourseAssignments/Index', $this->readModel->index(
+            $request->user(),
+            $request->string('status')->toString(),
+            $request->string('search')->toString(),
+        ));
+    }
+
+    public function show(Request $request, CourseAssignment $courseAssignment): Response
+    {
+        return Inertia::render('Tenant/CourseAssignments/Show', [
+            'assignment' => $this->readModel->detail($request->user(), $courseAssignment),
+        ]);
+    }
+
+    public function certificate(Request $request, CourseAssignment $courseAssignment): Response
+    {
+        return Inertia::render('Courses/Certificate', [
+            'certificate' => $this->readModel->certificate($request->user(), $courseAssignment),
+            'back_url' => route('tenant.course-assignments.show', $courseAssignment),
+        ]);
+    }
 
     public function needsAttention(Request $request): Response
     {

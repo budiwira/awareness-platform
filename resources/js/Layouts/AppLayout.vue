@@ -157,6 +157,7 @@ const menus = computed(() => {
                 { label: 'Dashboard', route: 'tenant.dashboard' },
                 { label: 'Pengguna', route: 'tenant.users.index' },
                 { label: 'Penugasan Pelatihan', route: 'tenant.assignments.index' },
+                { label: 'Penugasan Course', route: 'tenant.course-assignments.index' },
                 { label: 'Course Perlu Perhatian', route: 'tenant.course-assignments.needs-attention' },
             ]},
             { section: 'Simulasi', items: [
@@ -305,7 +306,7 @@ const logout = () => router.post(route('logout'));
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                         </svg>
                     </button>
-                    <h1 class="truncate font-display text-lg font-bold t-ink">{{ title }}</h1>
+                    <div class="truncate font-display text-lg font-bold t-ink">{{ title }}</div>
                 </div>
 
                 <div class="flex shrink-0 items-center gap-3 sm:gap-4">

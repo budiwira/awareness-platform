@@ -4,7 +4,7 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import ScoreRing from '@/Components/ScoreRing.vue';
 
-defineProps({ tenant_name: String, score: Object, pending: Number, in_progress: Number });
+defineProps({ tenant_name: String, score: Object, pending: Number, in_progress: Number, course_stats: Object });
 
 const userName = computed(() => usePage().props.auth?.user?.name ?? '');
 const barColor = (v) => (v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(--danger)');
@@ -52,6 +52,11 @@ const barColor = (v) => (v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(
                 </div>
             </div>
         </div>
+
+        <Link :href="route('user.courses.index')" class="card mb-8 flex min-h-[44px] flex-col gap-4 p-6 transition duration-150 hover:shadow-md active:scale-[.995] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] sm:flex-row sm:items-center sm:justify-between">
+            <div><h2 class="font-display text-lg font-semibold t-ink">Course Saya</h2><p class="mt-1 text-sm t-muted">{{ course_stats.active }} aktif · {{ course_stats.completed }} selesai · {{ course_stats.needs_attention }} perlu perhatian</p></div>
+            <span class="font-semibold" style="color: var(--brand)">Buka Course →</span>
+        </Link>
 
         <!-- Breakdown -->
         <h3 class="font-display text-sm font-semibold uppercase tracking-wider mb-3" style="color: var(--muted)">

@@ -55,6 +55,14 @@ class CourseLearningController extends Controller
         return redirect()->route('user.courses.items.show', [$courseAssignment, $runtime['continue_learning']['item_id']]);
     }
 
+    public function certificate(Request $request, CourseAssignment $courseAssignment): Response
+    {
+        return Inertia::render('Courses/Certificate', [
+            'certificate' => $this->readModel->certificate($request->user(), $courseAssignment),
+            'back_url' => route('user.courses.show', $courseAssignment),
+        ]);
+    }
+
     public function completeArticle(Request $request, CourseAssignment $courseAssignment, int $item): RedirectResponse
     {
         $request->validate([

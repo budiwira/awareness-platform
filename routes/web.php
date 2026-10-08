@@ -44,6 +44,7 @@ use App\Http\Controllers\User\TtxSessionController as UserTtxSessionController;
 use App\Http\Middleware\EnsureTrialEmailIsVerified;
 use App\Http\Middleware\EnsureTrialOnboardingIsComplete;
 use App\Models\CaseParticipation;
+use App\Models\CourseAssignment;
 use App\Models\CtfChallenge;
 use App\Models\CtfSolve;
 use App\Models\ModuleAssignment;
@@ -298,6 +299,11 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                         'tier_belum_mengerjakan' => $belumMengerjakan,
                     ],
                     'phishingStats' => $phishingStats,
+                    'courseStats' => [
+                        'active' => CourseAssignment::where('tenant_id', $tenantId)->whereIn('status', ['assigned', 'in_progress'])->count(),
+                        'needs_attention' => CourseAssignment::where('tenant_id', $tenantId)->where('status', 'needs_attention')->count(),
+                        'completed' => CourseAssignment::where('tenant_id', $tenantId)->where('status', 'completed')->count(),
+                    ],
                 ]);
             })->name('dashboard');
 
@@ -310,8 +316,11 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/assignments', [TenantAssignmentController::class, 'index'])->name('assignments.index');
             Route::post('/assignments', [TenantAssignmentController::class, 'store'])->name('assignments.store');
             Route::patch('/assignments/{assignment}', [TenantAssignmentController::class, 'update'])->name('assignments.update');
+            Route::get('/course-assignments', [TenantCourseAssignmentController::class, 'index'])->name('course-assignments.index');
             Route::post('/course-assignments', [TenantCourseAssignmentController::class, 'store'])->name('course-assignments.store');
             Route::get('/course-assignments/needs-attention', [TenantCourseAssignmentController::class, 'needsAttention'])->name('course-assignments.needs-attention');
+            Route::get('/course-assignments/{courseAssignment}', [TenantCourseAssignmentController::class, 'show'])->name('course-assignments.show');
+            Route::get('/course-assignments/{courseAssignment}/certificate', [TenantCourseAssignmentController::class, 'certificate'])->name('course-assignments.certificate');
             Route::post('/course-assignments/{courseAssignment}/items/{item}/quiz-attempt-grants', [TenantCourseAssignmentController::class, 'grantQuizAttempt'])->whereNumber('item')->name('course-assignments.quiz-attempt-grants.store');
             Route::patch('/course-assignments/{courseAssignment}/cancel', [TenantCourseAssignmentController::class, 'cancel'])->name('course-assignments.cancel');
             Route::get('/reports/export', [TenantReportController::class, 'export'])->name('reports.export');
@@ -406,6 +415,11 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                     'score' => $score,
                     'pending' => $pending,
                     'in_progress' => $inProgress,
+                    'course_stats' => [
+                        'active' => CourseAssignment::where('learner_id', $user->id)->whereIn('status', ['assigned', 'in_progress'])->count(),
+                        'needs_attention' => CourseAssignment::where('learner_id', $user->id)->where('status', 'needs_attention')->count(),
+                        'completed' => CourseAssignment::where('learner_id', $user->id)->where('status', 'completed')->count(),
+                    ],
                 ]);
             })->name('dashboard');
 
@@ -417,6 +431,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/courses', [UserCourseLearningController::class, 'index'])->name('courses.index');
             Route::get('/courses/{courseAssignment}', [UserCourseLearningController::class, 'show'])->name('courses.show');
             Route::get('/courses/{courseAssignment}/continue', [UserCourseLearningController::class, 'continue'])->name('courses.continue');
+            Route::get('/courses/{courseAssignment}/certificate', [UserCourseLearningController::class, 'certificate'])->name('courses.certificate');
             Route::get('/courses/{courseAssignment}/items/{item}', [UserCourseLearningController::class, 'item'])->whereNumber('item')->name('courses.items.show');
             Route::post('/courses/{courseAssignment}/items/{item}/complete', [UserCourseLearningController::class, 'completeArticle'])->whereNumber('item')->name('courses.items.complete');
             Route::post('/courses/{courseAssignment}/items/{item}/video/session', [UserCourseLearningController::class, 'startVideoSession'])->whereNumber('item')->name('courses.items.video.session');

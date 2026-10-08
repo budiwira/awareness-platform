@@ -4,7 +4,6 @@ use App\Enums\UserRole;
 use App\Models\ArticleContent;
 use App\Models\AuditLog;
 use App\Models\Course;
-use App\Models\CourseAssignment;
 use App\Models\CourseCertificate;
 use App\Models\CourseModule;
 use App\Models\CourseVersion;
@@ -113,4 +112,3 @@ test('certificate persistence has scoped read and insert policies without update
         ->and($commands)->toContain('SELECT', 'INSERT')
         ->and($commands)->not->toContain('UPDATE', 'DELETE');
 });
-
