@@ -60,4 +60,16 @@ class CourseAssignment extends Model
     {
         return $this->hasMany(CourseItemCompletion::class);
     }
+
+    /** @return HasMany<CourseVideoProgress, $this> */
+    public function videoProgress(): HasMany
+    {
+        return $this->hasMany(CourseVideoProgress::class);
+    }
+
+    /** @return HasMany<CourseVideoPlaybackSession, $this> */
+    public function videoPlaybackSessions(): HasMany
+    {
+        return $this->hasMany(CourseVideoPlaybackSession::class);
+    }
 }
