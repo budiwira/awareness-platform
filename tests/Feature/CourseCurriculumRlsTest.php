@@ -20,19 +20,28 @@ function curriculumAppPdo(): PDO
     );
 }
 
-test('all new curriculum tables have platform-only RLS policies', function () {
-    foreach (['learning_items', 'article_contents', 'media_assets', 'video_contents', 'video_caption_tracks', 'quiz_placements'] as $table) {
+test('curriculum RLS adds learner reads only for Article runtime tables', function () {
+    $expected = [
+        'learning_items' => ['learning_items_assigned_learner_select', 'learning_items_platform_authoring'],
+        'article_contents' => ['article_contents_assigned_learner_select', 'article_contents_platform_authoring'],
+        'media_assets' => ['media_assets_assigned_learner_select', 'media_assets_platform_authoring'],
+        'video_contents' => ['video_contents_platform_authoring'],
+        'video_caption_tracks' => ['video_caption_tracks_platform_authoring'],
+        'quiz_placements' => ['quiz_placements_platform_authoring'],
+    ];
+
+    foreach ($expected as $table => $expectedPolicies) {
         $relation = DB::selectOne(
             'SELECT relrowsecurity FROM pg_class WHERE oid = ?::regclass',
             [$table],
         );
         $policies = DB::select(
-            "SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = ?",
+            "SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = ? ORDER BY policyname",
             [$table],
         );
 
         expect($relation->relrowsecurity)->toBeTrue()
-            ->and($policies)->toHaveCount(1);
+            ->and(collect($policies)->pluck('policyname')->all())->toBe($expectedPolicies);
     }
 });
 

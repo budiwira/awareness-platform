@@ -20,19 +20,25 @@ function courseFoundationAppPdo(): PDO
     );
 }
 
-test('course foundation RLS is enabled with platform-only policies', function () {
-    foreach (['courses', 'course_versions', 'course_modules'] as $table) {
+test('course foundation RLS keeps platform authoring and only adds narrow runtime reads', function () {
+    $expected = [
+        'courses' => ['courses_assigned_learner_select', 'courses_platform_authoring', 'courses_tenant_assignment_select'],
+        'course_versions' => ['course_versions_assigned_learner_select', 'course_versions_platform_authoring', 'course_versions_tenant_assignment_select'],
+        'course_modules' => ['course_modules_assigned_learner_select', 'course_modules_platform_authoring'],
+    ];
+
+    foreach ($expected as $table => $expectedPolicies) {
         $relation = DB::selectOne(
             'SELECT relrowsecurity FROM pg_class WHERE oid = ?::regclass',
             [$table],
         );
         $policies = DB::select(
-            "SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = ?",
+            "SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = ? ORDER BY policyname",
             [$table],
         );
 
         expect($relation->relrowsecurity)->toBeTrue()
-            ->and($policies)->toHaveCount(1);
+            ->and(collect($policies)->pluck('policyname')->all())->toBe($expectedPolicies);
     }
 });
 
