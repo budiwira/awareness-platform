@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class TenantEntitlement
 {
@@ -119,6 +120,45 @@ class TenantEntitlement
         });
 
         return $this->memo[$memoKey] = $ids;
+    }
+
+    public function hasCourse(Tenant $tenant, int $courseId): bool
+    {
+        $subscription = $this->resolveSubscription($tenant);
+
+        if (! $subscription || ! $subscription->package) {
+            return false;
+        }
+
+        return DB::table('package_course')
+            ->join('courses', 'courses.id', '=', 'package_course.course_id')
+            ->join('course_versions', 'course_versions.id', '=', 'courses.current_published_version_id')
+            ->where('package_id', $subscription->package_id)
+            ->where('package_course.course_id', $courseId)
+            ->whereNull('courses.retired_at')
+            ->where('course_versions.state', 'published')
+            ->exists();
+    }
+
+    /** @return array<int, int> */
+    public function getEntitledCourseIds(Tenant $tenant): array
+    {
+        $subscription = $this->resolveSubscription($tenant);
+
+        if (! $subscription || ! $subscription->package) {
+            return [];
+        }
+
+        return DB::table('package_course')
+            ->join('courses', 'courses.id', '=', 'package_course.course_id')
+            ->join('course_versions', 'course_versions.id', '=', 'courses.current_published_version_id')
+            ->where('package_id', $subscription->package_id)
+            ->whereNull('courses.retired_at')
+            ->where('course_versions.state', 'published')
+            ->orderBy('package_course.course_id')
+            ->pluck('package_course.course_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
     }
 
     /**

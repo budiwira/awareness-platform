@@ -64,6 +64,7 @@ return new class extends Migration
 
         $this->addInvariantTriggers();
         $this->addRlsPolicies();
+        $this->addTenantAssignmentContentPolicies();
         $this->extendPublishedContentPolicies();
     }
 
@@ -248,11 +249,50 @@ return new class extends Migration
         }
     }
 
+    private function addTenantAssignmentContentPolicies(): void
+    {
+        DB::statement(<<<'SQL'
+            CREATE OR REPLACE FUNCTION course_tenant_admin_can_assign_course(requested_course_id bigint)
+            RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+            SET search_path = pg_catalog, public SET row_security = off AS $$
+                SELECT NULLIF(current_setting('app.role', true), '') = 'tenant_admin'
+                  AND EXISTS (
+                    SELECT 1 FROM users actor
+                    JOIN subscriptions subscription ON subscription.tenant_id = actor.tenant_id
+                    JOIN package_course entitlement ON entitlement.package_id = subscription.package_id
+                    JOIN courses course ON course.id = entitlement.course_id
+                    JOIN course_versions version ON version.id = course.current_published_version_id
+                    WHERE actor.id = NULLIF(current_setting('app.user_id', true), '')::bigint
+                      AND actor.tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+                      AND actor.role = 'tenant_admin' AND actor.is_active AND actor.deleted_at IS NULL
+                      AND subscription.status = 'active'
+                      AND (subscription.started_at IS NULL OR subscription.started_at <= CURRENT_TIMESTAMP)
+                      AND (subscription.ends_at IS NULL OR subscription.ends_at > CURRENT_TIMESTAMP)
+                      AND entitlement.course_id = requested_course_id
+                      AND course.retired_at IS NULL AND version.state = 'published'
+                  )
+            $$
+        SQL);
+        DB::statement('CREATE POLICY courses_tenant_assignment_select ON courses FOR SELECT USING (course_tenant_admin_can_assign_course(courses.id))');
+        DB::statement(<<<'SQL'
+            CREATE POLICY course_versions_tenant_assignment_select ON course_versions FOR SELECT USING (
+                EXISTS (
+                    SELECT 1 FROM courses course
+                    WHERE course.current_published_version_id = course_versions.id
+                      AND course_tenant_admin_can_assign_course(course.id)
+                )
+            )
+        SQL);
+    }
+
     public function down(): void
     {
         foreach (['courses', 'course_versions', 'course_modules', 'learning_items', 'article_contents', 'media_assets'] as $table) {
             DB::statement("DROP POLICY IF EXISTS {$table}_assigned_learner_select ON {$table}");
         }
+        DB::statement('DROP POLICY IF EXISTS course_versions_tenant_assignment_select ON course_versions');
+        DB::statement('DROP POLICY IF EXISTS courses_tenant_assignment_select ON courses');
+        DB::statement('DROP FUNCTION IF EXISTS course_tenant_admin_can_assign_course(bigint)');
         DB::statement('DROP FUNCTION IF EXISTS course_runtime_allows_course(bigint)');
         DB::statement('DROP FUNCTION IF EXISTS course_runtime_allows_version(bigint)');
         Schema::dropIfExists('course_item_completions');

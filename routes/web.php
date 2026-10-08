@@ -21,6 +21,7 @@ use App\Http\Controllers\Platform\UserController as PlatformUserController;
 use App\Http\Controllers\PlatformReportController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Tenant\BillingController as TenantBillingController;
+use App\Http\Controllers\Tenant\CourseAssignmentController as TenantCourseAssignmentController;
 use App\Http\Controllers\Tenant\ModuleAssignmentController as TenantAssignmentController;
 use App\Http\Controllers\Tenant\PhishingCampaignController as TenantPhishingController;
 use App\Http\Controllers\Tenant\TrialOnboardingController;
@@ -307,6 +308,8 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/assignments', [TenantAssignmentController::class, 'index'])->name('assignments.index');
             Route::post('/assignments', [TenantAssignmentController::class, 'store'])->name('assignments.store');
             Route::patch('/assignments/{assignment}', [TenantAssignmentController::class, 'update'])->name('assignments.update');
+            Route::post('/course-assignments', [TenantCourseAssignmentController::class, 'store'])->name('course-assignments.store');
+            Route::patch('/course-assignments/{courseAssignment}/cancel', [TenantCourseAssignmentController::class, 'cancel'])->name('course-assignments.cancel');
             Route::get('/reports/export', [TenantReportController::class, 'export'])->name('reports.export');
             Route::get('/reports/users/{user}', [TenantReportController::class, 'showUser'])->name('reports.users.show');
             Route::get('/reports', [TenantReportController::class, 'index'])->name('reports');
