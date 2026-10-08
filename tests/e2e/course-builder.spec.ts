@@ -52,8 +52,14 @@ test('Platform Admin completes the Course Builder journey across themes and resp
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await page.waitForTimeout(250);
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await noOverflow(page);
+      await expect(page.getByRole('heading', { level: 2, name: 'Courses' })).toBeVisible();
+    }
     await noSeriousAxe(page);
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   const createTrigger = page.getByRole('button', { name: 'Create Course' }).first();
   await createTrigger.click();
@@ -72,6 +78,10 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await create.getByRole('textbox', { name: 'Objective 1', exact: true }).fill('Memahami praktik keamanan dasar');
   await create.getByRole('button', { name: 'Create Course', exact: true }).click();
   await expect(page).toHaveURL(/\/platform\/courses\/\d+$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await expect(page.getByRole('heading', { name: 'Course Builder QA' })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.getByLabel('Judul').fill('Course Builder QA Terverifikasi');
   page.once('dialog', dialog => dialog.dismiss());
@@ -186,10 +196,19 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Konfirmasi delete' })).not.toBeVisible();
 
-  for (const width of [768, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await noOverflow(page);
-    await expect(page.getByRole('heading', { name: 'Course Curriculum' })).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.getByRole('button', { name: 'Add Module' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Add Module' })).toBeVisible();
+  await noOverflow(page);
+  await page.keyboard.press('Escape');
+  for (const theme of ['light', 'dark']) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();
+    await page.waitForTimeout(250);
+    for (const width of [768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await noOverflow(page);
+      await expect(page.getByRole('heading', { name: 'Course Curriculum' })).toBeVisible();
+    }
   }
   await itemCard(primary, 'Quiz Keamanan').getByRole('button', { name: 'Edit' }).click();
   await expect(page.getByRole('dialog', { name: 'Edit quiz' })).toBeVisible();
