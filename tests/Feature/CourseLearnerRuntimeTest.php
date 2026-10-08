@@ -24,7 +24,7 @@ use Inertia\Testing\AssertableInertia;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-function learnerRuntimeFixture(): array
+function learnerRuntimeFixture(bool $articleMediaPrefixCollision = false): array
 {
     $tenant = Tenant::factory()->create();
     $platform = User::factory()->superAdmin()->create();
@@ -46,7 +46,13 @@ function learnerRuntimeFixture(): array
         'estimated_duration_minutes' => 20, 'created_by' => $platform->id,
     ]);
     $module = CourseModule::forceCreate(['course_version_id' => $version->id, 'title' => 'Fondasi', 'position' => 1]);
+    $prefixAsset = $articleMediaPrefixCollision ? MediaAsset::forceCreate([
+        'id' => 900000007, 'course_version_id' => $version->id, 'kind' => 'image', 'storage_disk' => 'private',
+        'storage_key' => 'course-media/'.$version->id.'/'.fake()->uuid().'.png', 'mime_type' => 'image/png',
+        'byte_size' => 100, 'sha256' => str_repeat('c', 64), 'original_filename' => 'unreferenced.png', 'created_by' => $platform->id,
+    ]) : null;
     $asset = MediaAsset::forceCreate([
+        ...($articleMediaPrefixCollision ? ['id' => 9000000070] : []),
         'course_version_id' => $version->id, 'kind' => 'image', 'storage_disk' => 'private',
         'storage_key' => 'course-media/'.$version->id.'/'.fake()->uuid().'.png', 'mime_type' => 'image/png',
         'byte_size' => 100, 'sha256' => str_repeat('a', 64), 'original_filename' => 'diagram.png', 'created_by' => $platform->id,
@@ -90,7 +96,7 @@ function learnerRuntimeFixture(): array
     $package->courses()->attach($course->id, ['created_by' => $platform->id, 'created_at' => now()]);
     $assignment = app(CourseAssignmentService::class)->create($admin, $learner->id, $course->id);
 
-    return compact('tenant', 'platform', 'admin', 'learner', 'package', 'subscription', 'course', 'version', 'module', 'items', 'asset', 'lockedAsset', 'assignment');
+    return compact('tenant', 'platform', 'admin', 'learner', 'package', 'subscription', 'course', 'version', 'module', 'items', 'asset', 'prefixAsset', 'lockedAsset', 'assignment');
 }
 
 function runtimeCompletion(array $fixture, string $key): CourseItemCompletion
@@ -262,5 +268,13 @@ test('private Article media requires pinned accessible content ancestry', functi
 
     $foreign = learnerRuntimeFixture();
     expect(fn () => app(CourseRuntimeMediaAccess::class)->authorize($fixture['learner'], $foreign['asset']))
+        ->toThrow(HttpException::class);
+});
+
+test('private Article media requires an exact referenced asset id instead of a numeric prefix match', function () {
+    $fixture = learnerRuntimeFixture(articleMediaPrefixCollision: true);
+
+    app(CourseRuntimeMediaAccess::class)->authorize($fixture['learner'], $fixture['asset']);
+    expect(fn () => app(CourseRuntimeMediaAccess::class)->authorize($fixture['learner'], $fixture['prefixAsset']))
         ->toThrow(HttpException::class);
 });

@@ -30,8 +30,17 @@ class CourseRuntimeMediaAccess
                 ->join('article_contents', 'article_contents.learning_item_id', '=', 'learning_items.id')
                 ->where('course_modules.course_version_id', $assignment->course_version_id)
                 ->where('learning_items.type', 'article')
-                ->where('article_contents.content_html', 'like', '%/course-media/'.$asset->id.'%')
-                ->pluck('learning_items.id');
+                ->get(['learning_items.id as learning_item_id', 'article_contents.content_html'])
+                ->filter(function ($article) use ($asset): bool {
+                    preg_match_all(
+                        '#<img\b[^>]*\bsrc\s*=\s*["\']/course-media/([1-9][0-9]*)["\'][^>]*>#i',
+                        $article->content_html,
+                        $matches,
+                    );
+
+                    return in_array((string) $asset->id, $matches[1] ?? [], true);
+                })
+                ->pluck('learning_item_id');
             $videoIds = LearningItem::query()
                 ->join('course_modules', 'course_modules.id', '=', 'learning_items.course_module_id')
                 ->join('video_contents', 'video_contents.learning_item_id', '=', 'learning_items.id')
