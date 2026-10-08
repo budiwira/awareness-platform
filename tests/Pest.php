@@ -1,10 +1,10 @@
 <?php
 
-use App\Models\TtxExercise;
-use App\Models\TtxPlaybook;
 use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
+use App\Models\TtxExercise;
+use App\Models\TtxPlaybook;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
