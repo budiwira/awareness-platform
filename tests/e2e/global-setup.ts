@@ -54,6 +54,27 @@ async function globalSetup(config: FullConfig) {
   }
   console.log(`[global-setup] Repeatability verified. Ready=${metadata.readySessionId} Conflict=${metadata.conflictSessionId} Dirty=${metadata.dirtySessionId}`);
 
+  console.log('[global-setup] Provisioning Course journey fixtures twice for repeatability…');
+  for (const unsafeEnv of [
+    { ...E2E_ENV, APP_ENV: 'production' },
+    { ...E2E_ENV, DB_DATABASE: 'awareness_testing' },
+  ]) {
+    let courseGuardRefused = false;
+    try {
+      execSync('php artisan course:e2e-fixture', { env: unsafeEnv, stdio: 'pipe', timeout: 15_000 });
+    } catch {
+      courseGuardRefused = true;
+    }
+    if (!courseGuardRefused) throw new Error('Course fixture safety guard accepted an unsafe environment or database.');
+  }
+
+  execSync('php artisan course:e2e-fixture', { env: E2E_ENV, stdio: 'inherit', timeout: 60_000 });
+  execSync('php artisan course:e2e-fixture', { env: E2E_ENV, stdio: 'inherit', timeout: 60_000 });
+  const courseMetadata = JSON.parse(readFileSync(resolve(__dirname, '.fixtures/course.json'), 'utf-8'));
+  if (!courseMetadata.existingAssignmentId || !courseMetadata.articleItemId || !courseMetadata.videoItemId || !courseMetadata.quizItemId) {
+    throw new Error('Course fixture metadata is incomplete after repeatability run.');
+  }
+
   // ── 4. SUPERADMIN AUTH ────────────────────────────────────────
   // Existing E2E specs depend on superadmin storageState.
   const browser = await chromium.launch();

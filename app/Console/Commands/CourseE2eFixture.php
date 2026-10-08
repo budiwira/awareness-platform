@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Enums\UserRole;
+use App\Models\ArticleContent;
+use App\Models\Course;
+use App\Models\CourseModule;
+use App\Models\CourseVersion;
+use App\Models\LearningItem;
+use App\Models\MediaAsset;
+use App\Models\Package;
+use App\Models\Quiz;
+use App\Models\QuizPlacement;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Models\VideoCaptionTrack;
+use App\Models\VideoContent;
+use App\Services\CourseAssignmentService;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+class CourseE2eFixture extends Command
+{
+    protected $signature = 'course:e2e-fixture';
+
+    protected $description = 'Create deterministic Course browser fixtures in awareness_e2e only';
+
+    public function handle(): int
+    {
+        $database = config('database.connections.'.config('database.default').'.database');
+        if (! app()->environment('e2e') || $database !== 'awareness_e2e') {
+            $this->error("Safety refusal: Course E2E fixture requires APP_ENV=e2e and DB_DATABASE=awareness_e2e (received {$database}).");
+
+            return static::FAILURE;
+        }
+
+        $tenant = Tenant::where('slug', 'e2e')->sole();
+        $admin = User::where('email', 'admin@e2e.local')->sole();
+        $learner = User::updateOrCreate(
+            ['email' => 'course-learner@e2e.local'],
+            ['name' => 'E2E Course Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+        $existingLearner = User::updateOrCreate(
+            ['email' => 'course-existing@e2e.local'],
+            ['name' => 'E2E Existing Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+
+        $course = Course::where('code', 'course-e2e-runtime')->first();
+        if ($course === null) {
+            $course = DB::transaction(function () use ($admin): Course {
+                $course = Course::forceCreate(['code' => 'course-e2e-runtime', 'created_by' => $admin->id]);
+                $version = CourseVersion::forceCreate([
+                    'course_id' => $course->id, 'version_number' => 1, 'state' => 'draft',
+                    'title' => 'Course Keamanan E2E', 'description' => 'Perjalanan belajar aman untuk validasi browser.',
+                    'learning_objectives' => ['Mengenali risiko', 'Menerapkan respons aman'],
+                    'estimated_duration_minutes' => 15, 'created_by' => $admin->id,
+                ]);
+                $module = CourseModule::forceCreate(['course_version_id' => $version->id, 'title' => 'Fondasi Keamanan', 'description' => 'Materi inti.', 'position' => 1]);
+
+                $article = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'article', 'title' => 'Kenali Risiko', 'position' => 1, 'is_required' => true, 'estimated_duration_seconds' => 60]);
+                ArticleContent::forceCreate(['learning_item_id' => $article->id, 'content_html' => '<h2>Kenali risiko digital</h2><p>Periksa pengirim, tautan, dan konteks sebelum bertindak.</p>']);
+
+                $videoBytes = 'course-e2e-private-video';
+                $videoKey = 'course-media/'.$version->id.'/course-e2e.mp4';
+                $posterKey = 'course-media/'.$version->id.'/course-e2e.png';
+                $captionKey = 'course-media/'.$version->id.'/course-e2e.vtt';
+                Storage::disk('private')->put($videoKey, $videoBytes);
+                Storage::disk('private')->put($posterKey, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
+                Storage::disk('private')->put($captionKey, "WEBVTT\n\n00:00.000 --> 00:02.000\nPraktik keamanan yang baik.\n");
+                $asset = fn (string $kind, string $key, string $mime, string $name): MediaAsset => MediaAsset::forceCreate([
+                    'course_version_id' => $version->id, 'kind' => $kind, 'storage_disk' => 'private', 'storage_key' => $key,
+                    'mime_type' => $mime, 'byte_size' => Storage::disk('private')->size($key),
+                    'sha256' => hash('sha256', Storage::disk('private')->get($key)), 'original_filename' => $name, 'created_by' => $admin->id,
+                ]);
+                $videoAsset = $asset('video', $videoKey, 'video/mp4', 'course-e2e.mp4');
+                $posterAsset = $asset('poster', $posterKey, 'image/png', 'course-e2e.png');
+                $captionAsset = $asset('caption', $captionKey, 'text/vtt', 'course-e2e.vtt');
+                $video = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'video', 'title' => 'Respons Aman', 'position' => 2, 'is_required' => true, 'estimated_duration_seconds' => 10]);
+                VideoContent::forceCreate(['learning_item_id' => $video->id, 'source_type' => 'private', 'media_asset_id' => $videoAsset->id, 'poster_media_asset_id' => $posterAsset->id, 'duration_seconds' => 10]);
+                VideoCaptionTrack::forceCreate(['video_learning_item_id' => $video->id, 'language_code' => 'id', 'label' => 'Bahasa Indonesia', 'source_type' => 'uploaded', 'media_asset_id' => $captionAsset->id, 'is_default' => true]);
+
+                $quizItem = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'quiz', 'title' => 'Evaluasi Akhir', 'position' => 3, 'is_required' => true, 'estimated_duration_seconds' => 120]);
+                $quiz = Quiz::forceCreate(['training_module_id' => null, 'course_version_id' => $version->id, 'purpose' => null, 'title' => 'Evaluasi Akhir', 'passing_score' => 100, 'duration_minutes' => 5, 'is_active' => true]);
+                $quiz->questions()->create(['position' => 1, 'question' => 'Apa langkah pertama saat menerima tautan mencurigakan?', 'options' => ['Klik segera', 'Verifikasi pengirim dan laporkan'], 'correct_index' => 1, 'explanation' => 'Verifikasi mencegah interaksi dengan tautan berbahaya.']);
+                QuizPlacement::forceCreate(['learning_item_id' => $quizItem->id, 'quiz_id' => $quiz->id, 'purpose' => 'posttest', 'base_attempt_limit' => 1, 'learner_instructions' => 'Selesaikan evaluasi untuk menutup Course.']);
+
+                DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+                DB::statement('SET CONSTRAINTS ALL DEFERRED');
+                $version->forceFill(['state' => 'published', 'published_by' => $admin->id, 'published_at' => now()])->save();
+                $course->forceFill(['current_published_version_id' => $version->id])->save();
+
+                return $course;
+            });
+        }
+
+        $package = Package::where('slug', 'pro')->sole();
+        $package->courses()->syncWithoutDetaching([$course->id => ['created_by' => $admin->id, 'created_at' => now()]]);
+        $existingAssignment = $course->assignments()->where('learner_id', $existingLearner->id)->first();
+        if ($existingAssignment === null) {
+            $existingAssignment = app(CourseAssignmentService::class)->create($admin, $existingLearner->id, $course->id);
+        }
+        $version = $course->currentPublishedVersion()->sole();
+        $items = LearningItem::query()->join('course_modules', 'course_modules.id', '=', 'learning_items.course_module_id')->where('course_modules.course_version_id', $version->id)->pluck('learning_items.id', 'learning_items.type');
+
+        $metadata = [
+            'adminEmail' => $admin->email,
+            'learnerEmail' => $learner->email,
+            'password' => 'password',
+            'courseId' => $course->id,
+            'existingAssignmentId' => $existingAssignment->id,
+            'articleItemId' => $items['article'],
+            'videoItemId' => $items['video'],
+            'quizItemId' => $items['quiz'],
+        ];
+        $directory = base_path('tests/e2e/.fixtures');
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        file_put_contents($directory.'/course.json', json_encode($metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+        $this->info('Course E2E fixture ready and repeatable.');
+
+        return static::SUCCESS;
+    }
+}

@@ -106,4 +106,19 @@ class CourseLearningController extends Controller
 
         return response()->json($result);
     }
+
+    public function completeVideoForE2e(Request $request, CourseAssignment $courseAssignment, int $item): JsonResponse
+    {
+        abort_unless(app()->environment('e2e') && config('database.connections.'.config('database.default').'.database') === 'awareness_e2e', 404);
+        $session = $this->videoPlayback->createSession($request->user(), $courseAssignment, $item);
+        $this->videoPlayback->recordEvent($request->user(), $courseAssignment, $item, $session->id, [
+            'sequence' => 1, 'from_seconds' => 0, 'to_seconds' => 0, 'client_elapsed_ms' => 0, 'player_state' => 'playing',
+        ]);
+        $session->fresh()->forceFill(['last_server_received_at' => now()->subSeconds(10)])->save();
+        $result = $this->videoPlayback->recordEvent($request->user(), $courseAssignment, $item, $session->id, [
+            'sequence' => 2, 'from_seconds' => 0, 'to_seconds' => 9, 'client_elapsed_ms' => 9000, 'player_state' => 'ended',
+        ]);
+
+        return response()->json($result);
+    }
 }

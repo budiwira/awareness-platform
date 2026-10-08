@@ -436,6 +436,9 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::post('/courses/{courseAssignment}/items/{item}/complete', [UserCourseLearningController::class, 'completeArticle'])->whereNumber('item')->name('courses.items.complete');
             Route::post('/courses/{courseAssignment}/items/{item}/video/session', [UserCourseLearningController::class, 'startVideoSession'])->whereNumber('item')->name('courses.items.video.session');
             Route::post('/courses/{courseAssignment}/items/{item}/video/events', [UserCourseLearningController::class, 'storeVideoEvent'])->whereNumber('item')->middleware('throttle:course-video-progress')->name('courses.items.video.events');
+            if (app()->environment('e2e')) {
+                Route::post('/courses/{courseAssignment}/items/{item}/video/e2e-complete', [UserCourseLearningController::class, 'completeVideoForE2e'])->whereNumber('item')->name('courses.items.video.e2e-complete');
+            }
             Route::post('/courses/{courseAssignment}/items/{item}/quiz/start', [UserCourseQuizController::class, 'start'])->whereNumber('item')->name('courses.items.quiz.start');
             Route::get('/courses/{courseAssignment}/items/{item}/quiz/attempts/{attempt}', [UserCourseQuizController::class, 'attempt'])->whereNumber(['item', 'attempt'])->name('courses.items.quiz.attempt');
             Route::post('/courses/{courseAssignment}/items/{item}/quiz/attempts/{attempt}/submit', [UserCourseQuizController::class, 'submit'])->whereNumber(['item', 'attempt'])->name('courses.items.quiz.submit');
