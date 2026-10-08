@@ -7,6 +7,7 @@ use App\Models\CourseVideoPlaybackSession;
 use App\Models\CourseVideoProgress;
 use App\Models\User;
 use App\Models\VideoContent;
+use App\Support\Course\VideoTelemetryEvaluation;
 use App\Support\Course\WatchedRangeSet;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -71,7 +72,16 @@ class CourseVideoPlaybackService
             $fromMs = $this->secondsToMilliseconds($event['from_seconds'], $durationMs);
             $toMs = $this->secondsToMilliseconds($event['to_seconds'], $durationMs);
             $now = $this->databaseNow();
-            $credited = $this->mayCredit($session, $event, $fromMs, $toMs, $now);
+            $credited = VideoTelemetryEvaluation::mayCredit(
+                $event['player_state'],
+                $event['client_elapsed_ms'],
+                $fromMs,
+                $toMs,
+                $session->last_position_ms,
+                $session->last_client_elapsed_ms,
+                $session->last_server_received_at === null ? null : $this->milliseconds($session->last_server_received_at),
+                $this->milliseconds($now),
+            );
 
             $session->forceFill([
                 'last_sequence' => $event['sequence'],
@@ -131,28 +141,9 @@ class CourseVideoPlaybackService
         return $video;
     }
 
-    /** @param array{sequence: int, from_seconds: float|int, to_seconds: float|int, client_elapsed_ms: int, player_state: string} $event */
-    private function mayCredit(CourseVideoPlaybackSession $session, array $event, int $fromMs, int $toMs, \DateTimeInterface $receivedAt): bool
+    private function milliseconds(\DateTimeInterface $date): int
     {
-        if (! in_array($event['player_state'], ['playing', 'ended'], true)
-            || $session->last_position_ms === null
-            || $session->last_client_elapsed_ms === null
-            || $session->last_server_received_at === null
-            || $event['client_elapsed_ms'] <= $session->last_client_elapsed_ms
-            || $toMs <= $fromMs) {
-            return false;
-        }
-
-        $spanMs = $toMs - $fromMs;
-        $clientDeltaMs = $event['client_elapsed_ms'] - $session->last_client_elapsed_ms;
-        $serverDeltaMs = (int) $session->last_server_received_at->diffInMilliseconds($receivedAt);
-        $rate = (float) config('course_video.max_playback_rate');
-        $timingTolerance = (int) config('course_video.timing_tolerance_ms');
-
-        return abs($fromMs - $session->last_position_ms) <= (int) config('course_video.position_tolerance_ms')
-            && $spanMs <= (int) config('course_video.max_event_span_ms')
-            && $spanMs <= (int) floor($clientDeltaMs * $rate) + $timingTolerance
-            && $spanMs <= (int) floor($serverDeltaMs * $rate) + $timingTolerance;
+        return ((int) $date->format('U') * 1000) + (int) $date->format('v');
     }
 
     private function secondsToMilliseconds(float|int $seconds, int $durationMs): int
