@@ -24,6 +24,71 @@ const orderedItems = computed(() => props.runtime.modules.flatMap((module) => mo
 const currentIndex = computed(() => orderedItems.value.findIndex((item) => item.id === props.runtime.requested_item?.id));
 const previousItem = computed(() => orderedItems.value.slice(0, currentIndex.value).reverse().find((item) => item.accessible) ?? null);
 const nextItem = computed(() => orderedItems.value.slice(currentIndex.value + 1).find((item) => item.accessible) ?? null);
+const quiz = computed(() => props.runtime.requested_item?.type === 'quiz' ? props.runtime.requested_item.quiz : null);
+const quizAttempt = ref(null);
+const quizResult = ref(null);
+const quizReview = ref(null);
+const quizError = ref('');
+const quizBusy = ref(false);
+const currentQuestion = ref(0);
+const answers = ref({});
+const remainingSeconds = ref(null);
+
+const syncQuizTimer = () => {
+    if (!quizAttempt.value?.deadline_at) {
+        remainingSeconds.value = null;
+        return;
+    }
+    remainingSeconds.value = Math.max(0, Math.floor((new Date(quizAttempt.value.deadline_at).getTime() - Date.now()) / 1000));
+};
+const timerLabel = computed(() => {
+    if (remainingSeconds.value === null) return 'Tanpa batas waktu';
+    const minutes = Math.floor(remainingSeconds.value / 60).toString().padStart(2, '0');
+    const seconds = (remainingSeconds.value % 60).toString().padStart(2, '0');
+    return `${minutes}:${seconds}`;
+});
+const startQuiz = async () => {
+    quizBusy.value = true;
+    quizError.value = '';
+    try {
+        const { data } = await axios.post(route('user.courses.items.quiz.start', [props.runtime.assignment.id, props.runtime.requested_item.id]));
+        quizAttempt.value = data;
+        answers.value = Object.fromEntries(data.questions.filter((question) => question.answer !== null).map((question) => [question.id, question.answer]));
+        currentQuestion.value = 0;
+        syncQuizTimer();
+    } catch (error) {
+        quizError.value = error.response?.data?.message ?? 'Attempt Quiz tidak dapat dimulai.';
+    } finally {
+        quizBusy.value = false;
+    }
+};
+const submitQuiz = async () => {
+    if (!window.confirm('Kirim jawaban Quiz sekarang? Jawaban tidak dapat diubah setelah dikirim.')) return;
+    quizBusy.value = true;
+    quizError.value = '';
+    try {
+        const { data } = await axios.post(route('user.courses.items.quiz.submit', [props.runtime.assignment.id, props.runtime.requested_item.id, quizAttempt.value.attempt_id]), { answers: answers.value });
+        quizResult.value = data;
+        quizAttempt.value = null;
+    } catch (error) {
+        quizError.value = error.response?.data?.message ?? 'Jawaban Quiz tidak dapat dikirim.';
+    } finally {
+        quizBusy.value = false;
+    }
+};
+const loadQuizReview = async (attemptId = quizResult.value?.attempt_id ?? quiz.value?.passed_attempt_id) => {
+    quizBusy.value = true;
+    quizError.value = '';
+    try {
+        const { data } = await axios.get(route('user.courses.items.quiz.review', [props.runtime.assignment.id, props.runtime.requested_item.id, attemptId]));
+        quizReview.value = data;
+        quizResult.value = null;
+    } catch (error) {
+        quizError.value = error.response?.data?.message ?? 'Review Quiz tidak dapat dibuka.';
+    } finally {
+        quizBusy.value = false;
+    }
+};
 
 let sequence = 0;
 let lastPosition = 0;
@@ -31,6 +96,7 @@ let sessionStartedAt = 0;
 let heartbeatTimer = null;
 let sessionPromise = null;
 let eventQueue = Promise.resolve();
+let quizTimer = null;
 
 const videoRouteArgs = () => [props.runtime.assignment.id, props.runtime.requested_item.id];
 const stopHeartbeat = () => {
@@ -116,7 +182,10 @@ const handleVisibility = () => {
     }
 };
 
-onMounted(() => document.addEventListener('visibilitychange', handleVisibility));
+onMounted(() => {
+    document.addEventListener('visibilitychange', handleVisibility);
+    quizTimer = window.setInterval(syncQuizTimer, 1000);
+});
 watch(() => props.runtime.requested_item?.id, () => {
     stopHeartbeat();
     sessionId.value = null;
@@ -127,10 +196,16 @@ watch(() => props.runtime.requested_item?.id, () => {
     sessionStartedAt = 0;
     sessionPromise = null;
     eventQueue = Promise.resolve();
+    quizAttempt.value = null;
+    quizResult.value = null;
+    quizReview.value = null;
+    quizError.value = '';
+    answers.value = {};
 });
 onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', handleVisibility);
     stopHeartbeat();
+    if (quizTimer !== null) window.clearInterval(quizTimer);
 });
 </script>
 
@@ -256,6 +331,76 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
                 </article>
+                <article v-else-if="runtime.requested_item?.type === 'quiz'" class="card overflow-hidden fade-in">
+                    <div class="flex flex-wrap items-start justify-between gap-3 border-b b-line p-6 sm:px-8">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wide t-muted">Quiz {{ quiz.purpose.replaceAll('_', ' ') }}</p>
+                            <h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
+                            <p v-if="quiz.instructions" class="mt-2 text-sm leading-6 t-muted">{{ quiz.instructions }}</p>
+                        </div>
+                        <BaseBadge :variant="quiz.status === 'passed' ? 'success' : quiz.status === 'needs_attention' ? 'warning' : 'neutral'">
+                            {{ quiz.status === 'passed' ? 'Lulus' : quiz.status === 'needs_attention' ? 'Perlu perhatian' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}
+                        </BaseBadge>
+                    </div>
+
+                    <div class="space-y-6 p-6 sm:p-8">
+                        <div class="grid gap-3 text-sm sm:grid-cols-3">
+                            <div class="quiz-stat"><span class="t-muted">Nilai lulus</span><strong class="tabular-nums t-ink">{{ quiz.passing_score }}</strong></div>
+                            <div class="quiz-stat"><span class="t-muted">Pertanyaan</span><strong class="tabular-nums t-ink">{{ quiz.question_count }}</strong></div>
+                            <div class="quiz-stat"><span class="t-muted">Attempt tersisa</span><strong class="tabular-nums t-ink">{{ quizResult?.attempts_remaining ?? quiz.attempts_remaining }} / {{ quizResult?.attempt_limit ?? quiz.attempt_limit }}</strong></div>
+                        </div>
+
+                        <div v-if="quizError" class="rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ quizError }}</div>
+                        <div v-if="quiz.status === 'needs_attention' && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--warn); background: var(--warn-bg)">
+                            <h3 class="font-display font-semibold t-ink">Quiz memerlukan perhatian</h3>
+                            <p class="mt-2 text-sm leading-6 t-muted">Batas attempt telah habis. Hubungi Admin Organisasi untuk evaluasi dan satu attempt tambahan.</p>
+                        </div>
+
+                        <div v-if="quizAttempt" class="space-y-5">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <p class="text-sm font-semibold t-ink">Pertanyaan {{ currentQuestion + 1 }} dari {{ quizAttempt.questions.length }}</p>
+                                <span class="rounded-full border px-3 py-1 text-sm font-semibold tabular-nums b-line t-ink" aria-live="polite">{{ timerLabel }}</span>
+                            </div>
+                            <fieldset v-if="quizAttempt.questions[currentQuestion]" class="space-y-3">
+                                <legend class="font-display text-lg font-semibold leading-7 t-ink">{{ quizAttempt.questions[currentQuestion].question }}</legend>
+                                <label v-for="(option, optionIndex) in quizAttempt.questions[currentQuestion].options" :key="optionIndex" class="quiz-option">
+                                    <input v-model="answers[quizAttempt.questions[currentQuestion].id]" type="radio" :name="`question-${quizAttempt.questions[currentQuestion].id}`" :value="optionIndex" class="h-4 w-4" style="accent-color: var(--brand)">
+                                    <span>{{ option }}</span>
+                                </label>
+                            </fieldset>
+                            <div class="flex flex-wrap justify-between gap-3 border-t b-line pt-5">
+                                <button type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="currentQuestion === 0" @click="currentQuestion--">Sebelumnya</button>
+                                <button v-if="currentQuestion < quizAttempt.questions.length - 1" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" @click="currentQuestion++">Berikutnya</button>
+                                <button v-else type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="submitQuiz">{{ quizBusy ? 'Mengirim jawabanâ€¦' : 'Kirim Quiz' }}</button>
+                            </div>
+                        </div>
+
+                        <div v-else-if="quizResult" class="rounded-2xl border p-5 b-line" aria-live="polite">
+                            <h3 class="font-display text-lg font-semibold t-ink">{{ quizResult.passed ? 'Quiz lulus' : 'Quiz belum lulus' }}</h3>
+                            <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? 'â€”' }}</strong>. {{ quizResult.message }}</p>
+                            <div class="mt-5 flex flex-wrap gap-3">
+                                <button v-if="quizResult.passed" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka reviewâ€¦' : 'Tinjau jawaban' }}</button>
+                                <button v-else-if="quizResult.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attemptâ€¦' : 'Coba lagi' }}</button>
+                            </div>
+                        </div>
+
+                        <div v-else-if="quizReview" class="space-y-4">
+                            <div v-for="(question, index) in quizReview.questions" :key="index" class="rounded-2xl border p-5 b-line">
+                                <h3 class="font-semibold t-ink">{{ index + 1 }}. {{ question.question }}</h3>
+                                <p class="mt-2 text-sm" :style="{ color: question.correct ? 'var(--ok)' : 'var(--danger)' }">{{ question.correct ? 'Jawaban Anda benar.' : 'Jawaban Anda belum tepat.' }}</p>
+                                <p class="mt-2 text-sm t-muted">Jawaban benar: <strong class="t-ink">{{ question.options[question.correct_index] }}</strong></p>
+                                <p v-if="question.explanation" class="mt-2 text-sm leading-6 t-muted">{{ question.explanation }}</p>
+                            </div>
+                        </div>
+
+                        <div v-else class="flex flex-wrap gap-3">
+                            <button v-if="quiz.status !== 'passed' && quiz.status !== 'needs_attention' && quiz.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">
+                                {{ quizBusy ? 'Menyiapkan attemptâ€¦' : quiz.active_attempt_id ? 'Lanjutkan attempt' : 'Mulai Quiz' }}
+                            </button>
+                            <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka reviewâ€¦' : 'Tinjau jawaban lulus' }}</button>
+                        </div>
+                    </div>
+                </article>
                 <div v-else-if="runtime.requested_item" class="card p-8 text-center fade-in">
                     <h2 class="font-display text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
                     <p class="mt-2 text-sm t-muted">Runtime {{ runtime.requested_item.type }} akan tersedia pada fase berikutnya.</p>
@@ -275,5 +420,10 @@ onBeforeUnmount(() => {
 a.course-item-link:hover { background: var(--surface-2); color: var(--ink); } a.course-item-link:active { transform: scale(.99); } a.course-item-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .course-item-current { background: var(--brand-soft); color: var(--brand-chip-text); }
 .video-stage { background: var(--ink); }
+.quiz-stat { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid var(--line); border-radius: 1rem; padding: .85rem 1rem; background: var(--surface-2); }
+.quiz-option { display: flex; min-height: 44px; cursor: pointer; align-items: center; gap: .75rem; border: 1px solid var(--line); border-radius: 1rem; padding: .8rem 1rem; color: var(--ink); transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease; }
+.quiz-option:hover { border-color: var(--brand); background: var(--brand-soft); }
+.quiz-option:active { transform: scale(.995); }
+.quiz-option:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .course-item-link, .video-stage * { transition: none !important; } }
 </style>

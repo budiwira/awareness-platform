@@ -157,6 +157,7 @@ const menus = computed(() => {
                 { label: 'Dashboard', route: 'tenant.dashboard' },
                 { label: 'Pengguna', route: 'tenant.users.index' },
                 { label: 'Penugasan Pelatihan', route: 'tenant.assignments.index' },
+                { label: 'Course Perlu Perhatian', route: 'tenant.course-assignments.needs-attention' },
             ]},
             { section: 'Simulasi', items: [
                 { label: 'Phishing', route: 'tenant.phishing.index', locked: !entitlements?.features?.includes('phishing') },
