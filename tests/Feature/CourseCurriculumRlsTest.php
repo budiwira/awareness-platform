@@ -20,13 +20,13 @@ function curriculumAppPdo(): PDO
     );
 }
 
-test('curriculum RLS adds learner reads only for Article runtime tables', function () {
+test('curriculum RLS adds learner reads only for Article and Video runtime tables', function () {
     $expected = [
         'learning_items' => ['learning_items_assigned_learner_select', 'learning_items_platform_authoring'],
         'article_contents' => ['article_contents_assigned_learner_select', 'article_contents_platform_authoring'],
         'media_assets' => ['media_assets_assigned_learner_select', 'media_assets_platform_authoring'],
-        'video_contents' => ['video_contents_platform_authoring'],
-        'video_caption_tracks' => ['video_caption_tracks_platform_authoring'],
+        'video_contents' => ['video_contents_assigned_learner_select', 'video_contents_platform_authoring'],
+        'video_caption_tracks' => ['video_caption_tracks_assigned_learner_select', 'video_caption_tracks_platform_authoring'],
         'quiz_placements' => ['quiz_placements_platform_authoring'],
     ];
 
