@@ -58,6 +58,7 @@ async function globalSetup(config: FullConfig) {
   for (const unsafeEnv of [
     { ...E2E_ENV, APP_ENV: 'production' },
     { ...E2E_ENV, DB_DATABASE: 'awareness_testing' },
+    { ...E2E_ENV, DB_DATABASE: 'awareness_dev' },
   ]) {
     let courseGuardRefused = false;
     try {

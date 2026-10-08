@@ -251,3 +251,10 @@ test('Video progress endpoint is rate limited per learner assignment item and se
     }
     $this->postJson($route, $payload)->assertTooManyRequests();
 });
+
+test('E2E Video completion helper is not registered in the testing environment', function () {
+    expect(app()->environment())->toBe('testing')
+        ->and(Route::has('user.courses.items.video.e2e-complete'))->toBeFalse();
+
+    $this->post('/me/courses/1/items/1/video/e2e-complete')->assertNotFound();
+});
