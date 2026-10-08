@@ -14,6 +14,6 @@ defineProps({
             </svg>
         </slot>
         <h3 v-if="title" class="mb-1 font-semibold" style="color: var(--ink)">{{ title }}</h3>
-        <p>{{ message }}</p>
+        <p style="color: var(--ink)">{{ message }}</p>
     </div>
 </template>

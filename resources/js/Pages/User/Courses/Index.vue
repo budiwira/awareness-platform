@@ -58,7 +58,7 @@ const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'n
                     <svg class="ml-2 h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 12h14m-6-6 6 6-6 6" /></svg>
                 </Link>
                 <Link v-if="assignment.certificate_available" :href="route('user.courses.certificate', assignment.id)" class="btn btn-secondary w-full justify-center focus-visible:outline-none focus-visible:ring-2">Lihat sertifikat</Link>
-                <p v-else class="rounded-xl px-4 py-3 text-sm t-muted" style="background: var(--surface-2)">Akses belajar sedang dijeda. Progres tetap tersimpan.</p>
+                <p v-else class="rounded-xl px-4 py-3 text-sm t-ink" style="background: var(--surface-2)">Akses belajar sedang dijeda. Progres tetap tersimpan.</p>
             </article>
         </div>
         <div v-else class="card mt-6 fade-in"><EmptyState title="Belum ada Course" message="Course yang ditugaskan admin organisasi akan muncul di sini." /></div>

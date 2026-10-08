@@ -407,7 +407,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div v-else-if="runtime.assignment.status === 'completed'" class="card p-8 text-center fade-in">
                     <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl" style="background: var(--brand-soft); color: var(--brand)"><svg class="h-7 w-7" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg></div>
-                    <p class="mt-6 text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--brand)">Course selesai</p>
+                    <p class="mt-6 text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--brand-contrast)">Course selesai</p>
                     <h2 class="font-display mt-2 text-2xl font-semibold t-ink">Selamat, {{ runtime.learner_name }}</h2>
                     <p class="mx-auto mt-3 max-w-xl text-sm leading-6 t-muted">Anda telah menyelesaikan seluruh materi wajib {{ runtime.course.title }} pada {{ formatDate(runtime.assignment.completed_at) }}. Materi tetap dapat ditinjau melalui kurikulum.</p>
                     <Link v-if="runtime.certificate_available" :href="route('user.courses.certificate', runtime.assignment.id)" class="btn btn-primary mt-6">Lihat sertifikat</Link>

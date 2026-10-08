@@ -55,7 +55,7 @@ const assign = () => form.post(route('tenant.course-assignments.store'), {
             <EmptyState v-if="!assignments.length" title="Belum ada penugasan yang cocok" message="Ubah filter atau tugaskan Course kepada learner aktif." />
             <div v-else class="overflow-x-auto" role="region" tabindex="0" aria-label="Daftar penugasan Course">
                 <table class="min-w-[960px] w-full text-left text-sm">
-                    <thead style="background: var(--surface-2)"><tr class="t-muted"><th class="px-5 py-3">Learner</th><th class="px-5 py-3">Course</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Progres</th><th class="px-5 py-3">Ditugaskan</th><th class="px-5 py-3 text-right">Tindakan</th></tr></thead>
+                    <thead style="background: var(--surface-2)"><tr class="t-ink"><th class="px-5 py-3">Learner</th><th class="px-5 py-3">Course</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Progres</th><th class="px-5 py-3">Ditugaskan</th><th class="px-5 py-3 text-right">Tindakan</th></tr></thead>
                     <tbody class="divide-y b-line">
                         <tr v-for="assignment in assignments" :key="assignment.id">
                             <td class="px-5 py-4"><div class="font-medium t-ink">{{ assignment.learner.name }}</div><div class="text-xs t-muted">{{ assignment.learner.email }}</div></td>
