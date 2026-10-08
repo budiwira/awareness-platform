@@ -2,6 +2,8 @@
 
 use App\Enums\TtxSessionStatus;
 use App\Models\Tenant;
+use App\Models\Package;
+use App\Models\Subscription;
 use App\Models\TtxExercise;
 use App\Models\TtxInject;
 use App\Models\TtxSession;
@@ -19,6 +21,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 function ttxPreparationFixture(): array
 {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $exercise = TtxExercise::create([
         'tenant_id' => $tenant->id,
@@ -71,6 +74,25 @@ test('inactive tenant admin cannot access the sessions index', function () {
     $this->actingAs($admin->fresh())
         ->get(route('tenant.ttx.sessions.index'))
         ->assertForbidden();
+});
+
+test('expired trial cannot continue an existing TTX session mutation', function () {
+    [$tenant, $admin, , $session] = ttxPreparationFixture();
+    Subscription::where('tenant_id', $tenant->id)->delete();
+    Subscription::create([
+        'tenant_id' => $tenant->id,
+        'package_id' => Package::where('slug', 'trial')->sole()->id,
+        'kind' => 'trial',
+        'status' => 'active',
+        'started_at' => now()->subDays(15),
+        'ends_at' => now()->subSecond(),
+    ]);
+
+    $this->actingAs($admin)
+        ->postJson(route('tenant.ttx.sessions.ready', $session))
+        ->assertForbidden();
+
+    expect($session->fresh()->status)->toBe(TtxSessionStatus::Draft);
 });
 
 test('sessions index returns only current tenant sessions', function () {

@@ -46,6 +46,7 @@ function ttxSemanticPhases(): array
 function ttxSemanticFixture(?array $capabilityCodes = null): array
 {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $otherAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $participant = User::factory()->create(['tenant_id' => $tenant->id, 'name' => 'Editor Satu']);

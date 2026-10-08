@@ -2,6 +2,9 @@
 
 use App\Models\TtxExercise;
 use App\Models\TtxPlaybook;
+use App\Models\Package;
+use App\Models\Subscription;
+use App\Models\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -63,4 +66,28 @@ function attachTtxTestPlaybook(TtxExercise $exercise): TtxExercise
     $exercise->update(['playbook_id' => $playbook->id]);
 
     return $exercise->fresh();
+}
+
+function grantTtxTestEntitlement(Tenant $tenant): Subscription
+{
+    $package = Package::firstOrCreate(
+        ['slug' => 'test-ttx-package'],
+        [
+            'name' => 'Test TTX Package',
+            'price_monthly' => 0,
+            'max_users' => 100,
+            'features' => ['ttx'],
+            'includes_all_modules' => false,
+            'is_active' => true,
+            'is_free' => false,
+        ]
+    );
+
+    return Subscription::create([
+        'tenant_id' => $tenant->id,
+        'package_id' => $package->id,
+        'kind' => 'standard',
+        'status' => 'active',
+        'started_at' => now()->subMinute(),
+    ]);
 }

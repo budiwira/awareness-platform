@@ -12,6 +12,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 function preparationP2Fixture(): array
 {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $exercise = TtxExercise::create(['tenant_id' => $tenant->id, 'title' => 'Latihan', 'scenario' => 'SECRET SCENARIO']);
     $exercise = attachTtxTestPlaybook($exercise);

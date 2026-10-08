@@ -14,6 +14,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 function reconciliationFixture(int $injects = 2): array
 {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $creator = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $otherAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $learner = User::factory()->create(['tenant_id' => $tenant->id]);

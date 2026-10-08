@@ -12,6 +12,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 function finalBFixture(): array
 {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $participant = User::factory()->create(['tenant_id' => $tenant->id, 'name' => 'Anggota SOC']);
     $teammate = User::factory()->create(['tenant_id' => $tenant->id, 'name' => 'Rekan SOC']);

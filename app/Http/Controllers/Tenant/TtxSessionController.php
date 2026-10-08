@@ -78,6 +78,7 @@ class TtxSessionController extends Controller
     public function assign(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('assign', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate(['user_id' => ['required', 'integer'], 'team_id' => ['required', 'integer']]);
         $participant = User::whereKey($data['user_id'])->firstOrFail();
         $team = TtxSessionTeam::whereKey($data['team_id'])->firstOrFail();
@@ -93,6 +94,7 @@ class TtxSessionController extends Controller
     public function storeTeam(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('assign', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120', 'not_regex:/^\s*$/'],
             'description' => ['nullable', 'string', 'max:1000'],
@@ -105,6 +107,7 @@ class TtxSessionController extends Controller
     public function removeTeam(Request $request, TtxSession $session, int $team, TtxSessionService $service)
     {
         Gate::authorize('assign', $session);
+        $this->requireActiveTtxEntitlement($request);
         $service->removeTeam($request->user(), $session, $team);
 
         return response()->json($service->preparationReadModel($request->user(), $session->fresh()));
@@ -113,6 +116,7 @@ class TtxSessionController extends Controller
     public function updateTeamResponsibilities(Request $request, TtxSession $session, int $team, TtxSessionService $service)
     {
         Gate::authorize('assign', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate([
             'responsibilities' => ['nullable', 'string', 'max:5000'],
         ]);
@@ -124,6 +128,7 @@ class TtxSessionController extends Controller
     public function storeResponsibilityAssignment(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('assign', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate([
             'team_id' => ['required', 'integer'],
             'playbook_phase_key' => ['required', 'string', 'max:100', 'regex:/^[a-z][a-z0-9_]+$/'],
@@ -143,6 +148,7 @@ class TtxSessionController extends Controller
     public function updateResponsibilityAssignment(Request $request, TtxSession $session, int $assignment, TtxSessionService $service)
     {
         Gate::authorize('assign', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate([
             'role' => ['required', 'string', Rule::in(['primary', 'support'])],
             'team_id' => ['sometimes', 'required', 'integer'],
@@ -156,6 +162,7 @@ class TtxSessionController extends Controller
     public function removeResponsibilityAssignment(Request $request, TtxSession $session, int $assignment, TtxSessionService $service)
     {
         Gate::authorize('assign', $session);
+        $this->requireActiveTtxEntitlement($request);
         $service->removeResponsibilityAssignment($request->user(), $session, $assignment);
 
         return response()->json($service->preparationReadModel($request->user(), $session->fresh()));
@@ -164,6 +171,7 @@ class TtxSessionController extends Controller
     public function remove(Request $request, TtxSession $session, int $participant, TtxSessionService $service)
     {
         Gate::authorize('prepare', $session);
+        $this->requireActiveTtxEntitlement($request);
         $service->removeParticipant($request->user(), $session, $participant);
 
         return response()->json($service->preparationReadModel($request->user(), $session->fresh()));
@@ -172,6 +180,7 @@ class TtxSessionController extends Controller
     public function ready(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('prepare', $session);
+        $this->requireActiveTtxEntitlement($request);
         $session = $service->markReady($request->user(), $session);
 
         return response()->json($service->preparationReadModel($request->user(), $session));
@@ -180,6 +189,7 @@ class TtxSessionController extends Controller
     public function start(TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('start', $session);
+        $this->requireActiveTtxEntitlement(request());
 
         return response()->json($service->readModel(request()->user(), $service->start(request()->user(), $session)));
     }
@@ -187,6 +197,7 @@ class TtxSessionController extends Controller
     public function advance(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('advance', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate(['confirm_incomplete' => ['sometimes', 'boolean']]);
 
         return response()->json($service->advanceInject(
@@ -253,6 +264,7 @@ class TtxSessionController extends Controller
     public function updateEvaluation(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('debrief', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate([
             'evaluations' => ['required', 'array', 'min:1', 'max:6'],
             'evaluations.*.dimension' => ['required', 'string', 'distinct', Rule::in(array_keys(TtxSessionService::EVALUATION_DIMENSIONS))],
@@ -268,6 +280,7 @@ class TtxSessionController extends Controller
     public function storeActionItem(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('debrief', $session);
+        $this->requireActiveTtxEntitlement($request);
         $item = $service->createActionItem($request->user(), $session, $this->validateActionItem($request));
 
         return response()->json($item, 201);
@@ -277,6 +290,7 @@ class TtxSessionController extends Controller
     {
         Gate::authorize('debrief', $session);
         abort_unless($actionItem->session_id === $session->id, 404);
+        $this->requireActiveTtxEntitlement($request);
         $item = $service->updateActionItem($request->user(), $session, $actionItem, $this->validateActionItem($request));
 
         return response()->json($item);
@@ -285,6 +299,7 @@ class TtxSessionController extends Controller
     public function updateAfterActionSummary(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('debrief', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate([
             'overall_summary' => ['required', 'string', 'max:10000'],
             'strengths' => ['required', 'string', 'max:10000'],
@@ -299,6 +314,7 @@ class TtxSessionController extends Controller
     public function complete(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('debrief', $session);
+        $this->requireActiveTtxEntitlement($request);
         $completed = $service->complete($request->user(), $session);
 
         return response()->json($service->debriefReadModel($request->user(), $completed));
@@ -307,6 +323,7 @@ class TtxSessionController extends Controller
     public function storeResponse(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('respond', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate($this->responseRules($session, true));
         $response = $service->storeResponse($request->user(), $session, (int) $data['session_inject_id'], $data);
 
@@ -317,6 +334,7 @@ class TtxSessionController extends Controller
     {
         abort_unless($response->session_id === $session->id, 404);
         Gate::authorize('respond', $session);
+        $this->requireActiveTtxEntitlement($request);
         $data = $request->validate($this->responseRules($session, false));
         $updated = $service->updateResponse($request->user(), $session, $response->id, (int) $data['expected_revision'], $data);
 
@@ -335,6 +353,17 @@ class TtxSessionController extends Controller
             'playbook_phase_key' => ['nullable', 'string', 'max:100', 'regex:/^[a-z][a-z0-9_]+$/'],
             'category' => ['nullable', 'string', Rule::in(['corrective_action', 'playbook_improvement'])],
         ]);
+    }
+
+    private function requireActiveTtxEntitlement(Request $request): void
+    {
+        $tenant = $request->user()?->tenant;
+
+        abort_unless(
+            $tenant && app(TenantEntitlement::class)->hasFeature($tenant, 'ttx'),
+            403,
+            'Fitur Tabletop tidak tersedia untuk langganan organisasi Anda.'
+        );
     }
 
     private function responseRules(TtxSession $session, bool $creating): array

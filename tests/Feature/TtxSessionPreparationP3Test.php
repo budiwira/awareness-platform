@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Gate;
 function preparationP3Fixture(): array
 {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $facilitator = $admin;
     $participant = User::factory()->create(['tenant_id' => $tenant->id]);
