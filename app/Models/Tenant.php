@@ -37,6 +37,7 @@ class Tenant extends Model
         return $this->hasMany(User::class);
     }
 
+    /** @return HasMany<Subscription, $this> */
     public function subscriptions(): HasMany
     {
         return $this->hasMany(Subscription::class);

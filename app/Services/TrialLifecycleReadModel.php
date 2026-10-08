@@ -26,9 +26,11 @@ class TrialLifecycleReadModel
     public function forTenant(Tenant $tenant): array
     {
         $now = now();
-        $current = $tenant->currentSubscription()?->loadMissing('package');
-        $trial = $tenant->subscriptions()
+        $current = $tenant->currentSubscription();
+        $current?->loadMissing('package');
+        $trial = Subscription::query()
             ->with('package')
+            ->where('tenant_id', $tenant->id)
             ->where('kind', 'trial')
             ->latest('id')
             ->first();
@@ -41,7 +43,7 @@ class TrialLifecycleReadModel
             ->first();
 
         return [
-            'subscription_type' => $subscription?->kind ?? 'none',
+            'subscription_type' => $subscription === null ? 'none' : $subscription->kind,
             'lifecycle_state' => $this->state($subscription, $current, $now),
             'package_name' => $subscription?->package?->name,
             'started_at' => $subscription?->started_at?->toIso8601String(),

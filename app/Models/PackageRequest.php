@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property-read Tenant $tenant
  * @property-read Package $Package
+ * @property-read Package $package
  * @property-read User $requestedBy
  * @property-read User|null $resolvedBy
  */
