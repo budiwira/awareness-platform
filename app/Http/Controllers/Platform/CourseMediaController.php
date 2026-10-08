@@ -8,6 +8,7 @@ use App\Http\Requests\Platform\Course\UpsertVideoCaptionRequest;
 use App\Models\Course;
 use App\Models\MediaAsset;
 use App\Services\CourseMediaService;
+use App\Services\CourseRuntimeMediaAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -33,7 +34,11 @@ class CourseMediaController extends Controller
 
     public function show(Request $request, MediaAsset $asset): StreamedResponse
     {
-        Gate::forUser($request->user())->authorize('view', $asset->courseVersion);
+        if ($request->user()->isUser()) {
+            app(CourseRuntimeMediaAccess::class)->authorize($request->user(), $asset);
+        } else {
+            Gate::forUser($request->user())->authorize('view', $asset->courseVersion);
+        }
         abort_unless($asset->storage_disk === 'private', 404);
         abort_unless(preg_match('#\Acourse-media/'.$asset->course_version_id.'/[0-9a-f-]{36}\.(?:jpg|png|webp|mp4|webm|vtt)\z#', $asset->storage_key) === 1, 404);
         abort_unless(Storage::disk('private')->exists($asset->storage_key), 404);

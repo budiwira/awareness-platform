@@ -174,6 +174,7 @@ const menus = computed(() => {
     return [
         { section: 'Belajar', items: [
             { label: 'Dashboard', route: 'user.dashboard' },
+            { label: 'Course Saya', route: 'user.courses.index' },
             { label: 'Training', route: 'user.training.index' },
             { label: 'Case Studies', route: 'user.cases.index', locked: !entitlements?.features?.includes('case_studies') },
             { label: 'CTF', route: 'user.ctf.index', locked: !entitlements?.features?.includes('ctf') },

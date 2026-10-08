@@ -33,6 +33,7 @@ use App\Http\Controllers\Tenant\UserController as TenantUserController;
 use App\Http\Controllers\TenantReportController;
 use App\Http\Controllers\User\BadgeController;
 use App\Http\Controllers\User\CaseStudyController as UserCaseController;
+use App\Http\Controllers\User\CourseLearningController as UserCourseLearningController;
 use App\Http\Controllers\User\CtfController as UserCtfController;
 use App\Http\Controllers\User\LeaderboardController;
 use App\Http\Controllers\User\ModuleQuizController as UserQuizController;
@@ -409,6 +410,12 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/training', [UserTrainingController::class, 'index'])->name('training.index');
             Route::get('/training/{assignment}', [UserTrainingController::class, 'show'])->name('training.show');
             Route::patch('/training/{assignment}/complete', [UserTrainingController::class, 'markComplete'])->name('training.complete');
+
+            Route::get('/courses', [UserCourseLearningController::class, 'index'])->name('courses.index');
+            Route::get('/courses/{courseAssignment}', [UserCourseLearningController::class, 'show'])->name('courses.show');
+            Route::get('/courses/{courseAssignment}/continue', [UserCourseLearningController::class, 'continue'])->name('courses.continue');
+            Route::get('/courses/{courseAssignment}/items/{item}', [UserCourseLearningController::class, 'item'])->whereNumber('item')->name('courses.items.show');
+            Route::post('/courses/{courseAssignment}/items/{item}/complete', [UserCourseLearningController::class, 'completeArticle'])->whereNumber('item')->name('courses.items.complete');
 
             // Route Quizzes for Users
             Route::get('/training/{assignment}/quiz', [UserQuizController::class, 'show'])->name('training.quiz');
