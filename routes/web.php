@@ -7,6 +7,7 @@ use App\Http\Controllers\Platform\BillingRequestController as PlatformBillingReq
 use App\Http\Controllers\Platform\CaseStudyController as PlatformCaseController;
 use App\Http\Controllers\Platform\CourseController as PlatformCourseController;
 use App\Http\Controllers\Platform\CourseCurriculumController as PlatformCourseCurriculumController;
+use App\Http\Controllers\Platform\CourseMediaController as PlatformCourseMediaController;
 use App\Http\Controllers\Platform\CtfChallengeController as PlatformCtfController;
 use App\Http\Controllers\Platform\MediaController as PlatformMediaController;
 use App\Http\Controllers\Platform\PackageController as PlatformPackageController;
@@ -76,6 +77,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
     Route::get('/ttx/sessions/{session}/result', [TenantTtxSessionController::class, 'result'])->name('tenant.ttx.sessions.result');
     Route::get('/ttx/sessions/{session}/participant-result', [TenantTtxSessionController::class, 'participantResult'])->name('tenant.ttx.sessions.participant-result');
     Route::get('/platform/media/{filename}', [PlatformMediaController::class, 'serve'])->name('platform.media.serve');
+    Route::get('/course-media/{asset}', [PlatformCourseMediaController::class, 'show'])->whereNumber('asset')->name('course-media.show');
 
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
@@ -118,6 +120,11 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::put('/courses/{course}/modules/{module}/items/{item}/questions/reorder', [PlatformCourseCurriculumController::class, 'reorderQuestions'])->whereNumber(['module', 'item'])->name('courses.questions.reorder');
             Route::patch('/courses/{course}/modules/{module}/items/{item}/questions/{question}', [PlatformCourseCurriculumController::class, 'updateQuestion'])->whereNumber(['module', 'item', 'question'])->name('courses.questions.update');
             Route::delete('/courses/{course}/modules/{module}/items/{item}/questions/{question}', [PlatformCourseCurriculumController::class, 'destroyQuestion'])->whereNumber(['module', 'item', 'question'])->name('courses.questions.destroy');
+            Route::post('/courses/{course}/versions/{version}/media', [PlatformCourseMediaController::class, 'store'])->whereNumber('version')->name('courses.media.store');
+            Route::get('/courses/{course}/versions/{version}/modules/{module}/items/{item}/captions', [PlatformCourseMediaController::class, 'captions'])->whereNumber(['version', 'module', 'item'])->name('courses.captions.index');
+            Route::post('/courses/{course}/versions/{version}/modules/{module}/items/{item}/captions', [PlatformCourseMediaController::class, 'storeCaption'])->whereNumber(['version', 'module', 'item'])->name('courses.captions.store');
+            Route::patch('/courses/{course}/versions/{version}/modules/{module}/items/{item}/captions/{caption}', [PlatformCourseMediaController::class, 'updateCaption'])->whereNumber(['version', 'module', 'item', 'caption'])->name('courses.captions.update');
+            Route::delete('/courses/{course}/versions/{version}/modules/{module}/items/{item}/captions/{caption}', [PlatformCourseMediaController::class, 'destroyCaption'])->whereNumber(['version', 'module', 'item', 'caption'])->name('courses.captions.destroy');
             Route::get('/ttx/scenarios', [PlatformTtxScenarioController::class, 'index'])->name('ttx.scenarios.index');
             Route::get('/ttx/scenarios/create', [PlatformTtxScenarioController::class, 'create'])->name('ttx.scenarios.create');
             Route::post('/ttx/scenarios', [PlatformTtxScenarioController::class, 'store'])->name('ttx.scenarios.store');
