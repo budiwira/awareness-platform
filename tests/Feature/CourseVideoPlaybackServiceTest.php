@@ -15,6 +15,7 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VideoContent;
+use App\Services\CourseAssignmentService;
 use App\Services\CourseSequentialAccessService;
 use App\Services\CourseVideoPlaybackService;
 use Carbon\CarbonImmutable;
@@ -249,4 +250,21 @@ test('subscription pause preserves coverage and reactivation plus entitlement re
     $this->travel(10)->seconds();
     $resumed = $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $second->id, playbackEvent(2, 10, 20, 10000));
     expect($resumed)->toMatchArray(['covered_duration_ms' => 20000, 'coverage_percent' => 20.0]);
+});
+
+test('cancellation wins against a stale playback session without crediting progress', function () {
+    $fixture = videoPlaybackFixture();
+    $service = app(CourseVideoPlaybackService::class);
+    $session = $service->createSession($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
+    app(CourseAssignmentService::class)->cancel($fixture['admin'], $fixture['assignment'], 'Program dihentikan saat Video aktif.');
+
+    expect(fn () => $service->recordEvent(
+        $fixture['learner'],
+        $fixture['assignment'],
+        $fixture['item']->id,
+        $session->id,
+        playbackEvent(1, 0, 10, 10000),
+    ))->toThrow(HttpException::class)
+        ->and($fixture['assignment']->videoProgress()->exists())->toBeFalse()
+        ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Cancelled);
 });

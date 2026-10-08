@@ -325,6 +325,26 @@ test('cancelled assignment cannot submit and preserves the in-progress Course Qu
         ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Cancelled);
 });
 
+test('cancellation wins against a stale extra-attempt grant request without creating a grant', function () {
+    $fixture = courseQuizRuntimeFixture(required: true, attemptLimit: 1);
+    $attempt = startCourseQuiz($this, $fixture);
+    $this->actingAs($fixture['learner'])->postJson(
+        route('user.courses.items.quiz.submit', [$fixture['assignment'], $fixture['item']->id, $attempt]),
+        ['answers' => courseQuizAnswers($attempt, $fixture['questions'], false)],
+    )->assertOk();
+    expect($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::NeedsAttention);
+
+    app(CourseAssignmentService::class)->cancel($fixture['admin'], $fixture['assignment']->fresh(), 'Program dihentikan sebelum grant.');
+    $this->actingAs($fixture['admin'])->post(
+        route('tenant.course-assignments.quiz-attempt-grants.store', [$fixture['assignment'], $fixture['item']->id]),
+        ['reason' => 'Permintaan stale setelah pembatalan.'],
+    )->assertConflict();
+
+    expect(CourseQuizAttemptGrant::where('course_assignment_id', $fixture['assignment']->id)->count())->toBe(0)
+        ->and(AuditLog::where('action', 'course.quiz_extra_attempt_granted')->where('tenant_id', $fixture['tenant']->id)->count())->toBe(0)
+        ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Cancelled);
+});
+
 test('database rejects invalid Course linkage and a duplicate active attempt', function () {
     $fixture = courseQuizRuntimeFixture();
     $foreign = courseQuizRuntimeFixture();
