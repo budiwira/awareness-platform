@@ -6,6 +6,7 @@ use App\Enums\CourseAssignmentStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CourseAssignment extends Model
 {
@@ -83,5 +84,11 @@ class CourseAssignment extends Model
     public function quizAttemptGrants(): HasMany
     {
         return $this->hasMany(CourseQuizAttemptGrant::class);
+    }
+
+    /** @return HasOne<CourseCertificate, $this> */
+    public function certificate(): HasOne
+    {
+        return $this->hasOne(CourseCertificate::class);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CourseAssignmentStatus;
 use App\Models\CourseAssignment;
+use App\Models\CourseCertificate;
 use App\Models\CourseItemCompletion;
 use App\Models\CourseVideoProgress;
 use App\Models\LearningItem;
@@ -11,6 +12,7 @@ use App\Models\QuizAttempt;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CourseCompletionService
 {
@@ -125,7 +127,13 @@ class CourseCompletionService
             ->pluck('learning_items.id');
         $completedRequired = $assignment->completions()->whereIn('learning_item_id', $requiredIds)->count();
 
-        if ($requiredIds->count() !== $completedRequired || $assignment->status === CourseAssignmentStatus::Completed) {
+        if ($requiredIds->count() !== $completedRequired) {
+            return;
+        }
+
+        if ($assignment->status === CourseAssignmentStatus::Completed) {
+            $this->issueCertificateLocked($learner, $assignment);
+
             return;
         }
 
@@ -141,5 +149,36 @@ class CourseCompletionService
             'course_id' => $assignment->course_id,
             'course_version_id' => $assignment->course_version_id,
         ]);
+        $this->issueCertificateLocked($learner, $assignment);
+    }
+
+    private function issueCertificateLocked(User $learner, CourseAssignment $assignment): CourseCertificate
+    {
+        $existing = CourseCertificate::query()->where('course_assignment_id', $assignment->id)->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $assignment->loadMissing('courseVersion:id,course_id,title,version_number');
+        $certificate = CourseCertificate::forceCreate([
+            'verification_code' => (string) Str::uuid(),
+            'tenant_id' => $assignment->tenant_id,
+            'course_assignment_id' => $assignment->id,
+            'learner_id' => $assignment->learner_id,
+            'course_id' => $assignment->course_id,
+            'course_version_id' => $assignment->course_version_id,
+            'learner_name_snapshot' => $learner->name,
+            'course_title_snapshot' => $assignment->courseVersion->title,
+            'course_version_snapshot' => 'v'.$assignment->courseVersion->version_number,
+            'issued_at' => $assignment->completed_at,
+        ]);
+
+        Audit::logAs($learner, 'course.certificate_issued', $certificate, [
+            'course_assignment_id' => $assignment->id,
+            'course_id' => $assignment->course_id,
+            'course_version_id' => $assignment->course_version_id,
+        ]);
+
+        return $certificate;
     }
 }
