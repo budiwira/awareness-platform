@@ -47,7 +47,7 @@ const classes = computed(() => [
 .base-btn--secondary:hover:not(:disabled) { background: var(--surface-2); border-color: var(--brand); }
 .base-btn--ghost { background: transparent; color: var(--muted); }
 .base-btn--ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
-.base-btn--danger { background: var(--danger); color: var(--white); }
+.base-btn--danger { background: var(--danger); color: var(--on-danger); }
 .base-btn--danger:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--danger-bg); }
 .base-btn--sm { min-height: 44px; padding: var(--sp-1) var(--sp-3); font-size: .875rem; }
 .base-btn--lg { min-height: 52px; padding: var(--sp-3) var(--sp-5); }

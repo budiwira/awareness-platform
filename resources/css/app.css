@@ -50,6 +50,7 @@
     --warn-bg: rgba(251,191,36,.12);
     --danger: #FB7185;
     --danger-bg: rgba(251,113,133,.12);
+    --on-danger: #0A0A0E;
     --on-hero: #EDE9FE;
     --on-hero-muted: #C4B5FD;
     --sidebar: #0D0D14;
@@ -115,6 +116,7 @@
     --warn-bg: #fffbeb;
     --danger: #be123c;
     --danger-bg: #fff1f2;
+    --on-danger: #FFFFFF;
     --on-hero: #FFFFFF;
     --on-hero-muted: rgba(255,255,255,.85);
     --sidebar: #ffffff;

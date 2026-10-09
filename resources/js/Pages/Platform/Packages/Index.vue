@@ -173,9 +173,9 @@ const revokeCourse = (Package, course) => {
         <div class="mb-4 flex flex-wrap gap-2">
           <BaseBadge v-for="f in Package.features" :key="f" variant="info" size="sm">{{ featureLabels[f] || f }}</BaseBadge>
         </div>
-        <div class="mb-5 flex-1 rounded-xl bg-surface2 p-4">
-          <p class="mb-3 text-xs font-semibold uppercase tracking-wide t-muted">Courses</p>
-          <ul class="space-y-2 text-sm t-muted" :aria-label="`Course dalam Package ${Package.name}`">
+        <div class="mb-5 flex-1 rounded-xl bg-surface2 p-4 t-ink">
+          <p class="mb-3 text-xs font-semibold uppercase tracking-wide">Courses</p>
+          <ul class="space-y-2 text-sm" :aria-label="`Course dalam Package ${Package.name}`">
             <li v-for="course in Package.courses" :key="course.id" class="flex min-h-[44px] items-center justify-between gap-3 rounded-xl border b-line bg-surface px-3 py-2">
               <span class="min-w-0 truncate" :title="courseTitle(course)">{{ courseTitle(course) }}</span>
               <BaseButton size="sm" variant="danger" :loading="entitlementBusy === `revoke-${Package.id}-${course.id}`" :disabled="Boolean(entitlementBusy)" :aria-label="`Hapus Course ${courseTitle(course)} dari ${Package.name}`" @click="revokeCourse(Package, course)">Hapus</BaseButton>
@@ -190,7 +190,7 @@ const revokeCourse = (Package, course) => {
             </select>
             <BaseButton :loading="entitlementBusy === `grant-${Package.id}`" :disabled="!courseSelection[Package.id] || Boolean(entitlementBusy)" @click="grantCourse(Package)">Tambahkan Course</BaseButton>
           </div>
-          <details class="mt-4 border-t b-line pt-3 text-xs t-muted">
+          <details class="mt-4 border-t b-line pt-3 text-xs">
             <summary class="min-h-[44px] cursor-pointer py-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]">Training legacy ({{ Package.includes_all_modules ? 'semua modul' : `${Package.modules?.length ?? 0} modul` }})</summary>
             <ul class="space-y-1 pl-4">
               <li v-for="m in Package.modules" :key="m.id" class="truncate" :title="m.title">{{ m.title }}</li>

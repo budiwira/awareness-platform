@@ -84,9 +84,9 @@ test('active navigation exposes aria-current in desktop and mobile layouts', asy
 test('AppLayout remains responsive and accessible for every role', async ({ page }) => {
   test.setTimeout(120_000);
   const roles = [
-    { role: 'super_admin', labels: ['Dashboard', 'Users', 'Reports'] },
-    { role: 'tenant_admin', labels: ['Pengguna', 'Penugasan Pelatihan', 'Laporan', 'Langganan'] },
-    { role: 'user', labels: ['Dashboard', 'Training', 'Skor Saya'] },
+    { role: 'super_admin', labels: ['Dashboard', 'Users', 'Reports', 'Kelola Course'] },
+    { role: 'tenant_admin', labels: ['Pengguna', 'Penugasan Course', 'Laporan', 'Langganan', 'Training Legacy'] },
+    { role: 'user', labels: ['Dashboard', 'Course Saya', 'Skor Saya', 'Training Legacy'] },
   ];
 
   for (const role of roles) {

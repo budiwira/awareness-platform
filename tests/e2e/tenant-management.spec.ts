@@ -64,7 +64,7 @@ test('real tenant list supports themes, responsive resize, filters and reachable
   for (const row of await page.getByTestId('tenant-row').all()) await expect(row.getByText('Aktif', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Reset filter' }).click();
   await page.getByRole('link', { name: /^Kelola akses / }).first().click();
-  await expect(page.getByRole('heading', { name: 'Akses pengguna', exact: true })).toBeVisible();
+  await expect(page.locator('header').getByText('Akses fitur pengguna', { exact: true })).toBeVisible();
   await noOverflow(page);
   expect(errors).toEqual([]);
 });
