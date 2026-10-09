@@ -31,8 +31,8 @@ async function verifyThemesAndWidths(page: Page) {
     for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await noOverflow(page);
+      await noSeriousAxe(page);
     }
-    await noSeriousAxe(page);
   }
 }
 
