@@ -17,13 +17,14 @@ use App\Models\User;
 use App\Models\VideoCaptionTrack;
 use App\Models\VideoContent;
 use App\Services\CourseAssignmentService;
+use App\Services\CourseDraftService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class CourseE2eFixture extends Command
 {
-    protected $signature = 'course:e2e-fixture';
+    protected $signature = 'course:e2e-fixture {--verify-preview : Verify Preview left learner runtime counts unchanged}';
 
     protected $description = 'Create deterministic Course browser fixtures in awareness_e2e only';
 
@@ -35,9 +36,13 @@ class CourseE2eFixture extends Command
 
             return static::FAILURE;
         }
+        if ($this->option('verify-preview')) {
+            return $this->verifyPreviewCounts();
+        }
 
         $tenant = Tenant::where('slug', 'e2e')->sole();
         $admin = User::where('email', 'admin@e2e.local')->sole();
+        $platform = User::where('email', 'superadmin@platform.local')->sole();
         $learner = User::updateOrCreate(
             ['email' => 'course-learner@e2e.local'],
             ['name' => 'E2E Course Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
@@ -50,7 +55,7 @@ class CourseE2eFixture extends Command
         $course = Course::where('code', 'course-e2e-runtime')->first();
         if ($course === null) {
             $course = DB::transaction(function () use ($admin): Course {
-                $course = Course::forceCreate(['code' => 'course-e2e-runtime', 'created_by' => $admin->id]);
+                $course = Course::forceCreate(['code' => 'course-e2e-runtime', 'next_version_number' => 2, 'created_by' => $admin->id]);
                 $version = CourseVersion::forceCreate([
                     'course_id' => $course->id, 'version_number' => 1, 'state' => 'draft',
                     'title' => 'Course Keamanan E2E', 'description' => 'Perjalanan belajar aman untuk validasi browser.',
@@ -103,6 +108,9 @@ class CourseE2eFixture extends Command
         }
         $version = $course->currentPublishedVersion()->sole();
         $items = LearningItem::query()->join('course_modules', 'course_modules.id', '=', 'learning_items.course_module_id')->where('course_modules.course_version_id', $version->id)->pluck('learning_items.id', 'learning_items.type');
+        $previewVersion = app(CourseDraftService::class)->getOrCreateDraft($platform, $course->fresh());
+        $previewItems = LearningItem::query()->join('course_modules', 'course_modules.id', '=', 'learning_items.course_module_id')->where('course_modules.course_version_id', $previewVersion->id)->pluck('learning_items.id', 'learning_items.type');
+        QuizPlacement::query()->where('learning_item_id', $previewItems['quiz'])->update(['base_attempt_limit' => 2]);
 
         $metadata = [
             'adminEmail' => $admin->email,
@@ -113,6 +121,11 @@ class CourseE2eFixture extends Command
             'articleItemId' => $items['article'],
             'videoItemId' => $items['video'],
             'quizItemId' => $items['quiz'],
+            'previewVersionId' => $previewVersion->id,
+            'previewArticleItemId' => $previewItems['article'],
+            'previewVideoItemId' => $previewItems['video'],
+            'previewQuizItemId' => $previewItems['quiz'],
+            'previewBaselineCounts' => $this->learnerRuntimeCounts(),
         ];
         $directory = base_path('tests/e2e/.fixtures');
         if (! is_dir($directory)) {
@@ -122,5 +135,47 @@ class CourseE2eFixture extends Command
         $this->info('Course E2E fixture ready and repeatable.');
 
         return static::SUCCESS;
+    }
+
+    private function verifyPreviewCounts(): int
+    {
+        $path = base_path('tests/e2e/.fixtures/course.json');
+        if (! is_file($path)) {
+            $this->error('Preview verification metadata is missing.');
+
+            return static::FAILURE;
+        }
+        $metadata = json_decode((string) file_get_contents($path), true, 16, JSON_THROW_ON_ERROR);
+        if (($metadata['previewBaselineCounts'] ?? null) !== $this->learnerRuntimeCounts()) {
+            $this->error('Preview changed learner runtime persistence or learner lifecycle audit counts.');
+
+            return static::FAILURE;
+        }
+        $this->info('Preview learner runtime persistence and learner lifecycle audit counts remain unchanged.');
+
+        return static::SUCCESS;
+    }
+
+    /** @return array<string, int> */
+    private function learnerRuntimeCounts(): array
+    {
+        return [
+            'assignments' => DB::table('course_assignments')->count(),
+            'completions' => DB::table('course_item_completions')->count(),
+            'video_progress' => DB::table('course_video_progress')->count(),
+            'video_sessions' => DB::table('course_video_playback_sessions')->count(),
+            'quiz_attempts' => DB::table('quiz_attempts')->whereNotNull('course_assignment_id')->count(),
+            'attempt_grants' => DB::table('course_quiz_attempt_grants')->count(),
+            'certificates' => DB::table('course_certificates')->count(),
+            'learner_audits' => DB::table('audit_logs')->whereIn('action', [
+                'course.assignment_created',
+                'course.quiz_started',
+                'course.quiz_submitted',
+                'course.quiz_needs_attention',
+                'course.completed',
+                'course.certificate_issued',
+                'course.quiz_extra_attempt_granted',
+            ])->count(),
+        ];
     }
 }

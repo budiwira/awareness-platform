@@ -72,7 +72,7 @@ async function globalSetup(config: FullConfig) {
   execSync('php artisan course:e2e-fixture', { env: E2E_ENV, stdio: 'inherit', timeout: 60_000 });
   execSync('php artisan course:e2e-fixture', { env: E2E_ENV, stdio: 'inherit', timeout: 60_000 });
   const courseMetadata = JSON.parse(readFileSync(resolve(__dirname, '.fixtures/course.json'), 'utf-8'));
-  if (!courseMetadata.existingAssignmentId || !courseMetadata.articleItemId || !courseMetadata.videoItemId || !courseMetadata.quizItemId) {
+  if (!courseMetadata.existingAssignmentId || !courseMetadata.articleItemId || !courseMetadata.videoItemId || !courseMetadata.quizItemId || !courseMetadata.previewVersionId || !courseMetadata.previewArticleItemId || !courseMetadata.previewVideoItemId || !courseMetadata.previewQuizItemId) {
     throw new Error('Course fixture metadata is incomplete after repeatability run.');
   }
 

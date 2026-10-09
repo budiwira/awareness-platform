@@ -17,9 +17,18 @@ const previewError = ref('');
 const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value)) : '—';
 const formatDateTime = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
 const previewRouteArgs = () => [runtime.value.preview.course_id, runtime.value.preview.course_version_id];
+const previewStorageKey = () => `course-preview:${runtime.value.preview.course_id}:${runtime.value.preview.course_version_id}`;
+const previewItemStorageKey = () => `${previewStorageKey()}:item`;
 const applyPreviewResponse = (data) => {
     if (data.runtime) runtime.value = data.runtime;
-    if (data.preview_state) ephemeralState.value = data.preview_state;
+    if (data.preview_state) {
+        ephemeralState.value = data.preview_state;
+        if (props.previewMode) window.sessionStorage.setItem(previewStorageKey(), data.preview_state);
+    }
+    if (props.previewMode && data.runtime) {
+        if (data.runtime.requested_item?.id) window.sessionStorage.setItem(previewItemStorageKey(), String(data.runtime.requested_item.id));
+        else window.sessionStorage.removeItem(previewItemStorageKey());
+    }
 };
 const previewPost = async (name, args = [], payload = {}) => {
     previewError.value = '';
@@ -63,6 +72,15 @@ const resetPreview = async () => {
     } finally {
         actionBusy.value = false;
     }
+};
+const restartPreview = () => {
+    window.sessionStorage.removeItem(previewStorageKey());
+    window.sessionStorage.removeItem(previewItemStorageKey());
+    window.location.reload();
+};
+const exitPreview = () => {
+    window.sessionStorage.removeItem(previewStorageKey());
+    window.sessionStorage.removeItem(previewItemStorageKey());
 };
 const iconPath = (item) => item.completed ? 'M5 13l4 4L19 7' : (item.locked ? 'M8 11V7a4 4 0 118 0v4m-9 0h10v9H7z' : 'M9 5l7 7-7 7');
 
@@ -257,6 +275,16 @@ const handleVisibility = () => {
 onMounted(() => {
     document.addEventListener('visibilitychange', handleVisibility);
     quizTimer = window.setInterval(syncQuizTimer, 1000);
+    if (props.previewMode) {
+        const retained = window.sessionStorage.getItem(previewStorageKey());
+        if (retained) {
+            ephemeralState.value = retained;
+            const retainedItem = Number(window.sessionStorage.getItem(previewItemStorageKey()));
+            previewPost('platform.courses.preview.view', [], { item_id: retainedItem > 0 ? retainedItem : null }).catch(() => {});
+        } else {
+            window.sessionStorage.setItem(previewStorageKey(), ephemeralState.value);
+        }
+    }
 });
 watch(() => props.runtime, (next) => { runtime.value = next; });
 watch(() => runtime.value.requested_item?.id, () => {
@@ -292,10 +320,13 @@ onBeforeUnmount(() => {
             </div>
             <div class="flex flex-wrap gap-2">
                 <button type="button" class="btn btn-secondary" :disabled="actionBusy" @click="resetPreview">{{ actionBusy ? 'Memproses…' : 'Reset Preview' }}</button>
-                <a :href="runtime.preview.exit_url" class="btn btn-primary">Keluar Preview</a>
+                <a :href="runtime.preview.exit_url" class="btn btn-primary" @click="exitPreview">Keluar Preview</a>
             </div>
         </section>
-        <p v-if="previewError" class="mt-4 rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ previewError }}</p>
+        <div v-if="previewError" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">
+            <span>{{ previewError }}</span>
+            <button type="button" class="btn btn-secondary" @click="restartPreview">Mulai ulang Preview</button>
+        </div>
         <section class="course-hero fade-in">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="max-w-3xl">
@@ -316,6 +347,14 @@ onBeforeUnmount(() => {
 
         <div class="mt-6 grid min-w-0 gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
             <nav class="card self-start p-4 fade-in" aria-label="Navigasi Course">
+                <button v-if="previewMode" type="button" class="course-item-link mb-3 w-full text-left" :class="{ 'course-item-current': !runtime.requested_item }" :disabled="actionBusy" @click="openItem(null)">
+                    <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l9-9 9 9M5 10v10h14V10" /></svg>
+                    <span>Course Overview</span>
+                </button>
+                <Link v-else :href="route('user.courses.show', runtime.assignment.id)" class="course-item-link mb-3" :class="{ 'course-item-current': !runtime.requested_item }">
+                    <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l9-9 9 9M5 10v10h14V10" /></svg>
+                    <span>Course Overview</span>
+                </Link>
                 <section v-for="module in runtime.modules" :key="module.id" class="not-last:mb-5">
                     <h2 class="font-display px-2 text-sm font-semibold t-ink">{{ module.position }}. {{ module.title }}</h2>
                     <ul class="mt-2 space-y-1">
