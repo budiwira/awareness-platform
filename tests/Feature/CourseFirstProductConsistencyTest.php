@@ -50,3 +50,17 @@ test('legacy Training routes remain registered for compatibility', function () {
         ->and(Route::has('user.training.index'))->toBeTrue()
         ->and(Route::has('user.training.quiz'))->toBeTrue();
 });
+
+test('Course assignment UI has deterministic success and failure feedback contracts', function () {
+    $assignment = file_get_contents(resource_path('js/Pages/Tenant/CourseAssignments/Index.vue'));
+    $layout = file_get_contents(resource_path('js/Layouts/AppLayout.vue'));
+
+    expect($assignment)
+        ->toContain('preserveState: page => Object.keys(page.props.errors ?? {}).length > 0')
+        ->toContain("requestError.value = 'Periksa kembali learner dan Course yang dipilih.'")
+        ->toContain("toast.error(requestError.value)")
+        ->toContain('aria-live="assertive"')
+        ->and($layout)
+        ->toContain("watch(() => page.props.flash?.success")
+        ->toContain('toast.success(message)');
+});

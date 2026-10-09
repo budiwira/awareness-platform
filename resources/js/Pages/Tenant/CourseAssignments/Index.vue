@@ -4,7 +4,8 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import Modal from '@/Components/Modal.vue';
-import { BaseBadge } from '@/Components';
+import { BaseAlert, BaseBadge } from '@/Components';
+import { useToast } from '@/Composables/useToast';
 
 const props = defineProps({
     assignments: { type: Array, required: true },
@@ -12,6 +13,8 @@ const props = defineProps({
     options: { type: Object, required: true },
 });
 const showAssign = ref(false);
+const requestError = ref('');
+const toast = useToast();
 const search = ref(props.filters.search ?? '');
 const status = ref(props.filters.status ?? '');
 const form = useForm({ learner_id: '', course_id: '' });
@@ -21,10 +24,31 @@ const variants = { assigned: 'warning', in_progress: 'info', needs_attention: 'd
 const hasOptions = computed(() => props.options.learners.length > 0 && props.options.courses.length > 0);
 const formatDate = (value) => value ? dateFormatter.format(new Date(value)) : '—';
 const applyFilters = () => router.get(route('tenant.course-assignments.index'), { search: search.value || undefined, status: status.value || undefined }, { preserveState: true, replace: true });
-const assign = () => form.post(route('tenant.course-assignments.store'), {
-    preserveScroll: true,
-    onSuccess: () => { showAssign.value = false; form.reset(); },
-});
+const openAssign = () => {
+    requestError.value = '';
+    form.clearErrors();
+    showAssign.value = true;
+};
+const assign = () => {
+    if (form.processing) return;
+    requestError.value = '';
+    form.post(route('tenant.course-assignments.store'), {
+        preserveScroll: true,
+        preserveState: page => Object.keys(page.props.errors ?? {}).length > 0,
+        onSuccess: () => {
+            showAssign.value = false;
+            form.reset();
+        },
+        onError: () => {
+            requestError.value = 'Periksa kembali learner dan Course yang dipilih.';
+        },
+        onException: () => {
+            requestError.value = 'Terjadi gangguan saat menugaskan Course. Silakan coba lagi.';
+            toast.error(requestError.value);
+            return false;
+        },
+    });
+};
 </script>
 
 <template>
@@ -37,7 +61,7 @@ const assign = () => form.post(route('tenant.course-assignments.store'), {
                     <h1 class="font-display mt-2 text-2xl font-semibold t-ink">Penugasan Course</h1>
                     <p class="mt-3 max-w-2xl text-sm leading-6 t-muted">Kelola Course terbit yang diberikan kepada learner tanpa mencampurnya dengan penugasan Training legacy.</p>
                 </div>
-                <button type="button" class="btn btn-primary min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="!hasOptions" @click="showAssign = true">Tugaskan Course</button>
+                <button type="button" class="btn btn-primary min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="!hasOptions" @click="openAssign">Tugaskan Course</button>
             </div>
         </section>
 
@@ -73,6 +97,8 @@ const assign = () => form.post(route('tenant.course-assignments.store'), {
         <Modal :show="showAssign" max-width="lg" @close="!form.processing && (showAssign = false)">
             <form class="p-6 sm:p-8" @submit.prevent="assign">
                 <h2 class="font-display text-xl font-semibold t-ink">Tugaskan Course</h2><p class="mt-2 text-sm leading-6 t-muted">Versi terbit terbaru dipilih otomatis oleh server.</p>
+                <BaseAlert v-if="requestError" class="mt-5" variant="danger" title="Course belum ditugaskan">{{ requestError }}</BaseAlert>
+                <p class="sr-only" aria-live="assertive">{{ requestError }}</p>
                 <label for="assign-learner" class="mt-6 block text-sm font-semibold t-ink">Learner aktif</label><select id="assign-learner" v-model="form.learner_id" class="input mt-2" required :aria-invalid="Boolean(form.errors.learner_id)" :aria-describedby="form.errors.learner_id ? 'assign-learner-error' : undefined"><option disabled value="">Pilih learner</option><option v-for="learner in options.learners" :key="learner.id" :value="learner.id">{{ learner.name }} — {{ learner.email }}</option></select><p v-if="form.errors.learner_id" id="assign-learner-error" class="mt-2 text-sm text-danger" role="alert">{{ form.errors.learner_id }}</p>
                 <label for="assign-course" class="mt-5 block text-sm font-semibold t-ink">Course yang tersedia</label><select id="assign-course" v-model="form.course_id" class="input mt-2" required :aria-invalid="Boolean(form.errors.course_id)" :aria-describedby="form.errors.course_id ? 'assign-course-error' : undefined"><option disabled value="">Pilih Course</option><option v-for="course in options.courses" :key="course.id" :value="course.id">{{ course.title }} — v{{ course.version_number }}</option></select><p v-if="form.errors.course_id" id="assign-course-error" class="mt-2 text-sm text-danger" role="alert">{{ form.errors.course_id }}</p>
                 <div class="mt-7 flex flex-wrap justify-end gap-3"><button type="button" class="btn btn-secondary" :disabled="form.processing" @click="showAssign = false">Batal</button><button type="submit" class="btn btn-primary" :disabled="form.processing">{{ form.processing ? 'Menugaskan…' : 'Tugaskan Course' }}</button></div>

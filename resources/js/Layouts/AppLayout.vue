@@ -2,12 +2,16 @@
 import { computed, nextTick, ref, onBeforeUnmount, onMounted, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import ToastRegion from '@/Components/ToastRegion.vue';
+import { useToast } from '@/Composables/useToast';
 
 defineProps({ title: { type: String, default: 'Dashboard' } });
 
 const page = usePage();
+const toast = useToast();
 const user = computed(() => page.props.auth?.user);
 const unread = computed(() => page.props.unread ?? 0);
+watch(() => page.props.flash?.success, message => { if (message) toast.success(message); }, { immediate: true });
+watch(() => page.props.flash?.error, message => { if (message) toast.error(message); }, { immediate: true });
 const lifecycle = computed(() => page.props.trial_lifecycle);
 const lifecycleBanner = computed(() => {
     if (user.value?.role !== 'tenant_admin' || lifecycle.value?.subscription_type !== 'trial') return null;

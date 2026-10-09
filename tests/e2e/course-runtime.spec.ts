@@ -61,7 +61,17 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await assign.getByLabel('Learner aktif').selectOption({ label: 'E2E Course Learner — course-learner@e2e.local' });
   await assign.getByLabel('Course yang tersedia').selectOption({ label: 'Course Keamanan E2E — v1' });
   await assign.getByRole('button', { name: 'Tugaskan Course', exact: true }).click();
+  await expect(assign).not.toBeVisible();
+  await expect(page.getByText('Course berhasil ditugaskan.', { exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'E2E Course Learner' })).toBeVisible();
+
+  await assignTrigger.click();
+  await assign.getByLabel('Learner aktif').selectOption({ label: 'E2E Course Learner — course-learner@e2e.local' });
+  await assign.getByLabel('Course yang tersedia').selectOption({ label: 'Course Keamanan E2E — v1' });
+  await assign.getByRole('button', { name: 'Tugaskan Course', exact: true }).click();
+  await expect(assign.locator('#assign-course-error')).toContainText('Course sudah pernah ditugaskan dan belum dibatalkan.');
+  await expect(assign).toBeVisible();
+  await page.keyboard.press('Escape');
 
   await login(page, fixture.learnerEmail);
   await page.goto('/me/courses');

@@ -208,7 +208,16 @@ test('Course assignment HTTP boundary rejects server-owned fields and enforces t
     $this->actingAs($fixture['admin'])->post(route('tenant.course-assignments.store'), [
         'learner_id' => $fixture['learner']->id,
         'course_id' => $fixture['course']->id,
-    ])->assertRedirect();
+    ])->assertRedirect()
+        ->assertSessionHas('success', 'Course berhasil ditugaskan.');
+
+    $this->actingAs($fixture['admin'])
+        ->get(route('tenant.course-assignments.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('assignments.0.learner.id', $fixture['learner']->id)
+            ->where('assignments.0.course_title', $fixture['version']->title)
+        );
 
     $other = assignmentServiceFixture();
     $this->actingAs($fixture['learner'])->post(route('tenant.course-assignments.store'), [
