@@ -61,6 +61,7 @@ test('Course-first journey preserves explicit legacy compatibility', async ({ pa
   await verifyThemesAndWidths(page);
 
   await page.goto('/platform/tenants');
+  await verifyThemesAndWidths(page);
   await page.getByRole('link', { name: 'Kelola akses E2E Test Tenant' }).click();
   await expect(page.getByRole('heading', { name: 'Akses fitur', exact: true })).toBeVisible();
   await expect(page.getByText('Kontrol Course tidak tersedia di halaman ini.', { exact: false })).toBeVisible();
