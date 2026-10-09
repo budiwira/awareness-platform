@@ -58,9 +58,9 @@ test('Course assignment UI has deterministic success and failure feedback contra
     expect($assignment)
         ->toContain('preserveState: page => Object.keys(page.props.errors ?? {}).length > 0')
         ->toContain("requestError.value = 'Periksa kembali learner dan Course yang dipilih.'")
-        ->toContain("toast.error(requestError.value)")
+        ->toContain('toast.error(requestError.value)')
         ->toContain('aria-live="assertive"')
         ->and($layout)
-        ->toContain("watch(() => page.props.flash?.success")
+        ->toContain('watch(() => page.props.flash?.success')
         ->toContain('toast.success(message)');
 });
