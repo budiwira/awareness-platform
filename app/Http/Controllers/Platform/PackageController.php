@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\Course;
 use App\Models\Package;
 use App\Models\TrainingModule;
 use App\Support\Audit\Audit;
@@ -17,12 +18,27 @@ class PackageController extends Controller
     {
         Gate::authorize('viewAny', Package::class);
 
-        $packages = Package::where('slug', '!=', 'trial')->with(['modules:id,title'])->withCount('subscriptions')->orderBy('price_monthly')->get();
+        $packages = Package::where('slug', '!=', 'trial')
+            ->with([
+                'courses:id,code,current_published_version_id',
+                'courses.currentPublishedVersion:id,course_id,title,version_number',
+                'modules:id,title',
+            ])
+            ->withCount('subscriptions')
+            ->orderBy('price_monthly')
+            ->get();
         $modules = TrainingModule::where('is_active', true)->where('status', 'published')->orderBy('title')->get(['id', 'title']);
+        $courses = Course::query()
+            ->whereNull('retired_at')
+            ->whereHas('versions', fn ($query) => $query->where('state', 'published'))
+            ->with('currentPublishedVersion:id,course_id,title,version_number')
+            ->orderBy('code')
+            ->get(['id', 'code', 'current_published_version_id']);
 
         return Inertia::render('Platform/Packages/Index', [
             'packages' => $packages,
             'modules' => $modules,
+            'courses' => $courses,
         ]);
     }
 
