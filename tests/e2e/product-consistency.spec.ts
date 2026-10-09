@@ -38,7 +38,7 @@ async function verifyThemesAndWidths(page: Page) {
 
 test('Course-first journey preserves explicit legacy compatibility', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The responsive matrix is controlled explicitly in this authenticated journey.');
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const browserErrors: string[] = [];
   page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`));
   page.on('response', response => { if (response.status() >= 500) browserErrors.push(`${response.status()} ${response.url()}`); });
@@ -48,6 +48,10 @@ test('Course-first journey preserves explicit legacy compatibility', async ({ pa
   const platformNav = page.locator('aside').first();
   await expect(platformNav.getByRole('link', { name: 'Kelola Course', exact: true })).toBeVisible();
   await expect(platformNav.getByRole('link', { name: /Modul Training|Kelola Modul/ })).toHaveCount(0);
+  await verifyThemesAndWidths(page);
+
+  await page.goto('/platform/courses');
+  await verifyThemesAndWidths(page);
 
   await page.goto('/platform/packages');
   const proPackage = page.locator('.card').filter({ has: page.getByRole('heading', { name: 'Pro', exact: true }) });
@@ -64,8 +68,13 @@ test('Course-first journey preserves explicit legacy compatibility', async ({ pa
   await expect(legacyAccess).not.toHaveAttribute('open', '');
   await legacyAccess.getByText('Kontrol Training legacy', { exact: true }).click();
   await expect(legacyAccess.getByText('Ini tidak memberikan akses Course.', { exact: false })).toBeVisible();
+  await verifyThemesAndWidths(page);
 
   await login(page, 'admin@e2e.local');
+  await page.goto('/tenant/dashboard');
+  await verifyThemesAndWidths(page);
+  await page.goto('/tenant/users');
+  await verifyThemesAndWidths(page);
   await page.goto('/tenant/course-assignments');
   const tenantNav = page.locator('aside').first();
   await expect(tenantNav.getByRole('link', { name: 'Penugasan Course', exact: true })).toBeVisible();
@@ -92,6 +101,10 @@ test('Course-first journey preserves explicit legacy compatibility', async ({ pa
   await page.unroute('**/tenant/course-assignments');
   await verifyThemesAndWidths(page);
 
+  await page.goto('/tenant/course-assignments/needs-attention');
+  await verifyThemesAndWidths(page);
+  await page.goto('/tenant/course-assignments');
+
   await assignTrigger.click();
   await dialog.getByLabel('Learner aktif').selectOption({ label: 'E2E Participant — participant@e2e.local' });
   await dialog.getByLabel('Course yang tersedia').selectOption({ label: 'Course Keamanan E2E — v1' });
@@ -100,6 +113,8 @@ test('Course-first journey preserves explicit legacy compatibility', async ({ pa
   await expect(dialog).toBeVisible();
 
   await login(page, 'participant@e2e.local');
+  await page.goto('/me/dashboard');
+  await verifyThemesAndWidths(page);
   await page.goto('/me/courses');
   const learnerNav = page.locator('aside').first();
   await expect(learnerNav.getByRole('link', { name: 'Course Saya', exact: true })).toBeVisible();
