@@ -63,14 +63,13 @@ test('platform admin creates a normalized Course and initial draft with an audit
 
     $course = $service->createCourse(
         $platform,
-        '  SECURITY-BASICS  ',
         'Dasar Keamanan',
         'Deskripsi aman',
         ['Mengenali risiko'],
         30,
     );
 
-    expect($course->code)->toBe('security-basics')
+    expect($course->code)->toBe('crs-'.str_pad((string) $course->id, 6, '0', STR_PAD_LEFT))
         ->and($course->next_version_number)->toBe(2)
         ->and($course->current_published_version_id)->toBeNull()
         ->and($course->currentDraftVersion->version_number)->toBe(1)
@@ -90,14 +89,14 @@ test('Course creation and draft access reject invalid input and unauthorized act
     $inactivePlatform = User::factory()->superAdmin()->create(['is_active' => false]);
     $service = app(CourseDraftService::class);
 
-    expect(fn () => $service->createCourse($platform, '../unsafe', 'Judul'))
+    expect(fn () => $service->createCourse($platform, ''))
         ->toThrow(ValidationException::class)
-        ->and(fn () => $service->createCourse($tenantAdmin, 'tenant-course', 'Judul'))
+        ->and(fn () => $service->createCourse($tenantAdmin, 'Judul'))
         ->toThrow(AuthorizationException::class)
-        ->and(fn () => $service->createCourse($inactivePlatform, 'inactive-course', 'Judul'))
+        ->and(fn () => $service->createCourse($inactivePlatform, 'Judul'))
         ->toThrow(AuthorizationException::class);
 
-    $course = $service->createCourse($platform, 'authorized-course', 'Judul');
+    $course = $service->createCourse($platform, 'Judul');
 
     expect(fn () => $service->getOrCreateDraft($tenantAdmin, $course))
         ->toThrow(AuthorizationException::class)
@@ -108,7 +107,7 @@ test('Course creation and draft access reject invalid input and unauthorized act
 test('existing current draft is returned without allocating or auditing a clone', function () {
     $platform = User::factory()->superAdmin()->create();
     $service = app(CourseDraftService::class);
-    $course = $service->createCourse($platform, 'existing-draft', 'Draft');
+    $course = $service->createCourse($platform, 'Draft');
     $draft = $course->currentDraftVersion;
 
     $returned = $service->getOrCreateDraft($platform, $course);
@@ -121,7 +120,7 @@ test('existing current draft is returned without allocating or auditing a clone'
 test('serialized stale draft requests converge on one cloned version and audit event', function () {
     $platform = User::factory()->superAdmin()->create();
     $service = app(CourseDraftService::class);
-    $course = $service->createCourse($platform, 'serialized-draft', 'Versi Terbit');
+    $course = $service->createCourse($platform, 'Versi Terbit');
     $published = $course->currentDraftVersion;
     publishCourseDraftForClone($course, $published, $platform);
     $firstRequestCourse = $course->fresh();
@@ -140,7 +139,7 @@ test('published Course is deep cloned with independent curriculum and remapped p
     Storage::fake('private');
     $platform = User::factory()->superAdmin()->create();
     $service = app(CourseDraftService::class);
-    $course = $service->createCourse($platform, 'deep-clone', 'Versi Terbit', 'Deskripsi', ['Objektif'], 45);
+    $course = $service->createCourse($platform, 'Versi Terbit', 'Deskripsi', ['Objektif'], 45);
     $published = $course->currentDraftVersion;
 
     $image = cloneTestAsset($published, $platform, 'image', 'published/image.png', 'image-bytes', 'image.png');
@@ -281,7 +280,7 @@ test('clone failure rolls back the database and removes only newly copied object
     Storage::fake('private');
     $platform = User::factory()->superAdmin()->create();
     $service = app(CourseDraftService::class);
-    $course = $service->createCourse($platform, 'failed-clone', 'Versi Terbit');
+    $course = $service->createCourse($platform, 'Versi Terbit');
     $published = $course->currentDraftVersion;
     $first = cloneTestAsset($published, $platform, 'image', 'published/first.png', 'first', 'first.png');
 
@@ -310,7 +309,7 @@ test('clone failure rolls back the database and removes only newly copied object
 test('committed disposable draft version number is never reused', function () {
     $platform = User::factory()->superAdmin()->create();
     $service = app(CourseDraftService::class);
-    $course = $service->createCourse($platform, 'monotonic-versions', 'Versi Terbit');
+    $course = $service->createCourse($platform, 'Versi Terbit');
     $published = $course->currentDraftVersion;
     publishCourseDraftForClone($course, $published, $platform);
 

@@ -70,8 +70,7 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await createTrigger.click();
 
   const create = page.getByRole('dialog', { name: 'Create Course' });
-  const code = `builder-qa-${Date.now()}`;
-  await create.getByLabel('Kode Course').fill(code);
+  await expect(create.getByText('Kode Course dibuat otomatis oleh server.')).toBeVisible();
   await create.getByLabel('Judul').fill('Course Builder QA');
   await create.getByLabel('Deskripsi').fill('Course authoring end-to-end yang aman.');
   await create.getByLabel('Estimasi durasi (menit)').fill('30');
@@ -81,6 +80,7 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await page.setViewportSize({ width: 390, height: 844 });
   await noOverflow(page);
   await expect(page.getByRole('heading', { name: 'Course Builder QA' })).toBeVisible();
+  await expect(page.getByText(/^crs-\d{6}(?:-[a-z0-9]{8})?$/)).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.getByLabel('Judul').fill('Course Builder QA Terverifikasi');

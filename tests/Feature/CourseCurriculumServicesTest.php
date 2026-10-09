@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 
 function curriculumServiceCourse(User $actor, string $code): array
 {
-    $course = app(CourseDraftService::class)->createCourse($actor, $code, 'Course '.$code);
+    $course = app(CourseDraftService::class)->createCourse($actor, 'Course '.$code);
 
     return [$course, $course->currentDraftVersion];
 }

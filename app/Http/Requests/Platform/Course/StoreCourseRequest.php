@@ -5,7 +5,6 @@ namespace App\Http\Requests\Platform\Course;
 use App\Models\Course;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 
 class StoreCourseRequest extends FormRequest
 {
@@ -18,7 +17,7 @@ class StoreCourseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'code' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/', Rule::unique('courses', 'code')],
+            'code' => ['prohibited'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'learning_objectives' => ['sometimes', 'array', 'max:100'],

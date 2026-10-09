@@ -14,8 +14,7 @@ function mediaCourse(User $actor, string $code): array
 {
     $course = app(CourseDraftService::class)->createCourse(
         $actor,
-        $code,
-        'Course Media',
+        'Course Media '.$code,
         'Course untuk pengujian media.',
         ['Menggunakan media dengan aman'],
         30,

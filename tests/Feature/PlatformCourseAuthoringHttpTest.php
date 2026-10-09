@@ -22,8 +22,7 @@ function courseHttpDraft(User $actor, string $code = 'http-course'): Course
 {
     return app(CourseDraftService::class)->createCourse(
         $actor,
-        $code,
-        'Course HTTP',
+        'Course HTTP '.$code,
         'Deskripsi awal',
         ['Objektif awal'],
         30,
@@ -79,14 +78,14 @@ test('Course index and create expose only a safe paginated projection', function
     $platform = User::factory()->superAdmin()->create();
 
     $this->actingAs($platform)->post(route('platform.courses.store'), [
-        'code' => 'secure-http',
         'title' => 'Course Aman',
         'description' => 'Deskripsi',
         'learning_objectives' => ['Mengenali risiko'],
         'estimated_duration_minutes' => 45,
     ])->assertRedirect();
 
-    $course = Course::query()->where('code', 'secure-http')->firstOrFail();
+    $course = Course::query()->whereHas('versions', fn ($query) => $query->where('title', 'Course Aman'))->sole();
+    expect($course->code)->toBe('crs-'.str_pad((string) $course->id, 6, '0', STR_PAD_LEFT));
     $this->assertDatabaseHas('audit_logs', [
         'actor_user_id' => $platform->id,
         'action' => 'course.created',
@@ -94,25 +93,26 @@ test('Course index and create expose only a safe paginated projection', function
     ]);
 
     $this->actingAs($platform)->post(route('platform.courses.store'), [
-        'code' => 'secure-http',
         'title' => 'Duplikat',
-    ])->assertSessionHasErrors('code');
+    ])->assertRedirect();
+    expect(Course::query()->whereHas('versions', fn ($query) => $query->where('title', 'Duplikat'))->sole()->code)
+        ->not->toBe($course->code);
 
     $this->actingAs($platform)->post(route('platform.courses.store'), [
-        'code' => 'lifecycle-injection',
+        'code' => 'client-controlled',
         'title' => 'Injection',
         'state' => 'published',
         'published_by' => $platform->id,
         'current_published_version_id' => 999,
-    ])->assertSessionHasErrors(['state', 'published_by', 'current_published_version_id']);
-    expect(Course::query()->where('code', 'lifecycle-injection')->exists())->toBeFalse();
+    ])->assertSessionHasErrors(['code', 'state', 'published_by', 'current_published_version_id']);
+    expect(Course::query()->where('code', 'client-controlled')->exists())->toBeFalse();
 
     $response = $this->actingAs($platform)->get(route('platform.courses.index', ['search' => 'Aman', 'status' => 'draft']));
     $response->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('Platform/Courses/Index')
         ->has('courses', 1)
         ->where('courses.0.id', $course->id)
-        ->where('courses.0.code', 'secure-http')
+        ->where('courses.0.code', $course->code)
         ->where('courses.0.title', 'Course Aman')
         ->where('courses.0.module_count', 0)
         ->where('courses.0.learning_item_count', 0)
@@ -124,6 +124,7 @@ test('overview update is current-draft scoped and lifecycle fields are rejected'
     $platform = User::factory()->superAdmin()->create();
     $course = courseHttpDraft($platform, 'overview-http');
     $draft = $course->currentDraftVersion;
+    $originalCode = $course->code;
 
     $this->actingAs($platform)->get(route('platform.courses.show', $course))
         ->assertOk()
@@ -141,7 +142,8 @@ test('overview update is current-draft scoped and lifecycle fields are rejected'
         'learning_objectives' => ['Objektif Baru'],
         'estimated_duration_minutes' => 50,
     ])->assertRedirect();
-    expect($draft->fresh()->title)->toBe('Judul Baru');
+    expect($draft->fresh()->title)->toBe('Judul Baru')
+        ->and($course->fresh()->code)->toBe($originalCode);
 
     $this->actingAs($platform)->patch(route('platform.courses.draft.update', $course), [
         'version_id' => $draft->id + 999,
@@ -620,7 +622,7 @@ test('published-only Builder pages remain readable and Settings exposes only rea
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Platform/Courses/Settings')
-            ->where('course.code', 'published-builder-readonly')
+            ->where('course.code', $course->code)
             ->where('course.draft', null)
             ->where('course.published.id', $version->id)
             ->missing('course.certificate_enabled')

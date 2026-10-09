@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 
 function publicationReadyCourse(User $actor, string $code, bool $withWarning = false): array
 {
-    $course = app(CourseDraftService::class)->createCourse($actor, $code, 'Course Siap Terbit');
+    $course = app(CourseDraftService::class)->createCourse($actor, 'Course Siap Terbit '.$code);
     $version = $course->currentDraftVersion;
     $module = CourseModule::forceCreate([
         'course_version_id' => $version->id,
@@ -99,7 +99,7 @@ test('serialized stale publication requests converge without duplicate version o
 
 test('not-ready draft is rejected with zero lifecycle mutation', function () {
     $platform = User::factory()->superAdmin()->create();
-    $course = app(CourseDraftService::class)->createCourse($platform, 'publish-blocked', 'Belum Siap');
+    $course = app(CourseDraftService::class)->createCourse($platform, 'Belum Siap');
     $version = $course->currentDraftVersion;
 
     try {

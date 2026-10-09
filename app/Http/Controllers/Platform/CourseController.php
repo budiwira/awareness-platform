@@ -58,7 +58,6 @@ class CourseController extends Controller
         $validated = $request->validated();
         $course = $this->drafts->createCourse(
             $request->user(),
-            $validated['code'],
             $validated['title'],
             $validated['description'] ?? null,
             $validated['learning_objectives'] ?? [],

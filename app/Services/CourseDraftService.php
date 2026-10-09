@@ -32,7 +32,6 @@ class CourseDraftService
      */
     public function createCourse(
         User $actor,
-        string $code,
         string $title,
         ?string $description = null,
         array $learningObjectives = [],
@@ -41,13 +40,11 @@ class CourseDraftService
         Gate::forUser($actor)->authorize('create', Course::class);
 
         $input = Validator::make([
-            'code' => Str::lower(trim($code)),
             'title' => trim($title),
             'description' => $description === null ? null : trim($description),
             'learning_objectives' => $learningObjectives,
             'estimated_duration_minutes' => $estimatedDurationMinutes,
         ], [
-            'code' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/'],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'learning_objectives' => ['array', 'max:100'],
@@ -57,10 +54,11 @@ class CourseDraftService
 
         return DB::transaction(function () use ($actor, $input): Course {
             $course = Course::query()->forceCreate([
-                'code' => $input['code'],
+                'code' => 'pending-'.Str::uuid()->toString(),
                 'next_version_number' => 2,
                 'created_by' => $actor->id,
             ]);
+            $course->forceFill(['code' => $this->generatedCode($course->id)])->save();
 
             $draft = CourseVersion::query()->forceCreate([
                 'course_id' => $course->id,
@@ -87,6 +85,20 @@ class CourseDraftService
 
             return $course->fresh(['currentDraftVersion']);
         });
+    }
+
+    private function generatedCode(int $courseId): string
+    {
+        $base = 'crs-'.str_pad((string) $courseId, 6, '0', STR_PAD_LEFT);
+        if (! Course::query()->where('code', $base)->whereKeyNot($courseId)->exists()) {
+            return $base;
+        }
+
+        do {
+            $candidate = $base.'-'.Str::lower(Str::random(8));
+        } while (Course::query()->where('code', $candidate)->exists());
+
+        return $candidate;
     }
 
     public function getOrCreateDraft(User $actor, Course $course): CourseVersion
