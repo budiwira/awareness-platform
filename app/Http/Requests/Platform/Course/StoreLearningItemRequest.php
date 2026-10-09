@@ -37,7 +37,7 @@ class StoreLearningItemRequest extends FormRequest
 
             'purpose' => ['required_if:type,quiz', 'prohibited_unless:type,quiz', Rule::in(['pretest', 'knowledge_check', 'module_quiz', 'posttest'])],
             'base_attempt_limit' => ['required_if:type,quiz', 'prohibited_unless:type,quiz', 'integer', 'between:1,100'],
-            'quiz_title' => ['required_if:type,quiz', 'prohibited_unless:type,quiz', 'string', 'max:255'],
+            'quiz_title' => ['prohibited'],
             'passing_score' => ['required_if:type,quiz', 'prohibited_unless:type,quiz', 'integer', 'between:0,100'],
             'duration_minutes' => ['nullable', 'prohibited_unless:type,quiz', 'integer', 'min:1'],
             'learner_instructions' => ['nullable', 'prohibited_unless:type,quiz', 'string', 'max:5000'],

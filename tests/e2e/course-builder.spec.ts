@@ -147,16 +147,17 @@ test('Platform Admin completes the Course Builder journey across themes and resp
 
   await primary.getByRole('button', { name: 'Quiz', exact: true }).click();
   editor = page.getByRole('dialog', { name: 'Add quiz' });
-  await editor.getByLabel('Judul item').fill('Quiz Keamanan');
-  await editor.getByLabel('Estimasi durasi (detik)').fill('300');
   await editor.getByLabel('Judul Quiz').fill('Evaluasi Keamanan');
+  await editor.getByLabel('Estimasi durasi (detik)').fill('300');
+  await editor.getByLabel('Tujuan Quiz').selectOption('knowledge_check');
+  await expect(editor.getByText('Memastikan learner memahami materi yang baru dipelajari.')).toBeVisible();
   await editor.getByLabel('Batas percobaan').fill('3');
-  await editor.getByLabel('Passing score (%)').fill('80');
+  await editor.getByLabel('Nilai lulus (%)').fill('80');
   await editor.getByLabel('Durasi Quiz (menit)').fill('5');
   await editor.getByRole('button', { name: 'Simpan quiz' }).click();
-  await expect(primary.getByRole('heading', { name: 'Quiz Keamanan' })).toBeVisible();
+  await expect(primary.getByRole('heading', { name: 'Evaluasi Keamanan' })).toBeVisible();
 
-  await itemCard(primary, 'Quiz Keamanan').getByRole('button', { name: 'Edit' }).click();
+  await itemCard(primary, 'Evaluasi Keamanan').getByRole('button', { name: 'Edit' }).click();
   editor = page.getByRole('dialog', { name: 'Edit quiz' });
   await editor.getByLabel('Pertanyaan').fill('Apa tindakan paling aman?');
   await editor.getByRole('textbox', { name: 'Pilihan 1', exact: true }).fill('Aktifkan MFA');
@@ -210,7 +211,7 @@ test('Platform Admin completes the Course Builder journey across themes and resp
       await expect(page.getByRole('heading', { name: 'Course Curriculum' })).toBeVisible();
     }
   }
-  await itemCard(primary, 'Quiz Keamanan').getByRole('button', { name: 'Edit' }).click();
+  await itemCard(primary, 'Evaluasi Keamanan').getByRole('button', { name: 'Edit' }).click();
   await expect(page.getByRole('dialog', { name: 'Edit quiz' })).toBeVisible();
   await noOverflow(page);
   await page.keyboard.press('Escape');

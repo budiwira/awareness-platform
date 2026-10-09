@@ -316,11 +316,10 @@ test('contextual Course Quiz and Questions are authorable without legacy ownersh
 
     $this->actingAs($platform)->post(route('platform.courses.items.store', [$course, $module->id]), [
         'type' => 'quiz',
-        'title' => 'Item Quiz',
+        'title' => 'Quiz Kontekstual',
         'is_required' => true,
         'purpose' => 'knowledge_check',
         'base_attempt_limit' => 3,
-        'quiz_title' => 'Quiz Kontekstual',
         'passing_score' => 80,
         'duration_minutes' => 15,
         'learner_instructions' => 'Pilih jawaban terbaik.',
@@ -330,22 +329,24 @@ test('contextual Course Quiz and Questions are authorable without legacy ownersh
     $placement = QuizPlacement::query()->whereKey($item->id)->firstOrFail();
     $quiz = Quiz::query()->findOrFail($placement->quiz_id);
     expect($item->type)->toBe('quiz')
+        ->and($item->title)->toBe('Quiz Kontekstual')
+        ->and($quiz->title)->toBe('Quiz Kontekstual')
         ->and($quiz->course_version_id)->toBe($course->fresh()->current_draft_version_id)
         ->and($quiz->training_module_id)->toBeNull()
         ->and($quiz->purpose)->toBeNull()
         ->and($placement->purpose)->toBe('knowledge_check');
 
     $this->actingAs($platform)->patch(route('platform.courses.items.quiz.update', [$course, $module->id, $item->id]), [
-        'title' => 'Item Quiz Baru',
+        'title' => 'Quiz Baru',
         'is_required' => true,
         'purpose' => 'posttest',
         'base_attempt_limit' => 4,
-        'quiz_title' => 'Quiz Baru',
         'passing_score' => 85,
         'duration_minutes' => 20,
         'learner_instructions' => 'Kerjakan mandiri.',
     ])->assertRedirect();
-    expect($quiz->fresh()->title)->toBe('Quiz Baru')
+    expect($item->fresh()->title)->toBe('Quiz Baru')
+        ->and($quiz->fresh()->title)->toBe('Quiz Baru')
         ->and($placement->fresh()->purpose)->toBe('posttest')
         ->and($placement->fresh()->base_attempt_limit)->toBe(4);
 
@@ -357,7 +358,7 @@ test('contextual Course Quiz and Questions are authorable without legacy ownersh
         'base_attempt_limit' => 0,
         'quiz_title' => 'Tidak Valid',
         'passing_score' => 85,
-    ])->assertSessionHasErrors(['type', 'base_attempt_limit']);
+    ])->assertSessionHasErrors(['type', 'base_attempt_limit', 'quiz_title']);
     expect($item->fresh()->type)->toBe('quiz');
 
     $this->actingAs($platform)->post(route('platform.courses.questions.store', [$course, $module->id, $item->id]), [
@@ -435,7 +436,7 @@ test('nested item and question mismatches are rejected without mutation', functi
     $moduleB = courseHttpModule($platform, $courseB);
     $itemB = app(CourseAuthoringService::class)->createLearningItem($platform, $courseB, $moduleB->id, [
         'type' => 'quiz', 'title' => 'Quiz B', 'is_required' => true, 'estimated_duration_seconds' => 60,
-        'purpose' => 'module_quiz', 'base_attempt_limit' => 2, 'quiz_title' => 'Quiz B', 'passing_score' => 70,
+        'purpose' => 'module_quiz', 'base_attempt_limit' => 2, 'passing_score' => 70,
     ]);
     $questionB = app(CourseAuthoringService::class)->createQuestion($platform, $courseB, $moduleB->id, $itemB->id, [
         'question' => 'Pertanyaan B', 'options' => ['A', 'B'], 'correct_index' => 0,
@@ -443,7 +444,7 @@ test('nested item and question mismatches are rejected without mutation', functi
 
     $this->actingAs($platform)->patch(route('platform.courses.items.quiz.update', [$courseA, $moduleA->id, $itemB->id]), [
         'title' => 'IDOR', 'is_required' => true, 'purpose' => 'pretest', 'base_attempt_limit' => 1,
-        'quiz_title' => 'IDOR', 'passing_score' => 10,
+        'passing_score' => 10,
     ])->assertNotFound();
 
     $this->actingAs($platform)->patch(route('platform.courses.questions.update', [$courseB, $moduleB->id, $itemB->id, $questionB->id + 999]), [
@@ -467,7 +468,7 @@ test('readiness and curriculum projections are explicit and confidentiality scop
     $module = courseHttpModule($platform, $course);
     $item = app(CourseAuthoringService::class)->createLearningItem($platform, $course, $module->id, [
         'type' => 'quiz', 'title' => 'Quiz', 'is_required' => true, 'estimated_duration_seconds' => 60,
-        'purpose' => 'posttest', 'base_attempt_limit' => 2, 'quiz_title' => 'Quiz', 'passing_score' => 70,
+        'purpose' => 'posttest', 'base_attempt_limit' => 2, 'passing_score' => 70,
     ]);
     app(CourseAuthoringService::class)->createQuestion($platform, $course, $module->id, $item->id, [
         'question' => 'Rahasia?', 'options' => ['Benar', 'Salah'], 'correct_index' => 0, 'explanation' => 'Penjelasan rahasia',
@@ -535,7 +536,7 @@ test('published Course rejects Module Article Video Quiz Question and reorder mu
     ]);
     $quizItem = app(CourseAuthoringService::class)->createLearningItem($platform, $course, $module->id, [
         'type' => 'quiz', 'title' => 'Quiz', 'is_required' => false, 'estimated_duration_seconds' => 60,
-        'purpose' => 'knowledge_check', 'base_attempt_limit' => 1, 'quiz_title' => 'Quiz', 'passing_score' => 70,
+        'purpose' => 'knowledge_check', 'base_attempt_limit' => 1, 'passing_score' => 70,
     ]);
     $question = app(CourseAuthoringService::class)->createQuestion($platform, $course, $module->id, $quizItem->id, [
         'question' => 'Pertanyaan', 'options' => ['A', 'B'], 'correct_index' => 0,
@@ -561,7 +562,7 @@ test('published Course rejects Module Article Video Quiz Question and reorder mu
         ]),
         fn () => $this->patch(route('platform.courses.items.quiz.update', [$course, $module->id, $quizItem->id]), [
             'title' => 'Ubah', 'is_required' => false, 'purpose' => 'posttest', 'base_attempt_limit' => 2,
-            'quiz_title' => 'Ubah', 'passing_score' => 80,
+            'passing_score' => 80,
         ]),
         fn () => $this->delete(route('platform.courses.items.destroy', [$course, $module->id, $article->id])),
         fn () => $this->put(route('platform.courses.items.reorder', [$course, $module->id]), [
@@ -708,7 +709,7 @@ test('Tenant Admin Learner and inactive Platform Admin are denied across every C
     $module = courseHttpModule($platform, $course);
     $item = app(CourseAuthoringService::class)->createLearningItem($platform, $course, $module->id, [
         'type' => 'quiz', 'title' => 'Quiz', 'is_required' => true, 'estimated_duration_seconds' => 60,
-        'purpose' => 'module_quiz', 'base_attempt_limit' => 1, 'quiz_title' => 'Quiz', 'passing_score' => 70,
+        'purpose' => 'module_quiz', 'base_attempt_limit' => 1, 'passing_score' => 70,
     ]);
     $question = app(CourseAuthoringService::class)->createQuestion($platform, $course, $module->id, $item->id, [
         'question' => 'Pertanyaan', 'options' => ['A', 'B'], 'correct_index' => 0,

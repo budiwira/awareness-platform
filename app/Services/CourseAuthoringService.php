@@ -214,7 +214,7 @@ class CourseAuthoringService
                 'learner_instructions' => $attributes['learner_instructions'] ?? null,
             ])->save();
             $quiz->forceFill([
-                'title' => trim($attributes['quiz_title']),
+                'title' => trim($attributes['title']),
                 'passing_score' => $attributes['passing_score'],
                 'duration_minutes' => $attributes['duration_minutes'] ?? null,
             ])->save();
@@ -379,7 +379,7 @@ class CourseAuthoringService
         $quiz = Quiz::query()->forceCreate([
             'training_module_id' => null,
             'course_version_id' => $version->id,
-            'title' => trim($attributes['quiz_title']),
+            'title' => trim($attributes['title']),
             'passing_score' => $attributes['passing_score'],
             'duration_minutes' => $attributes['duration_minutes'] ?? null,
             'is_active' => true,

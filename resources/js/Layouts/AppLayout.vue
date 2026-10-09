@@ -143,7 +143,6 @@ const menus = computed(() => {
             ]},
             { section: 'Content', items: [
                 { label: 'Courses', route: 'platform.courses.index' },
-                { label: 'Modul Training', route: 'platform.modules.index' },
                 { label: 'Case Studies', route: 'platform.cases.index' },
                 { label: 'CTF', route: 'platform.ctf.index' },
                 { label: 'Tabletop Scenarios', route: 'platform.ttx.scenarios.index' },
