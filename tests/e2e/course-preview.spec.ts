@@ -23,6 +23,40 @@ async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.waitForTimeout(250);
 }
 
+async function acceleratePreviewVideo(page: Page) {
+  return page.evaluate(async ({ courseId, versionId, videoItemId, quizItemId }) => {
+    const key = `course-preview:${courseId}:${versionId}`;
+    let previewState = window.sessionStorage.getItem(key);
+    if (!previewState) throw new Error('Preview state was not retained by the browser.');
+    const session = await window.axios.post(`/platform/courses/${courseId}/versions/${versionId}/preview/items/${videoItemId}/video/session`, { preview_state: previewState });
+    previewState = session.data.preview_state;
+    const eventUrl = `/platform/courses/${courseId}/versions/${versionId}/preview/items/${videoItemId}/video/events`;
+    const anchor = await window.axios.post(eventUrl, {
+      preview_state: previewState,
+      session_id: session.data.session_id,
+      sequence: 1,
+      from_seconds: 0,
+      to_seconds: 0,
+      client_elapsed_ms: 0,
+      player_state: 'playing',
+    });
+    await new Promise(resolve => window.setTimeout(resolve, 4_700));
+    const completed = await window.axios.post(eventUrl, {
+      preview_state: anchor.data.preview_state,
+      session_id: session.data.session_id,
+      sequence: 2,
+      from_seconds: 0,
+      to_seconds: 9,
+      client_elapsed_ms: 4_700,
+      player_state: 'ended',
+    });
+    window.sessionStorage.setItem(key, completed.data.preview_state);
+    window.sessionStorage.setItem(`${key}:item`, String(quizItemId));
+
+    return completed.data;
+  }, { courseId: fixture.courseId, versionId: fixture.previewVersionId, videoItemId: fixture.previewVideoItemId, quizItemId: fixture.previewQuizItemId });
+}
+
 test('Platform Admin completes and resets an ephemeral Course Preview without learner persistence', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The dedicated Preview matrix controls all required viewport widths.');
   test.setTimeout(180_000);
@@ -57,37 +91,7 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   await expect(preview.getByRole('heading', { name: 'Respons Aman' })).toBeVisible();
   await assertPreviewQuality(preview);
 
-  const accelerated = await preview.evaluate(async ({ courseId, versionId, videoItemId, quizItemId }) => {
-    const key = `course-preview:${courseId}:${versionId}`;
-    let previewState = window.sessionStorage.getItem(key);
-    if (!previewState) throw new Error('Preview state was not retained by the browser.');
-    const session = await window.axios.post(`/platform/courses/${courseId}/versions/${versionId}/preview/items/${videoItemId}/video/session`, { preview_state: previewState });
-    previewState = session.data.preview_state;
-    const eventUrl = `/platform/courses/${courseId}/versions/${versionId}/preview/items/${videoItemId}/video/events`;
-    const anchor = await window.axios.post(eventUrl, {
-      preview_state: previewState,
-      session_id: session.data.session_id,
-      sequence: 1,
-      from_seconds: 0,
-      to_seconds: 0,
-      client_elapsed_ms: 0,
-      player_state: 'playing',
-    });
-    await new Promise(resolve => window.setTimeout(resolve, 4_700));
-    const completed = await window.axios.post(eventUrl, {
-      preview_state: anchor.data.preview_state,
-      session_id: session.data.session_id,
-      sequence: 2,
-      from_seconds: 0,
-      to_seconds: 9,
-      client_elapsed_ms: 4_700,
-      player_state: 'ended',
-    });
-    window.sessionStorage.setItem(key, completed.data.preview_state);
-    window.sessionStorage.setItem(`${key}:item`, String(quizItemId));
-
-    return completed.data;
-  }, { courseId: fixture.courseId, versionId: fixture.previewVersionId, videoItemId: fixture.previewVideoItemId, quizItemId: fixture.previewQuizItemId });
+  const accelerated = await acceleratePreviewVideo(preview);
   expect(accelerated.completed).toBe(true);
   expect(accelerated.coverage_percent).toBe(90);
   await preview.reload();
@@ -119,6 +123,29 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   await preview.getByRole('button', { name: 'Reset Preview' }).click();
   await expect(preview.getByText('0 / 3 wajib')).toBeVisible();
   await expect(preview.getByRole('heading', { name: 'Tentang Course ini' })).toBeVisible();
+
+  await preview.getByRole('button', { name: /Lanjutkan: Kenali Risiko/ }).click();
+  await preview.getByRole('button', { name: 'Tandai sebagai selesai' }).click();
+  await preview.getByRole('button', { name: 'Lanjutkan: Respons Aman' }).click();
+  await acceleratePreviewVideo(preview);
+  await preview.reload();
+  await preview.getByRole('button', { name: 'Mulai Quiz' }).click();
+  await preview.getByRole('radio', { name: 'Klik segera' }).check();
+  preview.once('dialog', dialog => dialog.accept());
+  await preview.getByRole('button', { name: 'Kirim Quiz' }).click();
+  await preview.getByRole('button', { name: 'Coba lagi' }).click();
+  await preview.getByRole('radio', { name: 'Klik segera' }).check();
+  preview.once('dialog', dialog => dialog.accept());
+  await preview.getByRole('button', { name: 'Kirim Quiz' }).click();
+  await expect(preview.getByText(/Admin Organisasi perlu memberi satu attempt tambahan/)).toBeVisible();
+  await preview.reload();
+  await expect(preview.getByRole('heading', { name: 'Quiz memerlukan perhatian' })).toBeVisible();
+  await expect(preview.getByText(/Reset Preview untuk mengulang simulasi tanpa membuat grant/)).toBeVisible();
+  await assertPreviewQuality(preview);
+
+  preview.once('dialog', dialog => dialog.accept());
+  await preview.getByRole('button', { name: 'Reset Preview' }).click();
+  await expect(preview.getByText('0 / 3 wajib')).toBeVisible();
   await preview.getByRole('link', { name: 'Keluar Preview' }).click();
   await expect(preview).toHaveURL(new RegExp(`/platform/courses/${fixture.courseId}$`));
 
