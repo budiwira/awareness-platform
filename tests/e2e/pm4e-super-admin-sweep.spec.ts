@@ -18,7 +18,8 @@ async function inertiaResponse(page: Page, path: string, label: string, transfor
 
 test('shared super-admin navigation has accessible controls in light and dark mode', async ({ page }) => {
   await page.goto('/platform/modules');
-  await expect(page.getByRole('link', { name: 'Modul Training', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Kelola Course', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Modul Training', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ganti tema' })).toHaveCSS('min-height', '44px');
   await expect(page.getByRole('link', { name: 'Buka notifikasi' })).toHaveCSS('min-width', '44px');
 
