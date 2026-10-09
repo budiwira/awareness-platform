@@ -19,9 +19,11 @@ const imageCaption = ref('');
 const imageAlignment = ref('align-center');
 const imageSize = ref('media-size-large');
 const imageError = ref('');
+const imagePreviewUrl = ref('');
 let imageRange = null;
 let editorRange = null;
 let imageReturnFocus = null;
+let imageObjectUrl = null;
 
 const alignmentClasses = ['align-left', 'align-center', 'align-right', 'align-justify'];
 const sizeClasses = ['media-size-small', 'media-size-medium', 'media-size-large', 'media-size-full'];
@@ -83,11 +85,19 @@ function saveSelection() {
 }
 function focusAlt() { nextTick(() => altInput.value?.$el?.querySelector('input')?.focus()); }
 function openImagePicker() { saveSelection(); imageReturnFocus = document.activeElement; fileInput.value?.click(); }
+function clearImagePreview() {
+    if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
+    imageObjectUrl = null;
+    imagePreviewUrl.value = '';
+}
 async function prepareNewImage(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     imageFile.value = file;
+    clearImagePreview();
+    imageObjectUrl = URL.createObjectURL(file);
+    imagePreviewUrl.value = imageObjectUrl;
     selectedFigure.value = null;
     imageAlt.value = '';
     imageCaption.value = '';
@@ -104,6 +114,8 @@ async function editSelectedImage() {
     if (!figure || !image) return;
     imageReturnFocus = document.activeElement;
     imageFile.value = null;
+    clearImagePreview();
+    imagePreviewUrl.value = image.getAttribute('src') ?? '';
     imageAlt.value = image.getAttribute('alt') ?? '';
     imageCaption.value = figure.querySelector('figcaption')?.textContent ?? '';
     imageAlignment.value = alignmentClasses.find((value) => figure.classList.contains(value)) ?? 'align-center';
@@ -118,6 +130,7 @@ function closeImagePanel() {
     imagePanelOpen.value = false;
     emit('image-panel-state', false);
     imageFile.value = null;
+    clearImagePreview();
     imageError.value = '';
     nextTick(() => imageReturnFocus?.focus?.());
 }
@@ -179,6 +192,7 @@ async function saveImage() {
         imagePanelOpen.value = false;
         emit('image-panel-state', false);
         imageFile.value = null;
+        clearImagePreview();
         imageRange = null;
         emit('upload-state', { loading: false, error: '', success: 'Gambar dan metadata berhasil disimpan.' });
         nextTick(() => imageReturnFocus?.focus?.());
@@ -202,7 +216,7 @@ function removeSelectedImage() {
 }
 function pastePlain(event) { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') ?? ''); }
 onMounted(() => { if (editor.value) editor.value.innerHTML = props.modelValue; });
-onBeforeUnmount(() => emit('image-panel-state', false));
+onBeforeUnmount(() => { clearImagePreview(); emit('image-panel-state', false); });
 watch(() => props.modelValue, async (value) => { await nextTick(); if (editor.value && editor.value.innerHTML !== value) editor.value.innerHTML = value || ''; });
 </script>
 
@@ -231,6 +245,7 @@ watch(() => props.modelValue, async (value) => { await nextTick(); if (editor.va
         <div v-if="imagePanelOpen" class="image-panel-backdrop" @keydown.esc.stop.prevent="closeImagePanel">
             <section ref="imagePanel" class="image-panel" role="dialog" aria-modal="true" aria-labelledby="image-panel-title" @keydown.tab="trapImagePanel">
                 <div><h3 id="image-panel-title" class="font-display text-xl t-ink">{{ selectedFigure ? 'Edit gambar' : 'Tambahkan gambar' }}</h3><p class="mt-1 text-sm t-muted">Metadata ini tampil konsisten di Preview dan pengalaman learner.</p></div>
+                <div class="image-preview mt-5"><p class="mb-2 text-xs font-semibold uppercase tracking-wide t-muted">Preview gambar</p><img :src="imagePreviewUrl" alt="" aria-hidden="true"></div>
                 <div class="mt-5 grid gap-4 sm:grid-cols-2">
                     <BaseInput id="article-image-alt" ref="altInput" v-model="imageAlt" label="Teks alternatif" hint="Jelaskan informasi penting pada gambar." required class="sm:col-span-2" />
                     <BaseInput id="article-image-caption" v-model="imageCaption" label="Caption (opsional)" class="sm:col-span-2" />
@@ -262,6 +277,7 @@ watch(() => props.modelValue, async (value) => { await nextTick(); if (editor.va
 .course-editor-body :deep(.callout){margin:1rem 0;border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:1rem;padding:1rem}.course-editor-body :deep(.callout-info){background:var(--brand-soft)}.course-editor-body :deep(.callout-tip){background:var(--ok-bg)}.course-editor-body :deep(.callout-warning){background:var(--warn-bg)}.course-editor-body :deep(.callout-remember){background:var(--surface-2)}
 .image-panel-backdrop{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:1rem;background:var(--surface)}
 .image-panel{width:min(100%,36rem);max-height:90vh;overflow-y:auto;border:1px solid var(--line);border-radius:1.5rem;background:var(--surface);padding:clamp(1.25rem,4vw,2rem);box-shadow:var(--shadow-lg)}
+.image-preview{display:grid;place-items:center;border:1px solid var(--line);border-radius:1rem;background:var(--surface-2);padding:1rem}.image-preview p{justify-self:start}.image-preview img{max-height:16rem;max-width:100%;border-radius:.75rem;object-fit:contain}
 .is-disabled{opacity:.78}.is-disabled .course-editor-body{cursor:not-allowed}
 @media (max-width:390px){.course-editor-toolbar{flex-wrap:nowrap;overflow-x:auto}.course-editor-toolbar>*{flex:0 0 auto}.course-editor-body{min-height:420px}}
 @media (prefers-reduced-motion:reduce){.editor-control{transition:none}}

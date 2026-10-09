@@ -126,6 +126,8 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   expect((await editor.boundingBox())?.width).toBeGreaterThan(1000);
   await editor.locator('input[type="file"][accept*="image/png"]').setInputFiles({ name: 'article.png', mimeType: 'image/png', buffer: png });
   const imagePanel = page.getByRole('dialog', { name: 'Tambahkan gambar' });
+  await expect(imagePanel.getByText('Preview gambar')).toBeVisible();
+  await expect(imagePanel.locator('.image-preview img')).toBeVisible();
   await imagePanel.getByLabel('Teks alternatif').fill('Diagram autentikasi multifaktor');
   await imagePanel.getByLabel('Caption (opsional)').fill('Alur autentikasi');
   await imagePanel.getByLabel('Perataan').selectOption('align-right');
