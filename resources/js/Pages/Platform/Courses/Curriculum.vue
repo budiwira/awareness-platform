@@ -25,6 +25,7 @@ const editorOpen = ref(false);
 const editorModule = ref(null);
 const editorItem = ref(null);
 const editorType = ref('article');
+const contentEditor = ref(null);
 const deleteTarget = ref(null);
 const reorderError = ref('');
 const moduleForm = useForm({ title: '', description: '' });
@@ -47,6 +48,7 @@ function saveModule() {
 }
 function openEditor(module, type, item = null) { editorModule.value = module; editorType.value = type; editorItem.value = item; editorOpen.value = true; }
 function closeEditor() { editorOpen.value = false; editorModule.value = null; editorItem.value = null; }
+function requestEditorClose() { contentEditor.value?.requestClose?.() ?? closeEditor(); }
 function requestDelete(kind, module, item = null) { deleteTarget.value = { kind, module, item }; }
 function confirmDelete() {
     const target = deleteTarget.value; if (!target) return;
@@ -90,7 +92,7 @@ const summary = (item) => item.type === 'article' ? 'Rich text + media privat' :
             <p class="sr-only" aria-live="polite">{{ reorderError }}</p>
 
             <Modal :show="moduleOpen" max-width="lg" @close="closeModule"><form class="p-6" aria-labelledby="module-dialog-title" @submit.prevent="saveModule"><h2 id="module-dialog-title" class="font-display text-2xl t-ink">{{ moduleEditing ? 'Edit Module' : 'Add Module' }}</h2><p class="mt-1 text-sm t-muted">Modul adalah grup datar; submodul tidak digunakan.</p><div class="mt-5 space-y-4"><BaseInput id="module-title" v-model="moduleForm.title" label="Judul modul" :error="moduleForm.errors.title" required /><BaseTextarea id="module-description" v-model="moduleForm.description" label="Deskripsi" :error="moduleForm.errors.description" /></div><div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><BaseButton variant="ghost" :disabled="moduleForm.processing" @click="closeModule">Batal</BaseButton><BaseButton type="submit" :loading="moduleForm.processing">{{ moduleForm.processing ? 'Menyimpan…' : 'Simpan Module' }}</BaseButton></div></form></Modal>
-            <Modal :show="editorOpen" max-width="2xl" @close="closeEditor"><CourseContentEditor v-if="editorOpen" :key="`${editorType}-${editorItem?.id ?? 'new'}`" :course="course" :version="curriculum.version" :module="editorModule" :item="editorItem" :type="editorType" @close="closeEditor" /></Modal>
+            <Modal :show="editorOpen" :max-width="editorType === 'article' ? 'course' : '2xl'" @close="requestEditorClose"><CourseContentEditor v-if="editorOpen" ref="contentEditor" :key="`${editorType}-${editorItem?.id ?? 'new'}`" :course="course" :version="curriculum.version" :module="editorModule" :item="editorItem" :type="editorType" @close="closeEditor" /></Modal>
             <Modal :show="Boolean(deleteTarget)" max-width="lg" @close="deleteTarget = null"><div class="p-6" aria-labelledby="delete-content-title"><h2 id="delete-content-title" class="font-display text-2xl t-ink">Konfirmasi delete</h2><p class="mt-3 text-sm leading-6 t-muted">{{ deleteTarget?.kind === 'module' ? 'Deleting this module also deletes its contained learning items.' : `Hapus Learning Item “${deleteTarget?.item?.title}”?` }}</p><BaseAlert class="mt-4" variant="warning">Backend dapat menolak penghapusan jika Quiz memiliki final attempts.</BaseAlert><div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><BaseButton variant="ghost" @click="deleteTarget = null">Batal</BaseButton><BaseButton variant="danger" @click="confirmDelete">Delete</BaseButton></div></div></Modal>
         </CourseBuilderShell>
     </AppLayout>

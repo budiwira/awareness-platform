@@ -30,8 +30,8 @@ class RichContentSanitizer
 
         $config->set('Cache.SerializerPath', $cachePath);
         $config->set('HTML.DefinitionID', 'SecurAware rich content');
-        $config->set('HTML.DefinitionRev', 2);
-        $config->set('HTML.Allowed', 'p[class],div[class],figure[class],figcaption,ul,ol,li,strong,em,u,br,h2,h3,h4,blockquote,a[href|target],img[src|alt|class],iframe[src|width|height|frameborder]');
+        $config->set('HTML.DefinitionRev', 3);
+        $config->set('HTML.Allowed', 'p[class],div[class],figure[class],figcaption,ul,ol,li,strong,em,u,br,hr,h2,h3,h4,blockquote,a[href|target],img[src|alt|class],iframe[src|width|height|frameborder]');
         $config->set('HTML.SafeIframe', true);
         $config->set('URI.SafeIframeRegexp', '%^https://(?:www\.youtube(?:-nocookie)?\.com/embed/[a-zA-Z0-9_-]+|player\.vimeo\.com/video/[0-9]+)(?:[?#][^\s]*)?$%D');
         $config->set('Attr.AllowedFrameTargets', ['_blank']);
@@ -39,13 +39,16 @@ class RichContentSanitizer
             'align-left',
             'align-center',
             'align-right',
+            'align-justify',
             'media-size-small',
             'media-size-medium',
             'media-size-large',
             'media-size-full',
             'callout',
             'callout-info',
+            'callout-tip',
             'callout-warning',
+            'callout-remember',
             'callout-success',
             'callout-danger',
         ]);

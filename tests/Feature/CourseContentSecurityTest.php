@@ -35,8 +35,12 @@ function curriculumAsset(int $versionId, User $creator, string $kind, ?string $k
 
 test('course article sanitizer preserves approved semantics and removes active content', function () {
     $html = <<<'HTML'
-        <div class="callout callout-warning unknown"><script>alert(1)</script>
+        <div class="callout callout-warning unknown" style="position:fixed"><script>alert(1)</script><hr>
+        <h2>Heading dua</h2><h3>Heading tiga</h3><h4>Heading empat</h4>
+        <p class="align-justify">Teks rata kiri-kanan.</p><ul><li>Poin</li></ul><ol><li>Langkah</li></ol><blockquote>Kutipan</blockquote>
+        <a href="https://example.test/safe">Aman</a>
         <figure class="align-center"><img src="/course-media/42" alt="Diagram" class="media-size-medium" onerror="alert(2)"><figcaption>Keterangan</figcaption></figure>
+        <img src="data:image/png;base64,AAAA" alt="Data"><img src="https://example.test/raw.png" alt="External">
         <a href="javascript:alert(3)">Bahaya</a><iframe src="https://www.youtube.com/embed/abc"></iframe></div>
         HTML;
 
@@ -45,8 +49,14 @@ test('course article sanitizer preserves approved semantics and removes active c
     expect($clean)->toContain('<figure class="align-center">')
         ->toContain('<figcaption>Keterangan</figcaption>')
         ->toContain('callout-warning')
+        ->toContain('<h2>Heading dua</h2>', '<h3>Heading tiga</h3>', '<h4>Heading empat</h4>')
+        ->toContain('align-justify', '<ul>', '<ol>', '<blockquote>Kutipan</blockquote>')
+        ->toContain('https://example.test/safe')
+        ->toContain('<hr')
         ->toContain('media-size-medium')
         ->not->toContain('unknown')
+        ->not->toContain('style=')
+        ->not->toContain('data:image', 'example.test/raw.png')
         ->not->toContain('<script')
         ->not->toContain('onerror')
         ->not->toContain('javascript:')
@@ -54,6 +64,9 @@ test('course article sanitizer preserves approved semantics and removes active c
 
     $legacy = RichContentSanitizer::clean('<p>Legacy</p><iframe src="https://www.youtube.com/embed/abc"></iframe>');
     expect($legacy)->toContain('<iframe')->toContain('Legacy');
+
+    $newCallouts = RichContentSanitizer::cleanCourseArticle('<div class="callout callout-tip">Tip</div><div class="callout callout-remember">Ingat</div>');
+    expect($newCallouts)->toContain('callout-tip')->toContain('callout-remember');
 });
 
 test('course article model removes non-course image sources and stores canonical sanitized HTML', function () {

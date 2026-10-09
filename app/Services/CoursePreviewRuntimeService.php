@@ -362,6 +362,7 @@ class CoursePreviewRuntimeService
             'type' => $entry['item']->type,
             'title' => $entry['item']->title,
             'position' => $entry['item']->position,
+            'estimated_duration_seconds' => $entry['item']->estimated_duration_seconds,
             'required' => $entry['item']->is_required,
             'completed' => $entry['completed'],
             'accessible' => $entry['accessible'],

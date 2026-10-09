@@ -15,6 +15,8 @@ use App\Models\QuizQuestion;
 use App\Models\User;
 use App\Models\VideoContent;
 use App\Support\Audit\Audit;
+use DOMDocument;
+use DOMElement;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -430,6 +432,21 @@ class CourseAuthoringService
 
     private function assertArticleMedia(CourseVersion $version, string $html): void
     {
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $document->loadHTML(
+            '<?xml encoding="UTF-8"><div id="course-article-validation">'.$html.'</div>',
+            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+        );
+        $root = $document->getElementById('course-article-validation');
+        if ($root instanceof DOMElement) {
+            foreach ($root->getElementsByTagName('img') as $image) {
+                if (preg_match('#^/course-media/[1-9][0-9]*$#', $image->getAttribute('src')) === 1
+                    && trim($image->getAttribute('alt')) === '') {
+                    throw ValidationException::withMessages(['content_html' => 'Setiap gambar Article wajib memiliki teks alternatif.']);
+                }
+            }
+        }
+
         preg_match_all('#/course-media/([1-9][0-9]*)#', $html, $matches);
         foreach (array_unique(array_map('intval', $matches[1])) as $assetId) {
             $this->assertMediaAsset($version, $assetId, ['image'], 'content_html');

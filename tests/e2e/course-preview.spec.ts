@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 const fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/course.json', 'utf-8'));
 
 async function assertPreviewQuality(page: Page) {
+  await page.waitForTimeout(300);
   await expect(page.locator('h1')).toHaveCount(1);
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -85,6 +86,9 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
 
   await preview.getByRole('button', { name: /Lanjutkan: Kenali Risiko/ }).click();
   await expect(preview.getByRole('heading', { name: 'Kenali Risiko', exact: true })).toBeVisible();
+  await expect(preview.locator('.course-article-content .callout-tip')).toContainText('Verifikasi melalui kanal resmi.');
+  await expect(preview.locator('.course-article-content img')).toHaveAttribute('alt', 'Diagram verifikasi pengirim');
+  await expect(preview.locator('.course-article-content figcaption')).toHaveText('Alur verifikasi aman');
   await assertPreviewQuality(preview);
   await preview.getByRole('button', { name: 'Tandai sebagai selesai' }).click();
   await preview.getByRole('button', { name: 'Lanjutkan: Respons Aman' }).click();

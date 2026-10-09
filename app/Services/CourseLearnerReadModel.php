@@ -153,6 +153,7 @@ class CourseLearnerReadModel
             'type' => $state['item']->type,
             'title' => $state['item']->title,
             'position' => $state['item']->position,
+            'estimated_duration_seconds' => $state['item']->estimated_duration_seconds,
             'required' => $state['item']->is_required,
             'completed' => $state['completed'],
             'accessible' => $state['accessible'],

@@ -255,6 +255,13 @@ test('article authoring is atomic sanitized version-scoped reorderable and delet
         'content_html' => '<p>Uji</p><img src="/course-media/'.$foreignAsset->id.'">',
     ])->assertSessionHasErrors('content_html');
 
+    $ownAsset = courseHttpAsset($platform, $course, 'image', 'course-media/without-alt.png');
+    $this->actingAs($platform)->patch(route('platform.courses.items.article.update', [$course, $module->id, $first->id]), [
+        'title' => 'Alt wajib',
+        'is_required' => true,
+        'content_html' => '<figure><img src="/course-media/'.$ownAsset->id.'" alt=""></figure>',
+    ])->assertSessionHasErrors('content_html');
+
     $this->actingAs($platform)->delete(route('platform.courses.items.destroy', [$course, $module->id, $first->id]))->assertRedirect();
     expect(LearningItem::query()->whereKey($first->id)->exists())->toBeFalse()
         ->and($second->fresh()->position)->toBe(1);

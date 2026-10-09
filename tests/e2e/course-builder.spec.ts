@@ -10,6 +10,7 @@ async function noOverflow(page: Page) {
 }
 
 async function noSeriousAxe(page: Page) {
+  await page.waitForTimeout(300);
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(result.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
 }
@@ -31,7 +32,7 @@ function itemCard(module: Locator, title: string): Locator {
   return module.locator('article').filter({ hasText: title }).first();
 }
 
-test('Platform Admin completes the Course Builder journey across themes and responsive sizes', async ({ page, isMobile }) => {
+test('Platform Admin completes the Course Builder journey across themes and responsive sizes', async ({ page, context, isMobile }) => {
   test.skip(isMobile, 'The full responsive matrix is exercised explicitly in the desktop project.');
   test.setTimeout(180_000);
   page.setDefaultTimeout(7_000);
@@ -46,6 +47,7 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/platform/courses');
   await expect(page.getByRole('heading', { level: 2, name: 'Courses' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Modul Training' })).toHaveCount(0);
   await noOverflow(page);
 
   for (const theme of ['light', 'dark']) {
@@ -115,14 +117,56 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await editor.getByLabel('Estimasi durasi (detik)').fill('180');
   const articleBody = editor.getByRole('textbox', { name: 'Konten artikel' });
   await articleBody.fill('Gunakan autentikasi multifaktor untuk melindungi akun.');
-  const promptAnswers = ['Diagram autentikasi multifaktor', 'Alur autentikasi'];
-  const promptHandler = async dialog => dialog.accept(promptAnswers.shift() ?? '');
-  page.on('dialog', promptHandler);
+  await expect(editor.getByLabel('Gaya paragraf')).toBeVisible();
+  await expect(editor.getByLabel('Perataan blok')).toContainText('Rata kiri-kanan');
+  await expect(editor.getByLabel('Gaya callout')).toContainText(/Info.*Tip.*Peringatan.*Ingat/);
+  for (const control of ['Bold', 'Italic', 'Underline', 'Undo', 'Redo', 'Daftar angka', 'Daftar poin', 'Tautan', 'Garis']) {
+    await expect(editor.getByRole('button', { name: control, exact: true })).toBeVisible();
+  }
+  expect((await editor.boundingBox())?.width).toBeGreaterThan(1000);
   await editor.locator('input[type="file"][accept*="image/png"]').setInputFiles({ name: 'article.png', mimeType: 'image/png', buffer: png });
-  await expect(editor.getByText('Gambar berhasil ditambahkan.').first()).toBeVisible();
-  page.off('dialog', promptHandler);
+  const imagePanel = page.getByRole('dialog', { name: 'Tambahkan gambar' });
+  await imagePanel.getByLabel('Teks alternatif').fill('Diagram autentikasi multifaktor');
+  await imagePanel.getByLabel('Caption (opsional)').fill('Alur autentikasi');
+  await imagePanel.getByLabel('Perataan').selectOption('align-right');
+  await imagePanel.getByLabel('Ukuran').selectOption('media-size-medium');
+  await noSeriousAxe(page);
+  await imagePanel.getByRole('button', { name: 'Simpan gambar' }).click();
+  await expect(editor.getByText('Gambar dan metadata berhasil disimpan.').first()).toBeVisible();
   await editor.getByRole('button', { name: 'Simpan article' }).click();
   await expect(primary.getByRole('heading', { name: 'Artikel Aman' })).toBeVisible();
+
+  await itemCard(primary, 'Artikel Aman').getByRole('button', { name: 'Edit' }).click();
+  editor = page.getByRole('dialog', { name: 'Edit article' });
+  const persistedImage = editor.getByRole('textbox', { name: 'Konten artikel' }).locator('figure img');
+  await expect(persistedImage).toHaveAttribute('alt', 'Diagram autentikasi multifaktor');
+  await expect(persistedImage).toHaveClass(/media-size-medium/);
+  await expect(persistedImage.locator('..')).toHaveClass(/align-right/);
+  await expect(editor.locator('figcaption')).toHaveText('Alur autentikasi');
+  await persistedImage.click();
+  await editor.getByRole('button', { name: 'Edit gambar' }).click();
+  const editImagePanel = page.getByRole('dialog', { name: 'Edit gambar' });
+  await editImagePanel.getByLabel('Caption (opsional)').fill('Alur MFA yang aman');
+  await editImagePanel.getByRole('button', { name: 'Simpan gambar' }).click();
+  page.once('dialog', dialog => dialog.dismiss());
+  await editor.getByRole('button', { name: 'Tutup editor' }).click();
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Simpan article' }).click();
+  await expect(primary.getByRole('heading', { name: 'Artikel Aman' })).toBeVisible();
+
+  const [preview] = await Promise.all([
+    context.waitForEvent('page'),
+    page.getByTestId('preview-draft').click(),
+  ]);
+  await preview.waitForLoadState('networkidle');
+  await preview.getByRole('button', { name: 'Artikel Aman', exact: true }).click();
+  const previewImage = preview.locator('.course-article-content figure img');
+  await expect(previewImage).toHaveAttribute('alt', 'Diagram autentikasi multifaktor');
+  await expect(previewImage).toHaveClass(/media-size-medium/);
+  await expect(preview.locator('.course-article-content figcaption')).toHaveText('Alur MFA yang aman');
+  const imageResponse = await preview.request.get(new URL(await previewImage.getAttribute('src') ?? '', preview.url()).toString());
+  expect(imageResponse.status()).toBe(200);
+  await preview.close();
 
   await primary.getByRole('button', { name: 'Video', exact: true }).click();
   editor = page.getByRole('dialog', { name: 'Add video' });
@@ -150,7 +194,7 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await editor.getByLabel('Judul Quiz').fill('Evaluasi Keamanan');
   await editor.getByLabel('Estimasi durasi (detik)').fill('300');
   await editor.getByLabel('Tujuan Quiz').selectOption('knowledge_check');
-  await expect(editor.getByText('Memastikan learner memahami materi yang baru dipelajari.')).toBeVisible();
+  await expect(editor.getByText('Asesmen formatif singkat untuk memperkuat materi yang baru dipelajari.')).toBeVisible();
   await editor.getByLabel('Batas percobaan').fill('3');
   await editor.getByLabel('Nilai lulus (%)').fill('80');
   await editor.getByLabel('Durasi Quiz (menit)').fill('5');
@@ -210,6 +254,11 @@ test('Platform Admin completes the Course Builder journey across themes and resp
       await noOverflow(page);
       await expect(page.getByRole('heading', { name: 'Course Curriculum' })).toBeVisible();
     }
+    await itemCard(primary, 'Artikel Aman').getByRole('button', { name: 'Edit' }).click();
+    await expect(page.getByRole('dialog', { name: 'Edit article' })).toBeVisible();
+    await noOverflow(page);
+    await noSeriousAxe(page);
+    await page.keyboard.press('Escape');
   }
   await itemCard(primary, 'Evaluasi Keamanan').getByRole('button', { name: 'Edit' }).click();
   await expect(page.getByRole('dialog', { name: 'Edit quiz' })).toBeVisible();
@@ -230,6 +279,20 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await expect(page.getByText('Published version is immutable')).toBeVisible();
   await page.getByRole('button', { name: 'Create Draft to Edit' }).click();
   await expect(page.getByText('Draft v2').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Curriculum' }).click();
+  const draftPrimary = moduleCard(page, 'Modul Utama');
+  await itemCard(draftPrimary, 'Artikel Aman').getByRole('button', { name: 'Edit' }).click();
+  editor = page.getByRole('dialog', { name: 'Edit article' });
+  const removableImage = editor.getByRole('textbox', { name: 'Konten artikel' }).locator('figure img');
+  await removableImage.click();
+  page.once('dialog', dialog => dialog.accept());
+  await editor.getByRole('button', { name: 'Hapus gambar' }).click();
+  await expect(removableImage).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Simpan article' }).click();
+  await itemCard(draftPrimary, 'Artikel Aman').getByRole('button', { name: 'Edit' }).click();
+  editor = page.getByRole('dialog', { name: 'Edit article' });
+  await expect(editor.getByRole('textbox', { name: 'Konten artikel' }).locator('figure img')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   await page.getByRole('link', { name: 'Kembali ke Courses' }).click();
   await page.setViewportSize({ width: 390, height: 844 });

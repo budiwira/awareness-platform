@@ -72,6 +72,9 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   expect(assignmentId).toBeGreaterThan(0);
   await continueLink.click();
   await expect(page.getByRole('heading', { name: 'Kenali Risiko', exact: true })).toBeVisible();
+  await expect(page.locator('.course-article-content .callout-tip')).toContainText('Verifikasi melalui kanal resmi.');
+  await expect(page.locator('.course-article-content img')).toHaveAttribute('alt', 'Diagram verifikasi pengirim');
+  await expect(page.locator('.course-article-content figcaption')).toHaveText('Alur verifikasi aman');
   await verifyResponsiveSurface(page);
   await noSeriousAxe(page);
   await page.getByRole('button', { name: 'Tandai sebagai selesai' }).click();

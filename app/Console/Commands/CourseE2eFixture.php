@@ -65,15 +65,17 @@ class CourseE2eFixture extends Command
                 $module = CourseModule::forceCreate(['course_version_id' => $version->id, 'title' => 'Fondasi Keamanan', 'description' => 'Materi inti.', 'position' => 1]);
 
                 $article = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'article', 'title' => 'Kenali Risiko', 'position' => 1, 'is_required' => true, 'estimated_duration_seconds' => 60]);
-                ArticleContent::forceCreate(['learning_item_id' => $article->id, 'content_html' => '<h2>Kenali risiko digital</h2><p>Periksa pengirim, tautan, dan konteks sebelum bertindak.</p>']);
+                $articleContent = ArticleContent::forceCreate(['learning_item_id' => $article->id, 'content_html' => '<h2>Kenali risiko digital</h2><p>Periksa pengirim, tautan, dan konteks sebelum bertindak.</p>']);
 
                 $videoBytes = 'course-e2e-private-video';
                 $videoKey = 'course-media/'.$version->id.'/course-e2e.mp4';
                 $posterKey = 'course-media/'.$version->id.'/course-e2e.png';
                 $captionKey = 'course-media/'.$version->id.'/course-e2e.vtt';
+                $articleImageKey = 'course-media/'.$version->id.'/course-e2e-article.png';
                 Storage::disk('private')->put($videoKey, $videoBytes);
                 Storage::disk('private')->put($posterKey, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
                 Storage::disk('private')->put($captionKey, "WEBVTT\n\n00:00.000 --> 00:02.000\nPraktik keamanan yang baik.\n");
+                Storage::disk('private')->put($articleImageKey, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
                 $asset = fn (string $kind, string $key, string $mime, string $name): MediaAsset => MediaAsset::forceCreate([
                     'course_version_id' => $version->id, 'kind' => $kind, 'storage_disk' => 'private', 'storage_key' => $key,
                     'mime_type' => $mime, 'byte_size' => Storage::disk('private')->size($key),
@@ -82,6 +84,8 @@ class CourseE2eFixture extends Command
                 $videoAsset = $asset('video', $videoKey, 'video/mp4', 'course-e2e.mp4');
                 $posterAsset = $asset('poster', $posterKey, 'image/png', 'course-e2e.png');
                 $captionAsset = $asset('caption', $captionKey, 'text/vtt', 'course-e2e.vtt');
+                $articleImage = $asset('image', $articleImageKey, 'image/png', 'course-e2e-article.png');
+                $articleContent->update(['content_html' => '<h2>Kenali risiko digital</h2><p>Periksa pengirim, tautan, dan konteks sebelum bertindak.</p><div class="callout callout-tip">Verifikasi melalui kanal resmi.</div><figure class="align-right"><img src="/course-media/'.$articleImage->id.'" alt="Diagram verifikasi pengirim" class="media-size-medium"><figcaption>Alur verifikasi aman</figcaption></figure>']);
                 $video = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'video', 'title' => 'Respons Aman', 'position' => 2, 'is_required' => true, 'estimated_duration_seconds' => 10]);
                 VideoContent::forceCreate(['learning_item_id' => $video->id, 'source_type' => 'private', 'media_asset_id' => $videoAsset->id, 'poster_media_asset_id' => $posterAsset->id, 'duration_seconds' => 10]);
                 VideoCaptionTrack::forceCreate(['video_learning_item_id' => $video->id, 'language_code' => 'id', 'label' => 'Bahasa Indonesia', 'source_type' => 'uploaded', 'media_asset_id' => $captionAsset->id, 'is_default' => true]);

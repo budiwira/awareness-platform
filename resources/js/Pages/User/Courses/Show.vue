@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { BaseBadge } from '@/Components';
+import CourseArticleContent from '@/Components/CourseArticleContent.vue';
 
 const props = defineProps({
     runtime: { type: Object, required: true },
@@ -16,6 +17,7 @@ const actionBusy = ref(false);
 const previewError = ref('');
 const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value)) : '—';
 const formatDateTime = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
+const formatDuration = (seconds) => seconds ? `${Math.max(1, Math.ceil(seconds / 60))} menit` : '';
 const previewRouteArgs = () => [runtime.value.preview.course_id, runtime.value.preview.course_version_id];
 const previewStorageKey = () => `course-preview:${runtime.value.preview.course_id}:${runtime.value.preview.course_version_id}`;
 const previewItemStorageKey = () => `${previewStorageKey()}:item`;
@@ -391,10 +393,10 @@ onBeforeUnmount(() => {
             <main class="min-w-0">
                 <article v-if="runtime.requested_item?.type === 'article'" class="card p-6 sm:p-8 fade-in">
                     <div class="flex flex-wrap items-start justify-between gap-3 border-b b-line pb-5">
-                        <div><p class="text-xs font-semibold uppercase tracking-wide t-muted">Article</p><h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2></div>
+                        <div><p class="text-xs font-semibold uppercase tracking-wide t-muted">Article</p><h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2><p v-if="runtime.requested_item.estimated_duration_seconds" class="mt-1 text-sm t-muted">Estimasi {{ formatDuration(runtime.requested_item.estimated_duration_seconds) }}</p></div>
                         <BaseBadge :variant="runtime.requested_item.completed ? 'success' : 'neutral'">{{ runtime.requested_item.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
                     </div>
-                    <div class="prose prose-slate mx-auto mt-7 max-w-3xl dark:prose-invert" v-html="runtime.requested_item.content_html" />
+                    <CourseArticleContent class="mt-7" :html="runtime.requested_item.content_html" />
                     <form v-if="!runtime.requested_item.completed && runtimeStatus !== 'completed'" class="mt-8 border-t b-line pt-6" @submit.prevent="completeArticle">
                         <button class="btn btn-primary w-full justify-center transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:w-auto" type="submit" :disabled="form.processing || actionBusy">
                             {{ form.processing || actionBusy ? (previewMode ? 'Memproses Preview…' : 'Menyimpan progres…') : 'Tandai sebagai selesai' }}

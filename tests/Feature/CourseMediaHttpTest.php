@@ -152,6 +152,34 @@ test('Course media upload enforces current draft ancestry and published immutabi
     expect($foreign->fresh()->current_draft_version_id)->toBe($foreignVersion->id);
 });
 
+test('uploaded Article image metadata persists through save and authoring reload projection', function () {
+    Storage::fake('private');
+    $platform = User::factory()->superAdmin()->create();
+    [$course, $version, $module] = mediaCourse($platform, 'article-image-persistence');
+    $upload = uploadMedia($platform, $course, $version->id, 'image', pngFile('diagram.png'))
+        ->assertCreated();
+    $assetId = $upload->json('id');
+    $html = '<h2>Verifikasi identitas</h2><figure class="align-right"><img src="/course-media/'.$assetId.'" alt="Diagram verifikasi identitas" class="media-size-medium"><figcaption>Alur verifikasi aman</figcaption></figure>';
+
+    $article = app(CourseAuthoringService::class)->createLearningItem($platform, $course->fresh(), $module->id, [
+        'type' => 'article',
+        'title' => 'Article bergambar',
+        'is_required' => true,
+        'estimated_duration_seconds' => 180,
+        'content_html' => $html,
+    ]);
+
+    $persisted = $article->articleContent()->sole()->content_html;
+    $reloaded = app(CourseAuthoringReadModel::class)->curriculum($platform, $course->fresh(), $version);
+    $projected = collect($reloaded['modules'][0]['items'])->firstWhere('id', $article->id)['article']['content_html'];
+
+    expect($persisted)->toBe($projected)
+        ->and($projected)->toContain('<h2>Verifikasi identitas</h2>')
+        ->and($projected)->toContain('<figure class="align-right"><img src="/course-media/'.$assetId.'" alt="Diagram verifikasi identitas" class="media-size-medium"><figcaption>Alur verifikasi aman</figcaption></figure>')
+        ->and($upload->json('url'))->toEndWith('/course-media/'.$assetId)
+        ->and($projected)->not->toContain('storage_key', 'style=', 'data:');
+});
+
 test('Course media upload rejects unsupported mismatched oversized empty and client-controlled fields', function (string $case) {
     Storage::fake('private');
     $platform = User::factory()->superAdmin()->create();
