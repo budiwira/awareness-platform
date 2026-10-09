@@ -103,14 +103,14 @@ const featureLabel = (key) => {
 </script>
 
 <template>
-    <Head :title="`Akses pengguna - ${tenant.name}`" />
-    <AppLayout title="Akses pengguna">
+    <Head :title="`Akses fitur - ${tenant.name}`" />
+    <AppLayout title="Akses fitur pengguna">
         <div class="access-page fade-in space-y-6">
             <Link :href="route('platform.tenants.index')" class="btn btn-secondary access-link">Kembali ke organisasi</Link>
             <section class="card p-5 sm:p-6" aria-labelledby="access-heading">
                 <p class="text-xs font-semibold uppercase tracking-wider t-muted">Dukungan organisasi</p>
                 <h2 id="access-heading" class="font-display text-2xl t-ink mt-2">{{ tenant.name }}</h2>
-                <p class="text-sm t-muted mt-2">Kelola akses modul dan fitur untuk pengguna organisasi ini.</p>
+                <p class="text-sm t-muted mt-2">Kelola override fitur pengguna. Course diberikan oleh Tenant Admin melalui Penugasan Course.</p>
                 <BaseSelect v-if="users.length" id="access-user" v-model="selectedUserId" class="mt-5" label="Pilih pengguna" :disabled="saving">
                     <option v-for="user in users" :key="user.user_id" :value="user.user_id">{{ user.name }} — {{ user.email }}</option>
                 </BaseSelect>
@@ -123,19 +123,8 @@ const featureLabel = (key) => {
             <BaseAlert v-if="savedMessage" :variant="messageType === 'success' ? 'success' : 'danger'">{{ savedMessage }}</BaseAlert>
             <EmptyState v-if="!users.length" class="card" title="Belum ada pengguna" message="Organisasi ini belum memiliki pengguna yang dapat dikelola." />
             <template v-else-if="selectedUser">
-                <BaseAlert variant="info">Perubahan akses diterapkan setelah disimpan. Menonaktifkan akses akan membatasi modul atau fitur bagi pengguna terpilih.</BaseAlert>
-                <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                    <section class="card p-5 sm:p-6" aria-labelledby="modules-heading">
-                        <h3 id="modules-heading" class="font-display text-lg t-ink">Akses modul</h3>
-                        <p class="text-sm t-muted mt-2 mb-4">Modul yang dinonaktifkan tidak akan muncul di dashboard pengguna.</p>
-                        <EmptyState v-if="!selectedUser.modules.length" title="Tidak ada modul" message="Belum ada modul yang tersedia dalam paket organisasi." />
-                        <div v-else class="space-y-3">
-                            <div v-for="mod in selectedUser.modules" :key="mod.module_id" class="access-row">
-                                <span class="font-medium t-ink">{{ mod.title }}</span>
-                                <BaseButton :variant="mod.is_allowed ? 'secondary' : 'danger'" :disabled="saving" role="switch" :aria-checked="mod.is_allowed" :aria-label="`Akses modul ${mod.title}`" @click="toggleModule(mod)">{{ mod.is_allowed ? 'Aktif' : 'Nonaktif' }}</BaseButton>
-                            </div>
-                        </div>
-                    </section>
+                <BaseAlert variant="info">Perubahan akses fitur diterapkan setelah disimpan. Kontrol Course tidak tersedia di halaman ini.</BaseAlert>
+                <div class="space-y-6">
                     <section class="card p-5 sm:p-6" aria-labelledby="features-heading">
                         <h3 id="features-heading" class="font-display text-lg t-ink">Akses fitur</h3>
                         <p class="text-sm t-muted mt-2 mb-4">Fitur yang dinonaktifkan tidak dapat diakses pengguna.</p>
@@ -147,6 +136,17 @@ const featureLabel = (key) => {
                             </div>
                         </div>
                     </section>
+                    <details class="card p-5 sm:p-6">
+                        <summary class="min-h-[44px] cursor-pointer py-2 font-display text-lg t-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]">Kontrol Training legacy</summary>
+                        <p class="text-sm t-muted mt-2 mb-4">Override ini dipertahankan hanya untuk TrainingModule dan assignment legacy yang masih aktif. Ini tidak memberikan akses Course.</p>
+                        <EmptyState v-if="!selectedUser.modules.length" title="Tidak ada modul legacy" message="Paket organisasi tidak memiliki entitlement modul legacy." />
+                        <div v-else class="space-y-3">
+                            <div v-for="mod in selectedUser.modules" :key="mod.module_id" class="access-row">
+                                <span class="font-medium t-ink">{{ mod.title }}</span>
+                                <BaseButton :variant="mod.is_allowed ? 'secondary' : 'danger'" :disabled="saving" role="switch" :aria-checked="mod.is_allowed" :aria-label="`Akses Training legacy ${mod.title}`" @click="toggleModule(mod)">{{ mod.is_allowed ? 'Aktif' : 'Nonaktif' }}</BaseButton>
+                            </div>
+                        </div>
+                    </details>
                 </div>
                 <div class="flex flex-wrap justify-end gap-3 items-center">
                     <p class="text-sm t-muted">Perubahan hanya untuk {{ selectedUser.name }}.</p>

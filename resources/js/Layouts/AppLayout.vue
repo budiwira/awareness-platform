@@ -142,7 +142,7 @@ const menus = computed(() => {
                 { label: 'Billing Requests', route: 'platform.billing.requests' },
             ]},
             { section: 'Content', items: [
-                { label: 'Courses', route: 'platform.courses.index' },
+                { label: 'Kelola Course', route: 'platform.courses.index' },
                 { label: 'Case Studies', route: 'platform.cases.index' },
                 { label: 'CTF', route: 'platform.ctf.index' },
                 { label: 'Tabletop Scenarios', route: 'platform.ttx.scenarios.index' },
@@ -155,7 +155,6 @@ const menus = computed(() => {
             { section: 'Organisasi', items: [
                 { label: 'Dashboard', route: 'tenant.dashboard' },
                 { label: 'Pengguna', route: 'tenant.users.index' },
-                { label: 'Penugasan Pelatihan', route: 'tenant.assignments.index' },
                 { label: 'Penugasan Course', route: 'tenant.course-assignments.index' },
                 { label: 'Course Perlu Perhatian', route: 'tenant.course-assignments.needs-attention' },
             ]},
@@ -169,6 +168,9 @@ const menus = computed(() => {
             { section: 'Langganan', items: [
                 { label: 'Langganan', route: 'tenant.billing.index' },
             ]},
+            { section: 'Kompatibilitas', items: [
+                { label: 'Training Legacy', route: 'tenant.assignments.index' },
+            ]},
         ];
     }
 
@@ -176,7 +178,6 @@ const menus = computed(() => {
         { section: 'Belajar', items: [
             { label: 'Dashboard', route: 'user.dashboard' },
             { label: 'Course Saya', route: 'user.courses.index' },
-            { label: 'Training', route: 'user.training.index' },
             { label: 'Case Studies', route: 'user.cases.index', locked: !entitlements?.features?.includes('case_studies') },
             { label: 'CTF', route: 'user.ctf.index', locked: !entitlements?.features?.includes('ctf') },
             { label: 'Tabletop — My Exercises', route: 'user.ttx.index', locked: !entitlements?.features?.includes('ttx') },
@@ -185,6 +186,9 @@ const menus = computed(() => {
             { label: 'Skor Saya', route: 'user.score' },
             { label: 'Badge', route: 'user.badges.index' },
             { label: 'Leaderboard', route: 'user.leaderboard.index' },
+        ]},
+        { section: 'Kompatibilitas', items: [
+            { label: 'Training Legacy', route: 'user.training.index' },
         ]},
     ];
 });

@@ -1,0 +1,52 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+
+test('primary authenticated navigation is Course first with explicit legacy compatibility paths', function () {
+    $layout = file_get_contents(resource_path('js/Layouts/AppLayout.vue'));
+
+    expect($layout)
+        ->toContain("{ label: 'Kelola Course', route: 'platform.courses.index' }")
+        ->toContain("{ label: 'Penugasan Course', route: 'tenant.course-assignments.index' }")
+        ->toContain("{ label: 'Course Saya', route: 'user.courses.index' }")
+        ->toContain("{ section: 'Kompatibilitas', items: [")
+        ->toContain("{ label: 'Training Legacy', route: 'tenant.assignments.index' }")
+        ->toContain("{ label: 'Training Legacy', route: 'user.training.index' }")
+        ->not->toContain("{ label: 'Penugasan Pelatihan'")
+        ->not->toContain("{ label: 'Training', route: 'user.training.index' }");
+});
+
+test('current dashboards and user management lead to Course workflows without relabeling score history', function () {
+    $tenantDashboard = file_get_contents(resource_path('js/Pages/Tenant/Dashboard.vue'));
+    $learnerDashboard = file_get_contents(resource_path('js/Pages/User/Dashboard.vue'));
+    $tenantUsers = file_get_contents(resource_path('js/Pages/Tenant/Users/Index.vue'));
+
+    expect($tenantDashboard)
+        ->toContain("route('tenant.course-assignments.index')")
+        ->toContain('Tugaskan Course terbit ke learner.')
+        ->not->toContain("route('tenant.assignments.index')")
+        ->and($learnerDashboard)
+        ->toContain("route('user.courses.index')")
+        ->toContain('Lanjutkan Course')
+        ->not->toContain("route('user.training.index')")
+        ->and($tenantUsers)
+        ->toContain('Course diberikan melalui halaman Penugasan Course.');
+});
+
+test('Manage Access keeps feature controls primary and marks module overrides as legacy compatibility', function () {
+    $access = file_get_contents(resource_path('js/Pages/Platform/Tenants/UserAccess.vue'));
+
+    expect($access)
+        ->toContain('Akses fitur pengguna')
+        ->toContain('Kontrol Course tidak tersedia di halaman ini.')
+        ->toContain('Kontrol Training legacy')
+        ->toContain('Ini tidak memberikan akses Course.')
+        ->not->toContain('>Akses modul<');
+});
+
+test('legacy Training routes remain registered for compatibility', function () {
+    expect(Route::has('platform.modules.index'))->toBeTrue()
+        ->and(Route::has('tenant.assignments.index'))->toBeTrue()
+        ->and(Route::has('user.training.index'))->toBeTrue()
+        ->and(Route::has('user.training.quiz'))->toBeTrue();
+});

@@ -24,13 +24,13 @@ const barColor = (v) => (v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(
                     <div class="text-sm mb-2 t-on-hero-muted">{{ tenant_name ?? 'Awareness Platform' }}</div>
                     <h2 class="font-display text-3xl font-bold leading-tight mb-3 t-on-hero">Halo, {{ userName }}.</h2>
                     <p class="max-w-lg t-on-hero-muted">
-                        Tingkatkan kesadaran keamanan Anda melalui training, case study, dan CTF.
+                        Tingkatkan kesadaran keamanan Anda melalui Course, case study, dan CTF.
                         Skor diperbarui otomatis dari lima komponen.
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-3 mt-6">
-                    <Link :href="route('user.training.index')" class="btn btn-secondary" style="background: var(--hero-overlay-1); color: var(--on-hero); border-color: transparent">
-                        Lanjutkan Training
+                    <Link :href="route('user.courses.index')" class="btn btn-secondary" style="background: var(--hero-overlay-1); color: var(--on-hero); border-color: transparent">
+                        Lanjutkan Course
                     </Link>
                     <Link :href="route('user.score')" class="btn" style="background: var(--hero-overlay-2); color: var(--on-hero); border-color: transparent">
                         Lihat Breakdown

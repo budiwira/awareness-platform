@@ -209,13 +209,13 @@ const formatDate = (value) => value
             <p class="text-sm mt-1 t-muted">Kelola program awareness dan pantau tindak lanjut organisasi.</p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Link v-if="!isExpired" :href="route('tenant.assignments.index')">
+            <Link v-if="!isExpired" :href="route('tenant.course-assignments.index')">
                 <BaseCard interactive>
                     <div class="flex items-center justify-between">
-                        <div class="font-display font-semibold t-ink">Penugasan Training</div>
+                        <div class="font-display font-semibold t-ink">Penugasan Course</div>
                         <span class="text-xs font-medium t-muted">Kelola</span>
                     </div>
-                    <p class="text-sm mt-1" style="color: var(--muted)">Tugaskan modul ke anggota.</p>
+                    <p class="text-sm mt-1" style="color: var(--muted)">Tugaskan Course terbit ke learner.</p>
                 </BaseCard>
             </Link>
             <Link v-if="!isExpired" :href="route('tenant.ttx.sessions.index')">

@@ -63,7 +63,7 @@ const submitEdit = (user) => {
             <div>
                 <div class="text-sm font-medium t-muted mb-2">Manajemen learner</div>
                 <h1 class="font-display text-2xl font-bold t-ink">Anggota organisasi</h1>
-                <p class="text-sm t-muted mt-2">Kelola profil dan status learner. Penugasan modul dikelola melalui halaman Penugasan.</p>
+                <p class="text-sm t-muted mt-2">Kelola profil dan status learner. Course diberikan melalui halaman Penugasan Course.</p>
             </div>
             <div class="flex gap-2">
                 <BaseButton
