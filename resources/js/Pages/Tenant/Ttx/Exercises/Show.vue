@@ -59,8 +59,23 @@ const hasAar = computed(() => {
 
     <AppLayout :title="exercise.title">
         <div class="mb-6">
-            <Link :href="route('tenant.ttx.exercises.index')" class="text-sm hover:underline" style="color: var(--brand);">
-                ← Kembali ke Daftar Exercise
+            <Link :href="route('tenant.ttx.sessions.index')" class="text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="color: var(--brand);">
+                Kembali ke Tabletop Sessions
+            </Link>
+        </div>
+
+        <div class="card fade-in mb-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between" role="status">
+            <div class="flex items-start gap-3">
+                <svg class="mt-0.5 h-5 w-5 shrink-0" style="color: var(--brand);" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+                </svg>
+                <div>
+                    <h2 class="font-display font-semibold" style="color: var(--ink);">Exercise lama hanya-baca untuk pelaksanaan</h2>
+                    <p class="mt-1 text-sm" style="color: var(--muted);">Data konfigurasi dan histori tetap tersedia. Jalankan latihan aktif melalui runtime Tabletop Sessions.</p>
+                </div>
+            </div>
+            <Link :href="route('tenant.ttx.sessions.index')" class="btn btn-primary shrink-0">
+                Buka Tabletop Sessions
             </Link>
         </div>
 
@@ -239,14 +254,10 @@ const hasAar = computed(() => {
             </p>
         </div>
 
-        <!-- AKSI FASILITATOR -->
-        <div class="flex justify-end gap-3">
+        <div v-if="hasAar" class="flex justify-end">
             <Link :href="route('tenant.ttx.exercises.evaluate', exercise.id)" class="btn btn-secondary">
-                Isi Evaluasi
+                Lihat Evaluasi Historis
             </Link>
-            <button v-if="exercise.phase !== 'completed'" @click="router.post(route('tenant.ttx.exercises.advance', exercise.id))" class="btn btn-primary">
-                Advance Fase →
-            </button>
         </div>
     </AppLayout>
 </template>

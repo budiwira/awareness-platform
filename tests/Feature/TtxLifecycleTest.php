@@ -4,11 +4,13 @@ use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TtxExercise;
+use App\Models\TtxScore;
 use App\Models\TtxTeam;
 use App\Models\TtxTeamMember;
 use App\Models\User;
+use Inertia\Testing\AssertableInertia;
 
-test('full ttx lifecycle: create -> team -> advance -> evaluate -> completed', function () {
+test('legacy lifecycle mutations are read only and preserve historical exercise data', function () {
     $tenant = Tenant::factory()->create();
     $Package = Package::create(['name' => 'Lif-'.uniqid(), 'slug' => 'lif-'.uniqid(), 'price_monthly' => 100, 'max_users' => 100, 'features' => ['ttx'], 'includes_all_modules' => false, 'is_active' => true]);
     Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $Package->id, 'status' => 'active', 'started_at' => now()]);
@@ -32,50 +34,62 @@ test('full ttx lifecycle: create -> team -> advance -> evaluate -> completed', f
         ->post(route('tenant.ttx.teams.members.store', $team), ['user_id' => $member->id, 'role_in_team' => 'lead'])
         ->assertRedirect();
 
-    // 3. Advance: preparation -> execution -> evaluation
-    foreach (['preparation', 'execution', 'evaluation'] as $phase) {
-        $this->actingAs($admin)->post(route('tenant.ttx.exercises.advance', $ex))->assertRedirect();
-        expect($ex->fresh()->phase)->toBe($phase);
-    }
+    $this->actingAs($admin)->postJson(route('tenant.ttx.exercises.advance', $ex))
+        ->assertStatus(409)
+        ->assertJsonPath('code', 'legacy_ttx_runtime_read_only');
 
-    // 4. Evaluate: score + AAR -> completed
-    $this->actingAs($admin)
-        ->post(route('tenant.ttx.exercises.evaluate.store', $ex), [
-            'aar_notes' => 'Koordinasi baik; eskalasi perlu dipercepat.',
-            'corrective_actions' => "Perbarui SOP eskalasi\nLatihan komunikasi rutin",
-            'scores' => [$member->id => 90],
-        ])
-        ->assertRedirect();
+    $this->actingAs($admin)->postJson(route('tenant.ttx.exercises.evaluate.store', $ex), [
+        'aar_notes' => 'Tidak boleh mengganti histori.',
+        'corrective_actions' => "Perbarui SOP eskalasi\nLatihan komunikasi rutin",
+        'scores' => [$member->id => 90],
+    ])->assertStatus(409)->assertJson([
+        'code' => 'legacy_ttx_runtime_read_only',
+        'message' => 'Runtime Tabletop lama bersifat hanya-baca. Gunakan Tabletop Sessions untuk menjalankan latihan.',
+    ]);
 
-    expect($ex->fresh()->phase)->toBe('completed');
-    $this->assertDatabaseHas('ttx_scores', ['user_id' => $member->id, 'score' => 90]);
-    $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.evaluated']);
+    expect($ex->fresh()->phase)->toBe('planning')
+        ->and($ex->fresh()->aar_notes)->toBeNull();
+    $this->assertDatabaseCount('ttx_scores', 0);
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'ttx.phase_advanced']);
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'ttx.evaluated']);
 });
 
-test('evaluation scores only exercise members', function () {
+test('legacy evaluation reads historical scores while writes remain rejected', function () {
     [$tenant, $admin, $member] = makeTtxFixture();
-    $nonMember = User::factory()->create(['tenant_id' => $tenant->id]);
-    $outsider = User::factory()->create();
-    $exercise = TtxExercise::create(['tenant_id' => $tenant->id, 'title' => 'Evaluation', 'phase' => 'evaluation']);
-    $otherExercise = TtxExercise::create(['tenant_id' => $tenant->id, 'title' => 'Other exercise']);
+    $exercise = TtxExercise::create([
+        'tenant_id' => $tenant->id,
+        'title' => 'Historical evaluation',
+        'phase' => 'completed',
+        'aar_notes' => 'Catatan historis',
+        'corrective_actions' => ['Tindakan historis'],
+    ]);
+    $team = TtxTeam::create(['tenant_id' => $tenant->id, 'exercise_id' => $exercise->id, 'name' => 'Team']);
+    TtxTeamMember::create(['tenant_id' => $tenant->id, 'team_id' => $team->id, 'user_id' => $member->id, 'role_in_team' => 'member']);
+    TtxScore::create([
+        'tenant_id' => $tenant->id,
+        'exercise_id' => $exercise->id,
+        'user_id' => $member->id,
+        'score' => 88,
+    ]);
 
-    foreach ([[$exercise, $member], [$otherExercise, $nonMember]] as [$targetExercise, $user]) {
-        $team = TtxTeam::create(['tenant_id' => $tenant->id, 'exercise_id' => $targetExercise->id, 'name' => 'Team']);
-        TtxTeamMember::create(['tenant_id' => $tenant->id, 'team_id' => $team->id, 'user_id' => $user->id, 'role_in_team' => 'member']);
-    }
+    $this->actingAs($admin)->get(route('tenant.ttx.exercises.evaluate', $exercise))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Tenant/Ttx/Exercises/Evaluate')
+            ->where('exercise.aar_notes', 'Catatan historis')
+            ->where("scores.{$member->id}", 88));
 
-    $this->actingAs($admin)->post(route('tenant.ttx.exercises.evaluate.store', $exercise), [
-        'scores' => [$member->id => 90, $nonMember->id => 80, $outsider->id => 70],
-    ])->assertRedirect(route('tenant.ttx.exercises.show', $exercise));
+    $this->actingAs($admin)->postJson(route('tenant.ttx.exercises.evaluate.store', $exercise), [
+        'aar_notes' => 'Percobaan perubahan',
+        'scores' => [$member->id => 10],
+    ])->assertStatus(409)->assertJsonPath('code', 'legacy_ttx_runtime_read_only');
 
-    expect($exercise->fresh()->phase)->toBe('completed');
+    expect($exercise->fresh()->aar_notes)->toBe('Catatan historis');
     $this->assertDatabaseHas('ttx_scores', [
         'tenant_id' => $tenant->id,
         'exercise_id' => $exercise->id,
         'user_id' => $member->id,
-        'score' => 90,
+        'score' => 88,
     ]);
     $this->assertDatabaseCount('ttx_scores', 1);
-    $this->assertDatabaseMissing('ttx_scores', ['user_id' => $nonMember->id]);
-    $this->assertDatabaseMissing('ttx_scores', ['user_id' => $outsider->id]);
 });

@@ -14,6 +14,7 @@ use App\Notifications\TtxInvitation;
 use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Support\Audit\Audit;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -200,16 +201,7 @@ class TtxExerciseController extends Controller
 
         $this->ensureTenant($request, $exercise->tenant_id);
 
-        $order = array_keys(self::PHASES);
-        $i = array_search($exercise->phase, $order);
-
-        if ($i !== false && $i < count($order) - 1) {
-            $exercise->phase = $order[$i + 1];
-            $exercise->save();
-            Audit::log('ttx.phase_advanced', $exercise, ['phase' => $exercise->phase]);
-        }
-
-        return redirect()->route('tenant.ttx.exercises.show', $exercise);
+        return $this->legacyRuntimeReadOnly();
     }
 
     public function storeInject(Request $request, TtxExercise $exercise)
@@ -281,39 +273,16 @@ class TtxExerciseController extends Controller
 
         $this->ensureTenant($request, $exercise->tenant_id);
 
-        $validated = $request->validate([
-            'aar_notes' => ['nullable', 'string'],
-            'corrective_actions' => ['nullable', 'string'],
-            'scores' => ['nullable', 'array'],
-            'scores.*' => ['nullable', 'integer', 'min:0', 'max:100'],
-        ]);
+        return $this->legacyRuntimeReadOnly();
+    }
 
-        $exercise->load('teams.members');
-        $memberIds = $exercise->teams->flatMap->members->pluck('user_id')->map(fn ($v) => (string) $v)->unique()->all();
-
-        $actions = collect(explode("\n", $validated['corrective_actions'] ?? ''))
-            ->map(fn ($s) => trim($s))->filter(fn ($s) => $s !== '')->values()->all();
-
-        $exercise->update([
-            'aar_notes' => $validated['aar_notes'] ?? $exercise->aar_notes,
-            'corrective_actions' => $actions,
-            'phase' => 'completed',
-        ]);
-
-        foreach ($validated['scores'] ?? [] as $userId => $score) {
-            if ($score === null || $score === '' || ! in_array((string) $userId, $memberIds)) {
-                continue;
-            }
-
-            TtxScore::updateOrCreate(
-                ['user_id' => $userId, 'exercise_id' => $exercise->id],
-                ['tenant_id' => $exercise->tenant_id, 'score' => (int) $score]
-            );
-        }
-
-        Audit::log('ttx.evaluated', $exercise);
-
-        return redirect()->route('tenant.ttx.exercises.show', $exercise);
+    private function legacyRuntimeReadOnly(): JsonResponse
+    {
+        return response()->json([
+            'code' => 'legacy_ttx_runtime_read_only',
+            'message' => 'Runtime Tabletop lama bersifat hanya-baca. Gunakan Tabletop Sessions untuk menjalankan latihan.',
+            'sessions_url' => route('tenant.ttx.sessions.index'),
+        ], 409);
     }
 
     private function ensureTenant(Request $request, string $tenantId): void

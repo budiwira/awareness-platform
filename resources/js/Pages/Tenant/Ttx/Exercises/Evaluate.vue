@@ -1,19 +1,8 @@
 <script setup>
-import { ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
-const props = defineProps({ exercise: Object, members: Array, scores: Object });
-
-const form = ref({
-    aar_notes: props.exercise.aar_notes ?? '',
-    corrective_actions: (props.exercise.corrective_actions ?? []).join('\n'),
-    scores: { ...props.scores },
-});
-
-const submit = () => {
-    router.post(route('tenant.ttx.exercises.evaluate.store', props.exercise.id), form.value);
-};
+defineProps({ exercise: Object, members: Array, scores: Object });
 </script>
 
 <template>
@@ -29,7 +18,15 @@ const submit = () => {
             </Link>
         </div>
 
-        <form @submit.prevent="submit" class="max-w-3xl space-y-6">
+        <div class="max-w-3xl space-y-6 fade-in">
+            <div class="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between" role="status">
+                <div>
+                    <h2 class="font-display text-lg font-semibold t-ink">Evaluasi historis hanya-baca</h2>
+                    <p class="mt-1 text-sm t-muted">Skor dan AAR lama dipertahankan. Evaluasi aktif dikelola di Tabletop Sessions.</p>
+                </div>
+                <Link :href="route('tenant.ttx.sessions.index')" class="btn btn-primary shrink-0">Buka Tabletop Sessions</Link>
+            </div>
+
             <!-- SKOR PER PESERTA -->
             <div class="card p-6">
                 <h3 class="font-semibold t-ink mb-4">Skor Peserta (0–100)</h3>
@@ -39,8 +36,7 @@ const submit = () => {
                             <div class="text-sm font-medium t-ink">{{ m.name }}</div>
                             <div class="text-xs t-muted">{{ m.email }}</div>
                         </div>
-                        <input v-model.number="form.scores[m.id]" type="number" min="0" max="100"
-                            class="input w-24" placeholder="—" />
+                        <span class="w-24 text-right font-semibold tabular-nums t-ink">{{ scores[m.id] ?? '—' }}</span>
                     </div>
                     <p v-if="members.length === 0" class="text-sm t-muted">Belum ada anggota tim.</p>
                 </div>
@@ -49,22 +45,15 @@ const submit = () => {
             <!-- AAR -->
             <div class="card p-6">
                 <h3 class="font-semibold t-ink mb-4">After-Action Review (AAR)</h3>
-                <label class="text-sm t-muted">Catatan Debriefing</label>
-                <textarea v-model="form.aar_notes" rows="4"
-                    placeholder="Celah SOP, kesiapan tim, koordinasi antar tim..."
-                    class="input mt-1 w-full"></textarea>
+                <h4 class="text-sm font-medium t-muted">Catatan Debriefing</h4>
+                <p class="mt-1 whitespace-pre-wrap text-sm t-ink">{{ exercise.aar_notes || 'Belum ada catatan historis.' }}</p>
 
-                <label class="text-sm t-muted mt-4 block">Corrective Action Package (satu per baris)</label>
-                <textarea v-model="form.corrective_actions" rows="4"
-                    placeholder="Perbarui SOP eskalasi&#10;Latihan komunikasi eksternal tiap kuartal"
-                    class="input mt-1 w-full"></textarea>
+                <h4 class="mt-4 text-sm font-medium t-muted">Corrective Action Package</h4>
+                <ul v-if="exercise.corrective_actions?.length" class="mt-2 space-y-2">
+                    <li v-for="(action, index) in exercise.corrective_actions" :key="index" class="text-sm t-ink">{{ action }}</li>
+                </ul>
+                <p v-else class="mt-1 text-sm t-muted">Belum ada tindakan historis.</p>
             </div>
-
-            <div class="flex justify-end">
-                <button class="btn btn-primary">
-                    Simpan Evaluasi & Selesaikan Exercise
-                </button>
-            </div>
-        </form>
+        </div>
     </AppLayout>
 </template>
