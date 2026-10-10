@@ -16,9 +16,12 @@ use App\Policies\CoursePolicy;
 use App\Policies\CourseVersionPolicy;
 use App\Policies\TtxScenarioTemplatePolicy;
 use App\Policies\TtxSessionPolicy;
+use App\Support\Database\DestructiveDatabaseGuard;
 use App\Support\Tenant\CurrentTenant;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -32,6 +35,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            Event::listen(CommandStarting::class, function (CommandStarting $event): void {
+                $this->app->make(DestructiveDatabaseGuard::class)->assertCommandIsSafe($event);
+            });
+        }
+
         RateLimiter::for('trial-registration', function (Request $request): array {
             $email = mb_strtolower(trim((string) $request->input('email')));
             $response = fn () => back()->withErrors([

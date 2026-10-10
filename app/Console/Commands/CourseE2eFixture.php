@@ -19,6 +19,8 @@ use App\Models\VideoCaptionTrack;
 use App\Models\VideoContent;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseDraftService;
+use App\Support\Database\DatabaseSafetyException;
+use App\Support\Database\DestructiveDatabaseGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -29,8 +31,16 @@ class CourseE2eFixture extends Command
 
     protected $description = 'Create deterministic Course browser fixtures in awareness_e2e only';
 
-    public function handle(): int
+    public function handle(DestructiveDatabaseGuard $databaseGuard): int
     {
+        try {
+            $databaseGuard->assertApproved('awareness_e2e');
+        } catch (DatabaseSafetyException $exception) {
+            $this->error("Safety refusal: {$exception->getMessage()}");
+
+            return static::FAILURE;
+        }
+
         $database = config('database.connections.'.config('database.default').'.database');
         if (! app()->environment('e2e') || $database !== 'awareness_e2e') {
             $this->error("Safety refusal: Course E2E fixture requires APP_ENV=e2e and DB_DATABASE=awareness_e2e (received {$database}).");

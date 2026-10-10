@@ -1,0 +1,19 @@
+<?php
+
+return [
+    'approved_targets' => [
+        'testing' => 'awareness_testing',
+        'e2e' => 'awareness_e2e',
+    ],
+    'destructive_commands' => [
+        'db:wipe',
+        'migrate:fresh',
+        'migrate:refresh',
+        'migrate:reset',
+        'migrate:rollback',
+    ],
+    'connections' => [
+        'runtime' => 'pgsql',
+        'owner' => 'pgsql_owner',
+    ],
+];

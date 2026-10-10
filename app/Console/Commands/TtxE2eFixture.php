@@ -17,6 +17,8 @@ use App\Models\TtxTeam;
 use App\Models\TtxTeamMember;
 use App\Models\User;
 use App\Services\TtxSessionService;
+use App\Support\Database\DatabaseSafetyException;
+use App\Support\Database\DestructiveDatabaseGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +29,16 @@ class TtxE2eFixture extends Command
 
     protected $description = 'Create deterministic E2E fixture data for Playwright facilitator console tests';
 
-    public function handle(): int
+    public function handle(DestructiveDatabaseGuard $databaseGuard): int
     {
+        try {
+            $databaseGuard->assertApproved('awareness_e2e');
+        } catch (DatabaseSafetyException $exception) {
+            $this->error("SAFETY REFUSAL: {$exception->getMessage()}");
+
+            return static::FAILURE;
+        }
+
         // ── SAFETY GUARD ──────────────────────────────────────────
         $env = app()->environment();
         $dbName = config('database.connections.'.config('database.default').'.database');

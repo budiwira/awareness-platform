@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
+use App\Support\Database\DatabaseSafetyException;
+use App\Support\Database\DestructiveDatabaseGuard;
 use Illuminate\Console\Command;
 
 class TtxE2eEntitlement extends Command
@@ -13,8 +15,16 @@ class TtxE2eEntitlement extends Command
 
     protected $description = 'Set the deterministic TTX entitlement state for gated Playwright fixtures';
 
-    public function handle(): int
+    public function handle(DestructiveDatabaseGuard $databaseGuard): int
     {
+        try {
+            $databaseGuard->assertApproved('awareness_e2e');
+        } catch (DatabaseSafetyException $exception) {
+            $this->error("Safety refusal: {$exception->getMessage()}");
+
+            return static::FAILURE;
+        }
+
         $database = config('database.connections.'.config('database.default').'.database');
         if (! app()->environment('e2e') || $database !== 'awareness_e2e') {
             $this->error("Safety refusal: TTX E2E entitlement requires APP_ENV=e2e and DB_DATABASE=awareness_e2e (received {$database}).");
