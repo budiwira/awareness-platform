@@ -61,6 +61,8 @@ test('runtime role isolates course assignments progress and published content by
         $setContext($admin);
         expect((int) $pdo->query("SELECT count(*) FROM courses WHERE id={$courseId}")->fetchColumn())->toBe(1)
             ->and((int) $pdo->query("SELECT count(*) FROM course_versions WHERE id={$versionId}")->fetchColumn())->toBe(1);
+        expect($pdo->query("SELECT id FROM courses WHERE id={$courseId} FOR UPDATE")->fetchColumn())->toBeFalse()
+            ->and($pdo->query("SELECT id FROM course_versions WHERE id={$versionId} FOR UPDATE")->fetchColumn())->toBeFalse();
         $assignmentId = (int) $pdo->query("INSERT INTO course_assignments (tenant_id, learner_id, course_id, course_version_id, assigned_by, status, assigned_at, created_at, updated_at) VALUES ('{$tenant->id}', {$learner->id}, {$courseId}, {$versionId}, {$admin->id}, 'assigned', now(), now(), now()) RETURNING id")->fetchColumn();
         expect((int) $pdo->query('SELECT count(*) FROM course_assignments')->fetchColumn())->toBe(1);
 

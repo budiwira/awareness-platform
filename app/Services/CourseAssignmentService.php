@@ -35,7 +35,7 @@ class CourseAssignmentService
                     throw ValidationException::withMessages(['learner_id' => 'Learner harus aktif dan memiliki peran learner.']);
                 }
 
-                $course = Course::query()->whereKey($courseId)->lockForUpdate()->first();
+                $course = Course::query()->whereKey($courseId)->first();
                 if (! $course || $course->retired_at !== null) {
                     throw ValidationException::withMessages(['course_id' => 'Course tidak tersedia untuk penugasan.']);
                 }
@@ -61,7 +61,6 @@ class CourseAssignmentService
                     ->whereKey($course->current_published_version_id)
                     ->where('course_id', $course->id)
                     ->where('state', 'published')
-                    ->lockForUpdate()
                     ->first();
 
                 if (! $version) {
