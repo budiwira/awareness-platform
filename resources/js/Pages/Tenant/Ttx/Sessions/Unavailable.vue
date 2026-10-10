@@ -17,7 +17,7 @@ const formatDate = (value) => value
 <template>
     <Head title="Tabletop tidak tersedia" />
     <AppLayout title="Tabletop">
-        <main class="fade-in mx-auto max-w-3xl space-y-6">
+        <main class="access-unavailable fade-in mx-auto max-w-3xl space-y-6">
             <header class="card p-6 sm:p-8">
                 <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand-contrast)">Tabletop Exercise</p>
                 <h1 class="font-display mt-2 text-2xl font-bold t-ink sm:text-3xl">Akses Tabletop tidak tersedia</h1>
@@ -47,4 +47,10 @@ const formatDate = (value) => value
 
 <style scoped>
 .access-copy { color: var(--ink); }
+.access-unavailable.fade-in { animation-name: access-unavailable-enter; }
+
+@keyframes access-unavailable-enter {
+    from { transform: translateY(4px); }
+    to { transform: none; }
+}
 </style>
