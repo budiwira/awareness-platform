@@ -3,7 +3,7 @@
 **Tanggal:** ____________  **Penguji:** ____________  **Versi:** task-15-done
 
 ## Persiapan
-1. `php artisan migrate:fresh --database=pgsql_owner --seed`
+1. Set `APP_ENV=e2e`, `DB_DATABASE=awareness_e2e`, and `DB_OWNER_DATABASE=awareness_e2e`, then run `php artisan ttx:e2e-fixture` (never run `migrate:fresh` against `awareness_dev`)
 2. `npm run build`
 3. `php artisan serve`
 4. Akun uji (password semua: `password`):

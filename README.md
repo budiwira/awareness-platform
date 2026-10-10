@@ -147,7 +147,7 @@ Lihat [SECURITY.md](SECURITY.md) untuk detail lengkap.
    DB_CONNECTION_OWNER=pgsql_owner
    DB_HOST_OWNER=127.0.0.1
    DB_PORT_OWNER=5432
-   DB_DATABASE_OWNER=awareness_platform
+   DB_OWNER_DATABASE=awareness_platform
    DB_USERNAME_OWNER=owner_user
    DB_PASSWORD_OWNER=<owner_password>
    ```
