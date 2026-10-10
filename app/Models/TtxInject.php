@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\RichContentSanitizer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -23,6 +24,13 @@ class TtxInject extends Model
     protected $fillable = ['tenant_id', 'exercise_id', 'order', 'title', 'description'];
 
     protected $casts = ['capability_codes' => 'array'];
+
+    public function setDescriptionAttribute(?string $value): void
+    {
+        $this->attributes['description'] = $value === null
+            ? null
+            : RichContentSanitizer::cleanTtxRichContent($value);
+    }
 
     public function exercise(): BelongsTo
     {

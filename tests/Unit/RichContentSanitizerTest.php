@@ -103,3 +103,42 @@ test('normalisasi paragraf kosong tidak merusak image atau iframe', function () 
     expect($out)->toContain('/platform/media/lesson.png')
         ->toContain('https://www.youtube.com/embed/abc123');
 });
+
+test('konten rich TTX menggunakan allowlist sempit dan menormalkan tautan tab baru', function () {
+    $html = '<h2 class="hero">Insiden</h2><p style="color:red">Klik <strong>panduan</strong> '.
+        '<a href="https://example.com/runbook" target="_blank" onclick="alert(1)">di sini</a></p>'.
+        '<img src=x onerror="alert(2)"><iframe src="https://www.youtube.com/embed/abc123"></iframe>'.
+        '<svg onload="alert(3)"><circle /></svg><form><input autofocus onfocus="alert(4)"></form>'.
+        '<script>window.__ttxXssExecuted=true</script>';
+
+    $out = RichContentSanitizer::cleanTtxRichContent($html);
+
+    expect($out)->toContain('<h2>Insiden</h2>')
+        ->toContain('<strong>panduan</strong>')
+        ->toContain('href="https://example.com/runbook"')
+        ->toContain('target="_blank"')
+        ->toContain('rel="noopener noreferrer"')
+        ->not->toContain('class=')
+        ->not->toContain('style=')
+        ->not->toContain('onclick')
+        ->not->toContain('<img')
+        ->not->toContain('<iframe')
+        ->not->toContain('<svg')
+        ->not->toContain('<form')
+        ->not->toContain('<script');
+});
+
+test('konten rich TTX menolak elemen dan protokol berbahaya', function (string $payload, string $forbidden) {
+    $out = RichContentSanitizer::cleanTtxRichContent($payload);
+
+    expect(strtolower($out))->not->toContain(strtolower($forbidden));
+})->with([
+    'javascript URI' => ['<a href="javascript:alert(1)">tautan</a>', 'javascript:'],
+    'data URI' => ['<a href="data:text/html;base64,WA==">tautan</a>', 'data:'],
+    'protocol-relative URI' => ['<a href="//evil.example/x">tautan</a>', 'href='],
+    'object' => ['<object data="https://evil.example/x"></object>', '<object'],
+    'embed' => ['<embed src="https://evil.example/x">', '<embed'],
+    'math' => ['<math><mi onmouseover="alert(1)">x</mi></math>', '<math'],
+    'base' => ['<base href="https://evil.example/">teks', '<base'],
+    'meta' => ['<meta http-equiv="refresh" content="0;url=https://evil.example">teks', '<meta'],
+]);

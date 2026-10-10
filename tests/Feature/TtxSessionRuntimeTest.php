@@ -73,6 +73,51 @@ test('facilitator can create, prepare, start, and progress a session from immuta
     $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.inject_released']);
 });
 
+test('TTX snapshots sanitize new writes and historical dirty projections without rewriting history', function () {
+    [, $admin, $participant, $exercise, $inject] = ttxRuntimeFixture();
+    $service = app(TtxSessionService::class);
+    $inject->update([
+        'description' => '<p>Situasi aman <strong>penting</strong></p><img src=x onerror="alert(1)"><script>alert(2)</script>',
+    ]);
+
+    expect($inject->fresh()->description)->toContain('<strong>penting</strong>')
+        ->not->toContain('<img')
+        ->not->toContain('<script');
+
+    $session = $service->create($admin, $exercise, 'Batas konten TTX');
+    assignRuntimeLearner($service, $admin, $session, $participant);
+    $service->markReady($admin, $session);
+    $service->start($admin, $session);
+
+    $dirtySnapshot = [
+        'title' => 'Data historis',
+        'description' => '<p>Konten <strong>historis</strong></p><img src=x onerror="window.__ttxXssExecuted=true"><script>alert(3)</script>',
+        'situation' => '<svg onload="alert(4)">situasi</svg><b>Keputusan</b>',
+        'known_facts' => ['<iframe src="https://evil.example"></iframe>Fakta'],
+        'discussion_prompt' => '<object data="x"></object>Pertanyaan',
+        'capability_codes' => ['EX-1'],
+    ];
+    $sessionInject = $session->injects()->firstOrFail();
+    DB::table('ttx_session_injects')->where('id', $sessionInject->id)->update([
+        'inject_snapshot' => json_encode($dirtySnapshot, JSON_THROW_ON_ERROR),
+    ]);
+
+    $facilitatorSnapshot = $service->readModel($admin, $session->fresh())['injects'][0]['snapshot'];
+    expect($facilitatorSnapshot['description'])->toContain('<strong>historis</strong>')
+        ->not->toContain('onerror')
+        ->not->toContain('<script')
+        ->not->toContain('<img');
+
+    $participantSnapshot = $service->readModel($participant, $session->fresh())['injects'][0]['snapshot'];
+    expect($participantSnapshot['description'])->toBe('Konten historis')
+        ->and($participantSnapshot['situation'])->toBe('situasiKeputusan')
+        ->and($participantSnapshot['known_facts'])->toBe(['Fakta'])
+        ->and($participantSnapshot['discussion_prompt'])->toBe('Pertanyaan');
+
+    $stored = DB::table('ttx_session_injects')->where('id', $sessionInject->id)->value('inject_snapshot');
+    expect((string) $stored)->toContain('window.__ttxXssExecuted=true');
+});
+
 test('readiness rejects missing non-facilitator, active or locked injects, and started sessions', function () {
     [, $admin, , $exercise] = ttxRuntimeFixture();
     $this->actingAs($admin);

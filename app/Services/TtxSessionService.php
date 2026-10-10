@@ -19,6 +19,7 @@ use App\Models\TtxSessionResponsibilityAssignment;
 use App\Models\TtxSessionTeam;
 use App\Models\User;
 use App\Support\Audit\Audit;
+use App\Support\RichContentSanitizer;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -62,7 +63,8 @@ class TtxSessionService
                 'playbook_snapshot' => $this->playbookSnapshot($playbook),
             ]);
             foreach ($exercise->injects()->get() as $inject) {
-                $participantContent = $this->participantInjectContent($inject->description);
+                $safeDescription = RichContentSanitizer::cleanTtxRichContent((string) $inject->description);
+                $participantContent = $this->participantInjectContent($safeDescription);
                 TtxSessionInject::create([
                     'tenant_id' => $actor->tenant_id,
                     'session_id' => $session->id,
@@ -71,7 +73,7 @@ class TtxSessionService
                     'status' => TtxSessionInjectStatus::Pending,
                     'inject_snapshot' => [
                         'title' => $inject->title,
-                        'description' => $inject->description,
+                        'description' => $safeDescription,
                         'capability_codes' => ExerciseCapabilityCatalog::normalize($inject->capability_codes, 'inject.capability_codes'),
                         ...$participantContent,
                     ],
@@ -763,7 +765,7 @@ class TtxSessionService
                     'order' => $i->order,
                     'status' => $i->status->value,
                     'snapshot' => $facilitator
-                        ? $i->inject_snapshot
+                        ? $this->safeFacilitatorInjectSnapshot($i->inject_snapshot)
                         : $this->safeParticipantInjectSnapshot($i->inject_snapshot),
                 ];
 
@@ -1017,7 +1019,7 @@ class TtxSessionService
      */
     private function safeParticipantInjectSnapshot(?array $snapshot): array
     {
-        return collect($snapshot ?? [])->only([
+        $safe = collect($snapshot ?? [])->only([
             'title',
             'description',
             'situation',
@@ -1025,6 +1027,30 @@ class TtxSessionService
             'discussion_prompt',
             'capability_codes',
         ])->all();
+
+        foreach (['title', 'description', 'situation', 'discussion_prompt'] as $field) {
+            if (array_key_exists($field, $safe) && is_string($safe[$field])) {
+                $safe[$field] = $this->plainTextFromTtxRichContent($safe[$field]);
+            }
+        }
+        if (isset($safe['known_facts']) && is_array($safe['known_facts'])) {
+            $safe['known_facts'] = collect($safe['known_facts'])
+                ->filter(fn ($fact) => is_string($fact))
+                ->map(fn (string $fact) => $this->plainTextFromTtxRichContent($fact))
+                ->values()
+                ->all();
+        }
+
+        return $safe;
+    }
+
+    /** @return array<string, mixed> */
+    private function safeFacilitatorInjectSnapshot(?array $snapshot): array
+    {
+        $safe = $snapshot ?? [];
+        $safe['description'] = RichContentSanitizer::cleanTtxRichContent((string) ($safe['description'] ?? ''));
+
+        return $safe;
     }
 
     /**
@@ -1477,7 +1503,7 @@ class TtxSessionService
      */
     private function participantInjectContent(?string $description): array
     {
-        $description ??= '';
+        $description = $this->plainTextFromTtxRichContent($description ?? '');
         $pattern = '/Situasi:\s*(.*?)\s*Fakta yang diketahui:\s*(.*?)\s*Pertanyaan diskusi:\s*(.*)/si';
         if (preg_match($pattern, $description, $matches) !== 1) {
             return [
@@ -1494,6 +1520,13 @@ class TtxSessionService
             'known_facts' => collect($facts)->map(fn (string $fact) => trim($fact, " \t\n\r\0\x0B-"))->filter()->values()->all(),
             'discussion_prompt' => trim($matches[3]),
         ];
+    }
+
+    private function plainTextFromTtxRichContent(string $content): string
+    {
+        $sanitized = RichContentSanitizer::cleanTtxRichContent($content);
+
+        return trim(html_entity_decode(strip_tags($sanitized), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     private function assertResponseActor(User $actor, TtxSession $session): void

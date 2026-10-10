@@ -88,6 +88,36 @@ test('platform admin creates edits and publishes a valid scenario with canonical
     }
 });
 
+test('platform inject authoring sanitizes TTX rich content before persistence', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $template = catalogTemplate();
+    $malicious = '<h3 class="hero">Keputusan</h3><p>Gunakan <strong>runbook</strong> '.
+        '<a href="https://example.com/runbook" target="_blank" onclick="alert(1)">resmi</a></p>'.
+        '<img src=x onerror="window.__ttxXssExecuted=true"><iframe src="https://evil.example"></iframe>';
+
+    $this->actingAs($admin)->post(route('platform.ttx.scenarios.injects.store', $template), [
+        'title' => 'Konten aman',
+        'description' => $malicious,
+        'capability_codes' => ['EX-1'],
+    ])->assertRedirect();
+
+    $stored = $template->injects()->sole()->description;
+    expect($stored)->toContain('<h3>Keputusan</h3>')
+        ->toContain('<strong>runbook</strong>')
+        ->toContain('rel="noopener noreferrer"')
+        ->not->toContain('class=')
+        ->not->toContain('onclick')
+        ->not->toContain('<img')
+        ->not->toContain('<iframe');
+
+    [, $tenantAdmin] = catalogTenantAdmin();
+    $this->actingAs($tenantAdmin)->post(route('platform.ttx.scenarios.injects.store', $template), [
+        'title' => 'Ditolak',
+        'description' => '<p>Tidak boleh</p>',
+        'capability_codes' => ['EX-1'],
+    ])->assertForbidden();
+});
+
 test('publish enforces complete canonical scenario and inject semantics', function () {
     $admin = User::factory()->superAdmin()->create();
     $this->actingAs($admin);

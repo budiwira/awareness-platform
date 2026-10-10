@@ -101,6 +101,67 @@ class RichContentSanitizer
         return self::normalizeEmptyParagraphs($normalized);
     }
 
+    /**
+     * Sanitize authoritative Tabletop rich content with a deliberately narrow
+     * allowlist. TTX injects never need embedded media, layout classes, forms,
+     * or inline styling.
+     */
+    public static function cleanTtxRichContent(string $html): string
+    {
+        $config = HTMLPurifier_Config::createDefault();
+        $cachePath = dirname(__DIR__, 2).'/storage/app/purifier';
+
+        if (! is_dir($cachePath)) {
+            mkdir($cachePath, 0755, true);
+        }
+
+        $config->set('Cache.SerializerPath', $cachePath);
+        $config->set('HTML.DefinitionID', 'SecurAware TTX rich content');
+        $config->set('HTML.DefinitionRev', 1);
+        $config->set('HTML.Allowed', 'p,br,strong,em,u,h2,h3,h4,ul,ol,li,blockquote,a[href|target]');
+        $config->set('URI.AllowedSchemes', [
+            'http' => true,
+            'https' => true,
+            'mailto' => true,
+        ]);
+        $config->set('Attr.AllowedFrameTargets', ['_blank']);
+        $config->set('AutoFormat.AutoParagraph', false);
+        $config->set('AutoFormat.RemoveEmpty', true);
+
+        $sanitized = (new HTMLPurifier($config))->purify($html);
+        if ($sanitized === '') {
+            return '';
+        }
+
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $document->loadHTML(
+            '<?xml encoding="UTF-8"><div id="ttx-rich-content-root">'.$sanitized.'</div>',
+            LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+        );
+        $root = $document->getElementById('ttx-rich-content-root');
+        if (! $root instanceof DOMElement) {
+            return '';
+        }
+
+        foreach ($root->getElementsByTagName('a') as $anchor) {
+            if (str_starts_with(trim($anchor->getAttribute('href')), '//')) {
+                $anchor->removeAttribute('href');
+            }
+            if ($anchor->getAttribute('target') === '_blank') {
+                $anchor->setAttribute('rel', 'noopener noreferrer');
+            } else {
+                $anchor->removeAttribute('rel');
+            }
+        }
+
+        $normalized = '';
+        foreach ($root->childNodes as $node) {
+            $normalized .= $document->saveHTML($node);
+        }
+
+        return self::normalizeEmptyParagraphs($normalized);
+    }
+
     private static function normalizeEmptyParagraphs(string $html): string
     {
         if ($html === '') {
