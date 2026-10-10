@@ -371,6 +371,23 @@ test('archive preserves history but blocks catalog and instantiation', function 
     $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.scenario.archived']);
 });
 
+test('archive wins a stale publish race without moving revision pointers', function () {
+    $admin = revisionPlatformAdmin();
+    [$template] = revisionDraft($admin);
+    $published = revisionPublish($admin, $template);
+    $draft = app(TtxScenarioCatalogService::class)->createDraft($admin, $template);
+
+    app(TtxScenarioCatalogService::class)->archive($admin, $template);
+
+    expect(fn () => app(TtxScenarioCatalogService::class)->publish($admin, $template, $draft->id))
+        ->toThrow(HttpException::class);
+    expect($template->fresh()->current_published_revision_id)->toBe($published->id)
+        ->and($template->fresh()->current_draft_revision_id)->toBe($draft->id)
+        ->and($published->fresh()->status)->toBe('published')
+        ->and($draft->fresh()->status)->toBe('draft')
+        ->and(DB::table('audit_logs')->where('action', 'ttx.scenario.published')->count())->toBe(1);
+});
+
 test('wrong roles cannot author and participant cannot browse catalog', function () {
     [$tenant, $tenantAdmin] = revisionTenantAdmin();
     $learner = User::factory()->create(['tenant_id' => $tenant->id]);
