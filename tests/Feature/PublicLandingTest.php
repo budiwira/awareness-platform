@@ -5,12 +5,12 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Models\Tenant;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\RefreshDatabaseSafely;
 use Tests\TestCase;
 
 class PublicLandingTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabaseSafely;
 
     public function test_guest_can_access_landing_page(): void
     {

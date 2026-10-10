@@ -7,9 +7,9 @@ use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
 use App\Services\UserAccessManager;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\RefreshDatabaseSafely;
 
-uses(RefreshDatabase::class);
+uses(RefreshDatabaseSafely::class);
 
 beforeEach(function () {
     $this->tenant = Tenant::factory()->create();

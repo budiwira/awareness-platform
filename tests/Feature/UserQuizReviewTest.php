@@ -11,12 +11,12 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\RefreshDatabaseSafely;
 use Tests\TestCase;
 
 class UserQuizReviewTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabaseSafely;
 
     private function makeQuizFixture()
     {
