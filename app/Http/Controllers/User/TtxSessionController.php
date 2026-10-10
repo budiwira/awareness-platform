@@ -4,7 +4,7 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\TtxSessionParticipant;
-use App\Services\ExpiredTrialAccess;
+use App\Services\TtxSessionAccessService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -15,7 +15,7 @@ class TtxSessionController extends Controller
     {
         $user = $request->user();
         abort_unless($user->is_active && $user->tenant_id !== null, 403);
-        $expired = app(ExpiredTrialAccess::class)->expired($user->tenant);
+        $hasCurrentEntitlement = app(TtxSessionAccessService::class)->hasCurrentEntitlement($user);
 
         $sessions = TtxSessionParticipant::query()
             ->where('tenant_id', $user->tenant_id)
@@ -24,9 +24,9 @@ class TtxSessionController extends Controller
             ->get()
             ->filter(fn (TtxSessionParticipant $assignment) => $assignment->session !== null)
             ->filter(fn (TtxSessionParticipant $assignment) => $assignment->session->status->value !== 'draft')
-            ->filter(fn (TtxSessionParticipant $assignment) => ! $expired || $assignment->session->status->value === 'completed')
-            ->map(function (TtxSessionParticipant $assignment): array {
+            ->map(function (TtxSessionParticipant $assignment) use ($hasCurrentEntitlement): array {
                 $status = $assignment->session->status->value;
+                $accessAvailable = $status === 'completed' || $hasCurrentEntitlement;
 
                 return [
                     'id' => $assignment->session->id,
@@ -35,9 +35,10 @@ class TtxSessionController extends Controller
                         ? ($assignment->session->exercise_snapshot['title'] ?? null)
                         : null,
                     'status' => $status,
-                    'team_name' => $assignment->team?->name,
-                    'facilitator_name' => $assignment->session->facilitator?->name,
-                    'action_label' => $this->participantActionLabel($status),
+                    'team_name' => $accessAvailable ? $assignment->team?->name : null,
+                    'facilitator_name' => $accessAvailable ? $assignment->session->facilitator?->name : null,
+                    'access_available' => $accessAvailable,
+                    'action_label' => $accessAvailable ? $this->participantActionLabel($status) : 'Lihat status akses',
                     'action_url' => $status === 'completed'
                         ? route('tenant.ttx.sessions.participant-result', $assignment->session->id)
                         : route('tenant.ttx.sessions.workspace', $assignment->session->id),
@@ -48,6 +49,8 @@ class TtxSessionController extends Controller
 
         return Inertia::render('User/Ttx/Index', [
             'sessions' => $sessions,
+            'ttx_available' => $hasCurrentEntitlement,
+            'access_message' => $hasCurrentEntitlement ? null : TtxSessionAccessService::UNAVAILABLE_MESSAGE,
         ]);
     }
 

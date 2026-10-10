@@ -42,6 +42,7 @@ function assignDiscoveryUser(TtxSession $session, User $user, TtxSessionRole $ro
 
 test('assigned participant discovers own session with participant workspace action', function () {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $participant = User::factory()->create(['tenant_id' => $tenant->id]);
     $session = ttxDiscoverySession($tenant, $admin, 'Sesi Milik Saya', TtxSessionStatus::InProgress);
@@ -60,6 +61,7 @@ test('assigned participant discovers own session with participant workspace acti
                 'status' => 'in_progress',
                 'team_name' => null,
                 'facilitator_name' => $admin->name,
+                'access_available' => true,
                 'action_label' => 'Lanjutkan Exercise',
                 'action_url' => route('tenant.ttx.sessions.workspace', $session),
             ]));
@@ -87,6 +89,7 @@ test('discovery excludes unassigned and cross-tenant sessions', function () {
 
 test('legacy learner facilitator assignment does not grant facilitator console access', function () {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $facilitator = User::factory()->create(['tenant_id' => $tenant->id]);
     $session = ttxDiscoverySession($tenant, $admin, 'Sesi Fasilitator', TtxSessionStatus::Ready);
@@ -106,6 +109,7 @@ test('legacy learner facilitator assignment does not grant facilitator console a
 
 test('learner cannot enumerate another users assignments or sensitive runtime data', function () {
     $tenant = Tenant::factory()->create();
+    grantTtxTestEntitlement($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $learner = User::factory()->create(['tenant_id' => $tenant->id]);
     $otherUser = User::factory()->create(['tenant_id' => $tenant->id]);

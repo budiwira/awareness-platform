@@ -6,6 +6,8 @@ import EmptyState from "@/Components/EmptyState.vue";
 
 defineProps({
     sessions: { type: Array, required: true },
+    ttx_available: { type: Boolean, default: true },
+    access_message: { type: String, default: null },
 });
 
 const statusConfig = {
@@ -32,6 +34,11 @@ const statusConfig = {
                     exercise atau meninjau timeline yang telah dirilis.
                 </p>
             </header>
+
+            <section v-if="!ttx_available" class="access-notice" role="status">
+                <h2 class="font-display text-lg font-semibold t-ink">Akses Tabletop dijeda</h2>
+                <p>{{ access_message }}</p>
+            </section>
 
             <div v-if="sessions.length" class="session-list" role="list">
                 <article
@@ -60,10 +67,11 @@ const statusConfig = {
                             </BaseBadge>
                         </div>
                         <p class="session-role">{{ session.scenario }}</p>
-                        <p class="session-role">
+                        <p v-if="session.access_available" class="session-role">
                             Tim: {{ session.team_name ?? "Belum ditetapkan" }} ·
                             Fasilitator: {{ session.facilitator_name }}
                         </p>
+                        <p v-else class="session-role">Detail runtime disembunyikan sampai akses Tabletop aktif kembali.</p>
                     </div>
 
                     <Link :href="session.action_url" class="session-action">
@@ -128,6 +136,20 @@ const statusConfig = {
 .session-list {
     display: grid;
     gap: var(--sp-4);
+}
+
+.access-notice {
+    padding: var(--sp-5);
+    border: 1px solid var(--warning);
+    border-radius: var(--r-xl);
+    background: var(--surface-subtle);
+}
+
+.access-notice p {
+    margin: var(--sp-2) 0 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.6;
 }
 
 .session-card {

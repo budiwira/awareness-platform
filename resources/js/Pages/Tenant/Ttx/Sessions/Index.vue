@@ -9,6 +9,8 @@ const props = defineProps({
     sessions: { type: Array, default: () => [] },
     scenarios: { type: Array, default: () => [] },
     playbooks: { type: Array, default: () => [] },
+    ttx_available: { type: Boolean, default: true },
+    access_message: { type: String, default: null },
 });
 
 const showCreate = ref(false);
@@ -43,8 +45,13 @@ watch(() => form.exercise_id, (exerciseId) => {
                     <h1 class="font-display mt-2 text-2xl font-bold t-ink sm:text-3xl">Sessions</h1>
                     <p class="mt-2 max-w-2xl text-sm t-muted">Buat session, siapkan tim dan peserta, lalu fasilitasi exercise hingga hasil akhir.</p>
                 </div>
-                <button class="btn btn-primary" type="button" @click="showCreate = !showCreate">{{ showCreate ? 'Tutup Form' : 'Buat Session' }}</button>
+                <button v-if="ttx_available" class="btn btn-primary" type="button" @click="showCreate = !showCreate">{{ showCreate ? 'Tutup Form' : 'Buat Session' }}</button>
             </header>
+
+            <section v-if="!ttx_available" class="card border p-5" role="status" style="border-color: var(--warning); background: var(--surface-subtle)">
+                <h2 class="font-display text-lg font-semibold t-ink">Akses Tabletop dijeda</h2>
+                <p class="mt-2 text-sm leading-6 t-muted">{{ access_message }}</p>
+            </section>
 
             <form v-if="showCreate" class="card grid gap-4 p-5 sm:grid-cols-2" @submit.prevent="createSession">
                 <div class="sm:col-span-2"><h2 class="font-display text-lg font-bold t-ink">Buat Session Baru</h2><p class="mt-1 text-sm t-muted">Anda otomatis menjadi fasilitator untuk session ini.</p></div>
@@ -80,7 +87,8 @@ watch(() => form.exercise_id, (exerciseId) => {
                         <div class="flex justify-between gap-4"><dt class="t-muted">Tim</dt><dd class="tabular-nums text-right t-ink">{{ session.team_count }}</dd></div>
                         <div class="flex justify-between gap-4"><dt class="t-muted">Peserta</dt><dd class="tabular-nums text-right t-ink">{{ session.participant_count }}</dd></div>
                     </dl>
-                    <Link :href="session.action_url" class="btn btn-secondary mt-auto w-full">{{ session.action_label }}</Link>
+                    <Link v-if="session.access_available" :href="session.action_url" class="btn btn-secondary mt-auto w-full">{{ session.action_label }}</Link>
+                    <Link v-else :href="session.action_url" class="btn btn-secondary mt-auto w-full" aria-label="Lihat status akses Tabletop">Lihat status akses</Link>
                 </article>
             </div>
         </div>

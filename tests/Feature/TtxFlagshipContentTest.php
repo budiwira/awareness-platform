@@ -98,6 +98,7 @@ test('flagship seeding is idempotent and preserves its original tenant associati
 
 test('demo tenant receives the flagship while unrelated private scenarios remain isolated', function () {
     $demo = Tenant::factory()->create(['name' => 'PT Demo Nusantara', 'slug' => 'pt-demo']);
+    grantTtxTestEntitlement($demo);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $demo->id]);
     $privateTenant = Tenant::factory()->create(['name' => 'Private Tenant', 'slug' => 'private-tenant']);
     $privateScenario = TtxExercise::create([

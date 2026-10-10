@@ -10,8 +10,7 @@ use App\Models\TtxSession;
 use App\Models\TtxSessionResponse;
 use App\Models\TtxSessionTeam;
 use App\Models\User;
-use App\Services\ExpiredTrialAccess;
-use App\Services\TenantEntitlement;
+use App\Services\TtxSessionAccessService;
 use App\Services\TtxSessionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,7 +23,7 @@ class TtxSessionController extends Controller
     {
         Gate::authorize('create', TtxSession::class);
         abort_unless($exercise->tenant_id === $request->user()->tenant_id, 403);
-        abort_unless($request->user()->tenant && app(TenantEntitlement::class)->hasFeature($request->user()->tenant, 'ttx'), 403);
+        app(TtxSessionAccessService::class)->authorizeMutation($request->user());
         $data = $request->validate([
             'playbook_id' => ['required', 'integer', Rule::exists('ttx_playbooks', 'id')->where('tenant_id', $request->user()->tenant_id)->where('is_active', true)],
             'title' => ['required', 'string', 'max:255'],
@@ -40,20 +39,25 @@ class TtxSessionController extends Controller
     {
         Gate::authorize('viewAny', TtxSession::class);
 
-        $sessions = $service->index($request->user());
-        if (app(ExpiredTrialAccess::class)->expired($request->user()->tenant)) {
-            $sessions = collect($sessions)->where('status', 'completed')->values()->all();
-        }
+        $access = app(TtxSessionAccessService::class);
+        $hasCurrentEntitlement = $access->hasCurrentEntitlement($request->user());
+        $sessions = collect($service->index($request->user()))
+            ->map(fn (array $session): array => [
+                ...$session,
+                'access_available' => $session['status'] === 'completed' || $hasCurrentEntitlement,
+            ])->all();
 
         return Inertia::render('Tenant/Ttx/Sessions/Index', [
             'sessions' => $sessions,
-            'scenarios' => TtxExercise::query()
+            'ttx_available' => $hasCurrentEntitlement,
+            'access_message' => $hasCurrentEntitlement ? null : TtxSessionAccessService::UNAVAILABLE_MESSAGE,
+            'scenarios' => ! $hasCurrentEntitlement ? [] : TtxExercise::query()
                 ->where('tenant_id', $request->user()->tenant_id)
                 ->whereHas('injects')
                 ->orderBy('title')
                 ->get(['id', 'title', 'playbook_id'])
                 ->map(fn (TtxExercise $exercise) => ['id' => $exercise->id, 'title' => $exercise->title, 'recommended_playbook_id' => $exercise->playbook_id]),
-            'playbooks' => TtxPlaybook::query()
+            'playbooks' => ! $hasCurrentEntitlement ? [] : TtxPlaybook::query()
                 ->where('tenant_id', $request->user()->tenant_id)
                 ->where('is_active', true)
                 ->orderBy('title')
@@ -65,12 +69,7 @@ class TtxSessionController extends Controller
     public function show(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('view', $session);
-        abort_if(
-            app(ExpiredTrialAccess::class)->expired($request->user()->tenant)
-                && $session->status->value !== 'completed',
-            403,
-            'Free Trial organisasi Anda telah berakhir.'
-        );
+        app(TtxSessionAccessService::class)->authorizeRuntimeRead($request->user(), $session);
 
         return response()->json($service->readModel($request->user(), $session));
     }
@@ -78,8 +77,8 @@ class TtxSessionController extends Controller
     public function prepare(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('prepare', $session);
-        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
-            return $redirect;
+        if ($response = $this->unavailableRuntimeResponse($request, $session)) {
+            return $response;
         }
 
         return Inertia::render(
@@ -223,8 +222,8 @@ class TtxSessionController extends Controller
     public function console(Request $request, TtxSession $session)
     {
         Gate::authorize('facilitate', $session);
-        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
-            return $redirect;
+        if ($response = $this->unavailableRuntimeResponse($request, $session)) {
+            return $response;
         }
 
         return Inertia::render('Tenant/Ttx/Sessions/FacilitatorConsole', [
@@ -235,8 +234,8 @@ class TtxSessionController extends Controller
     public function workspace(Request $request, TtxSession $session)
     {
         Gate::authorize('participate', $session);
-        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
-            return $redirect;
+        if ($response = $this->unavailableRuntimeResponse($request, $session)) {
+            return $response;
         }
 
         return Inertia::render('Tenant/Ttx/Sessions/ParticipantWorkspace', [
@@ -247,12 +246,8 @@ class TtxSessionController extends Controller
     public function debrief(Request $request, TtxSession $session, TtxSessionService $service)
     {
         Gate::authorize('debrief', $session);
-        if (app(ExpiredTrialAccess::class)->expired($request->user()->tenant) && $session->status->value !== 'completed') {
-            if ($request->expectsJson()) {
-                abort(403, 'Free Trial organisasi Anda telah berakhir.');
-            }
-
-            return app(ExpiredTrialAccess::class)->redirectBlockedGet($request);
+        if ($response = $this->unavailableRuntimeResponse($request, $session)) {
+            return $response;
         }
         $payload = $service->debriefReadModel($request->user(), $session);
 
@@ -383,13 +378,27 @@ class TtxSessionController extends Controller
 
     private function requireActiveTtxEntitlement(Request $request): void
     {
-        $tenant = $request->user()?->tenant;
+        app(TtxSessionAccessService::class)->authorizeMutation($request->user());
+    }
 
-        abort_unless(
-            $tenant && app(TenantEntitlement::class)->hasFeature($tenant, 'ttx'),
-            403,
-            'Fitur Tabletop tidak tersedia untuk langganan organisasi Anda.'
-        );
+    private function unavailableRuntimeResponse(Request $request, TtxSession $session)
+    {
+        $access = app(TtxSessionAccessService::class);
+        if ($access->canReadRuntime($request->user(), $session)) {
+            return null;
+        }
+
+        if ($request->expectsJson()) {
+            abort(403, TtxSessionAccessService::UNAVAILABLE_MESSAGE);
+        }
+
+        return Inertia::render('Tenant/Ttx/Sessions/Unavailable', [
+            'session' => $access->unavailableProjection($session),
+            'message' => TtxSessionAccessService::UNAVAILABLE_MESSAGE,
+            'backUrl' => $request->user()->isTenantAdmin()
+                ? route('tenant.ttx.sessions.index')
+                : route('user.ttx.index'),
+        ]);
     }
 
     private function responseRules(TtxSession $session, bool $creating): array

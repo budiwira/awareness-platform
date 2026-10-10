@@ -95,7 +95,7 @@ test('expired trial cannot continue an existing TTX session mutation', function 
     expect($session->fresh()->status)->toBe(TtxSessionStatus::Draft);
 });
 
-test('expired trial can read completed TTX result but interactive preparation redirects', function () {
+test('expired trial can read completed TTX result while interactive preparation shows preserved access state', function () {
     [$tenant, $admin, , $session] = ttxPreparationFixture();
     Subscription::where('tenant_id', $tenant->id)->delete();
     Subscription::create([
@@ -108,8 +108,10 @@ test('expired trial can read completed TTX result but interactive preparation re
     ]);
 
     $this->actingAs($admin)->get(route('tenant.ttx.sessions.prepare', $session))
-        ->assertStatus(303)
-        ->assertRedirect(route('tenant.dashboard'));
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Tenant/Ttx/Sessions/Unavailable')
+            ->where('session.id', $session->id));
 
     $session->forceFill(['status' => TtxSessionStatus::Completed])->save();
     $this->get(route('tenant.ttx.sessions.result', $session))
@@ -213,7 +215,7 @@ test('sessions index exposes only the safe list projection', function () {
 
     $allowed = [
         'id', 'title', 'scenario', 'status', 'scheduled_at', 'facilitator_name',
-        'participant_count', 'team_count', 'action_label', 'action_url',
+        'participant_count', 'team_count', 'action_label', 'action_url', 'access_available',
     ];
 
     $this->actingAs($admin)
