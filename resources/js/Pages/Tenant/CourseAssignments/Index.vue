@@ -21,7 +21,9 @@ const form = useForm({ learner_id: '', course_id: '' });
 const dateFormatter = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 const labels = { assigned: 'Ditugaskan', in_progress: 'Sedang Berjalan', needs_attention: 'Perlu Perhatian', completed: 'Selesai', cancelled: 'Dibatalkan' };
 const variants = { assigned: 'warning', in_progress: 'info', needs_attention: 'danger', completed: 'success', cancelled: 'neutral' };
-const hasOptions = computed(() => props.options.learners.length > 0 && props.options.courses.length > 0);
+const hasLearners = computed(() => props.options.learners.length > 0);
+const hasCourses = computed(() => props.options.courses.length > 0);
+const canAssign = computed(() => props.options.subscription_active && hasLearners.value && hasCourses.value);
 const formatDate = (value) => value ? dateFormatter.format(new Date(value)) : '—';
 const applyFilters = () => router.get(route('tenant.course-assignments.index'), { search: search.value || undefined, status: status.value || undefined }, { preserveState: true, replace: true });
 const openAssign = () => {
@@ -61,7 +63,7 @@ const assign = () => {
                     <h1 class="font-display mt-2 text-2xl font-semibold t-ink">Penugasan Course</h1>
                     <p class="mt-3 max-w-2xl text-sm leading-6 t-muted">Kelola Course terbit yang diberikan kepada learner tanpa mencampurnya dengan penugasan Training legacy.</p>
                 </div>
-                <button type="button" class="btn btn-primary min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="!hasOptions" @click="openAssign">Tugaskan Course</button>
+                <button type="button" class="btn btn-primary min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" @click="openAssign">Tugaskan Course</button>
             </div>
         </section>
 
@@ -98,10 +100,15 @@ const assign = () => {
             <form class="p-6 sm:p-8" @submit.prevent="assign">
                 <h2 class="font-display text-xl font-semibold t-ink">Tugaskan Course</h2><p class="mt-2 text-sm leading-6 t-muted">Versi terbit terbaru dipilih otomatis oleh server.</p>
                 <BaseAlert v-if="requestError" class="mt-5" variant="danger" title="Course belum ditugaskan">{{ requestError }}</BaseAlert>
+                <BaseAlert v-if="!options.subscription_active" class="mt-5" variant="warning" title="Penugasan baru sedang dijeda">Subscription organisasi tidak aktif. Aktifkan kembali Subscription untuk menugaskan Course.</BaseAlert>
+                <BaseAlert v-else-if="!hasCourses" class="mt-5" variant="warning" title="Belum ada Course yang dapat ditugaskan.">Pastikan Package organisasi memiliki Course aktif yang sudah dipublikasikan.</BaseAlert>
+                <BaseAlert v-if="!hasLearners" class="mt-5" variant="warning" title="Belum ada learner aktif yang dapat menerima Course.">Buat atau aktifkan akun learner terlebih dahulu.</BaseAlert>
                 <p class="sr-only" aria-live="assertive">{{ requestError }}</p>
-                <label for="assign-learner" class="mt-6 block text-sm font-semibold t-ink">Learner aktif</label><select id="assign-learner" v-model="form.learner_id" class="input mt-2" required :aria-invalid="Boolean(form.errors.learner_id)" :aria-describedby="form.errors.learner_id ? 'assign-learner-error' : undefined"><option disabled value="">Pilih learner</option><option v-for="learner in options.learners" :key="learner.id" :value="learner.id">{{ learner.name }} — {{ learner.email }}</option></select><p v-if="form.errors.learner_id" id="assign-learner-error" class="mt-2 text-sm text-danger" role="alert">{{ form.errors.learner_id }}</p>
-                <label for="assign-course" class="mt-5 block text-sm font-semibold t-ink">Course yang tersedia</label><select id="assign-course" v-model="form.course_id" class="input mt-2" required :aria-invalid="Boolean(form.errors.course_id)" :aria-describedby="form.errors.course_id ? 'assign-course-error' : undefined"><option disabled value="">Pilih Course</option><option v-for="course in options.courses" :key="course.id" :value="course.id">{{ course.title }} — v{{ course.version_number }}</option></select><p v-if="form.errors.course_id" id="assign-course-error" class="mt-2 text-sm text-danger" role="alert">{{ form.errors.course_id }}</p>
-                <div class="mt-7 flex flex-wrap justify-end gap-3"><button type="button" class="btn btn-secondary" :disabled="form.processing" @click="showAssign = false">Batal</button><button type="submit" class="btn btn-primary" :disabled="form.processing">{{ form.processing ? 'Menugaskan…' : 'Tugaskan Course' }}</button></div>
+                <template v-if="canAssign">
+                    <label for="assign-learner" class="mt-6 block text-sm font-semibold t-ink">Learner aktif</label><select id="assign-learner" v-model="form.learner_id" class="input mt-2" required :aria-invalid="Boolean(form.errors.learner_id)" :aria-describedby="form.errors.learner_id ? 'assign-learner-error' : undefined"><option disabled value="">Pilih learner</option><option v-for="learner in options.learners" :key="learner.id" :value="learner.id">{{ learner.name }} — {{ learner.email }}</option></select><p v-if="form.errors.learner_id" id="assign-learner-error" class="mt-2 text-sm text-danger" role="alert">{{ form.errors.learner_id }}</p>
+                    <label for="assign-course" class="mt-5 block text-sm font-semibold t-ink">Course yang tersedia</label><select id="assign-course" v-model="form.course_id" class="input mt-2" required :aria-invalid="Boolean(form.errors.course_id)" :aria-describedby="form.errors.course_id ? 'assign-course-error' : undefined"><option disabled value="">Pilih Course</option><option v-for="course in options.courses" :key="course.id" :value="course.id">{{ course.title }} — v{{ course.version_number }}</option></select><p v-if="form.errors.course_id" id="assign-course-error" class="mt-2 text-sm text-danger" role="alert">{{ form.errors.course_id }}</p>
+                </template>
+                <div class="mt-7 flex flex-wrap justify-end gap-3"><button type="button" class="btn btn-secondary" :disabled="form.processing" @click="showAssign = false">Batal</button><button v-if="canAssign" type="submit" class="btn btn-primary" :disabled="form.processing">{{ form.processing ? 'Menugaskan…' : 'Tugaskan Course' }}</button></div>
             </form>
         </Modal>
     </AppLayout>

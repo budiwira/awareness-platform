@@ -12,6 +12,7 @@ use App\Models\MediaAsset;
 use App\Models\Package;
 use App\Models\Quiz;
 use App\Models\QuizPlacement;
+use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VideoCaptionTrack;
@@ -50,6 +51,22 @@ class CourseE2eFixture extends Command
         $existingLearner = User::updateOrCreate(
             ['email' => 'course-existing@e2e.local'],
             ['name' => 'E2E Existing Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+        $emptyTenant = Tenant::updateOrCreate(
+            ['slug' => 'course-empty-e2e'],
+            ['name' => 'E2E Course Empty State'],
+        );
+        $emptyAdmin = User::updateOrCreate(
+            ['email' => 'course-empty-admin@e2e.local'],
+            ['name' => 'E2E Course Empty Admin', 'password' => 'password', 'role' => UserRole::TenantAdmin, 'tenant_id' => $emptyTenant->id, 'is_active' => true],
+        );
+        $emptyPackage = Package::updateOrCreate(
+            ['slug' => 'course-empty-e2e'],
+            ['name' => 'E2E Course Empty Package', 'price_monthly' => 0, 'max_users' => 10, 'features' => [], 'includes_all_modules' => false, 'is_active' => true, 'is_free' => false],
+        );
+        Subscription::updateOrCreate(
+            ['tenant_id' => $emptyTenant->id],
+            ['package_id' => $emptyPackage->id, 'kind' => 'standard', 'status' => 'active', 'started_at' => now()->subMinute(), 'ends_at' => null],
         );
 
         $course = Course::where('code', 'course-e2e-runtime')->first();
@@ -118,6 +135,7 @@ class CourseE2eFixture extends Command
 
         $metadata = [
             'adminEmail' => $admin->email,
+            'emptyAdminEmail' => $emptyAdmin->email,
             'learnerEmail' => $learner->email,
             'password' => 'password',
             'courseId' => $course->id,

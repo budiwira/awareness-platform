@@ -80,6 +80,24 @@ test('Tenant Course assignment UX projection is allowlisted filterable and serve
     $this->actingAs($foreignAdmin)->get(route('tenant.course-assignments.show', $fixture['assignment']))->assertForbidden();
 });
 
+test('Tenant Course assignment options expose safe empty prerequisites without broadening eligibility', function (string $scenario) {
+    $fixture = courseUxFixture();
+
+    match ($scenario) {
+        'no entitled Course' => $fixture['package']->courses()->detach($fixture['course']->id),
+        'no active learner' => $fixture['learner']->update(['is_active' => false]),
+        'inactive subscription' => $fixture['subscription']->update(['ends_at' => now()]),
+    };
+
+    $this->actingAs($fixture['admin'])->get(route('tenant.course-assignments.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Tenant/CourseAssignments/Index')
+            ->has('options.learners', $scenario === 'no active learner' ? 0 : 1)
+            ->has('options.courses', in_array($scenario, ['no entitled Course', 'inactive subscription'], true) ? 0 : 1)
+            ->where('options.subscription_active', $scenario !== 'inactive subscription'));
+})->with(['no entitled Course', 'no active learner', 'inactive subscription']);
+
 test('Learner Course UX uses required-only progress and preserves entitlement removal continuity', function () {
     $fixture = courseUxFixture();
     app(CourseCompletionService::class)->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['items'][0]->id);

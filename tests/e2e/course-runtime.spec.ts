@@ -37,6 +37,25 @@ async function verifyDialogFocusTrap(page: Page, dialog: Locator) {
   }
 }
 
+test('Tugaskan Course CTA opens prerequisite guidance when no learner or entitled Course exists', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'The dedicated responsive matrix runs in the desktop project.');
+  await login(page, fixture.emptyAdminEmail);
+  await page.goto('/tenant/course-assignments');
+
+  const assignTrigger = page.getByRole('button', { name: 'Tugaskan Course', exact: true });
+  await expect(assignTrigger).toBeEnabled();
+  await assignTrigger.click();
+
+  const assign = page.getByRole('dialog', { name: 'Tugaskan Course' });
+  await expect(assign).toBeVisible();
+  await expect(assign.getByText('Belum ada Course yang dapat ditugaskan.', { exact: true })).toBeVisible();
+  await expect(assign.getByText('Pastikan Package organisasi memiliki Course aktif yang sudah dipublikasikan.', { exact: true })).toBeVisible();
+  await expect(assign.getByText('Belum ada learner aktif yang dapat menerima Course.', { exact: true })).toBeVisible();
+  await expect(assign.getByText('Buat atau aktifkan akun learner terlebih dahulu.', { exact: true })).toBeVisible();
+  await expect(assign.getByRole('button', { name: 'Tugaskan Course', exact: true })).toHaveCount(0);
+  await noSeriousAxe(page);
+});
+
 test('Tenant Admin and learner complete the secure Course journey through certificate', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The dedicated responsive matrix runs in the desktop project.');
   test.setTimeout(180_000);
