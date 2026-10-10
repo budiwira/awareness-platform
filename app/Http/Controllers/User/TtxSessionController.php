@@ -41,9 +41,8 @@ class TtxSessionController extends Controller
                 ->get()
                 ->filter(fn (TtxSessionParticipant $assignment) => $assignment->session !== null)
                 ->filter(fn (TtxSessionParticipant $assignment) => $assignment->session->status->value !== 'draft')
-                ->map(function (TtxSessionParticipant $assignment) use ($hasCurrentEntitlement): array {
+                ->map(function (TtxSessionParticipant $assignment): array {
                     $status = $assignment->session->status->value;
-                    $accessAvailable = $status === 'completed' || $hasCurrentEntitlement;
 
                     return [
                         'id' => $assignment->session->id,
@@ -52,10 +51,10 @@ class TtxSessionController extends Controller
                             ? ($assignment->session->exercise_snapshot['title'] ?? null)
                             : null,
                         'status' => $status,
-                        'team_name' => $accessAvailable ? $assignment->team?->name : null,
-                        'facilitator_name' => $accessAvailable ? $assignment->session->facilitator?->name : null,
-                        'access_available' => $accessAvailable,
-                        'action_label' => $accessAvailable ? $this->participantActionLabel($status) : 'Lihat status akses',
+                        'team_name' => $assignment->team?->name,
+                        'facilitator_name' => $assignment->session->facilitator?->name,
+                        'access_available' => true,
+                        'action_label' => $this->participantActionLabel($status),
                         'action_url' => $status === 'completed'
                             ? route('tenant.ttx.sessions.participant-result', $assignment->session->id)
                             : route('tenant.ttx.sessions.workspace', $assignment->session->id),

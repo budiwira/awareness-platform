@@ -36,19 +36,37 @@ class TtxSessionAccessService
         abort_unless($this->hasCurrentEntitlement($actor), 403, self::UNAVAILABLE_MESSAGE);
     }
 
-    /** @return Collection<int, array{id: int, title: string, scenario: ?string, status: string, scheduled_at: ?string}> */
+    /** @return Collection<int, covariant array{id: int, title: string, scenario: ?string, status: string, scheduled_at: ?string}> */
     public function discovery(User $actor): Collection
     {
         abort_unless($actor->is_active && $actor->tenant_id !== null, 403);
 
-        return collect(DB::select('SELECT * FROM ttx_runtime_discover_sessions()'))
-            ->map(fn (object $session): array => [
-                'id' => (int) $session->id,
-                'title' => $session->title,
-                'scenario' => $session->scenario,
-                'status' => $session->status,
-                'scheduled_at' => $session->scheduled_at,
-            ]);
+        $sessions = [];
+        foreach (DB::select('SELECT * FROM ttx_runtime_discover_sessions()') as $session) {
+            $id = $session->id ?? null;
+            $title = $session->title ?? null;
+            $scenario = $session->scenario ?? null;
+            $status = $session->status ?? null;
+            $scheduledAt = $session->scheduled_at ?? null;
+
+            if ((! is_int($id) && (! is_string($id) || ! ctype_digit($id)))
+                || ! is_string($title)
+                || ($scenario !== null && ! is_string($scenario))
+                || ! is_string($status)
+                || ($scheduledAt !== null && ! is_string($scheduledAt))) {
+                throw new \UnexpectedValueException('Invalid TTX discovery projection returned by the database.');
+            }
+
+            $sessions[] = [
+                'id' => (int) $id,
+                'title' => $title,
+                'scenario' => $scenario,
+                'status' => $status,
+                'scheduled_at' => $scheduledAt,
+            ];
+        }
+
+        return collect($sessions);
     }
 
     /** @return array{id: int, title: string, scenario: ?string, status: string, scheduled_at: ?string} */
