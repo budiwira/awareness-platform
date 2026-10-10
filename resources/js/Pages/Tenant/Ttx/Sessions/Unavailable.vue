@@ -19,24 +19,24 @@ const formatDate = (value) => value
     <AppLayout title="Tabletop">
         <main class="fade-in mx-auto max-w-3xl space-y-6">
             <header class="card p-6 sm:p-8">
-                <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand)">Tabletop Exercise</p>
+                <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand-contrast)">Tabletop Exercise</p>
                 <h1 class="font-display mt-2 text-2xl font-bold t-ink sm:text-3xl">Akses Tabletop tidak tersedia</h1>
-                <p class="mt-3 max-w-2xl text-sm leading-6 t-muted">{{ message }}</p>
+                <p class="access-copy mt-3 max-w-2xl text-sm leading-6">{{ message }}</p>
             </header>
 
             <section class="card space-y-5 p-6" aria-labelledby="session-heading">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <h2 id="session-heading" class="font-display text-xl font-semibold t-ink">{{ props.session.title }}</h2>
-                        <p class="mt-1 text-sm t-muted">{{ props.session.scenario }}</p>
+                        <p class="access-copy mt-1 text-sm">{{ props.session.scenario }}</p>
                     </div>
-                    <BaseBadge variant="warning">Akses dijeda</BaseBadge>
+                    <BaseBadge variant="warning" style="color: var(--ink)">Akses dijeda</BaseBadge>
                 </div>
                 <dl class="grid gap-3 text-sm sm:grid-cols-2">
-                    <div><dt class="t-muted">Status session</dt><dd class="mt-1 font-medium t-ink">{{ props.session.status }}</dd></div>
-                    <div><dt class="t-muted">Jadwal</dt><dd class="mt-1 font-medium t-ink">{{ formatDate(props.session.scheduled_at) }}</dd></div>
+                    <div><dt class="access-copy">Status session</dt><dd class="mt-1 font-medium t-ink">{{ props.session.status }}</dd></div>
+                    <div><dt class="access-copy">Jadwal</dt><dd class="mt-1 font-medium t-ink">{{ formatDate(props.session.scheduled_at) }}</dd></div>
                 </dl>
-                <p class="rounded-xl border p-4 text-sm t-muted" style="border-color: var(--line); background: var(--surface-subtle)">
+                <p class="access-copy rounded-xl border p-4 text-sm" style="border-color: var(--line); background: var(--surface-subtle)">
                     Respons dan progres yang sudah tersimpan tidak berubah. Hubungi pengelola organisasi untuk mengaktifkan kembali akses Tabletop.
                 </p>
                 <Link :href="backUrl" class="btn btn-primary">Kembali ke daftar session</Link>
@@ -44,3 +44,7 @@ const formatDate = (value) => value
         </main>
     </AppLayout>
 </template>
+
+<style scoped>
+.access-copy { color: var(--ink); }
+</style>

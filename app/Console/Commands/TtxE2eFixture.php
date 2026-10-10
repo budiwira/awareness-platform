@@ -7,10 +7,12 @@ use App\Enums\UserRole;
 use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
+use App\Models\TtxAfterActionSummary;
 use App\Models\TtxExercise;
 use App\Models\TtxInject;
 use App\Models\TtxPlaybook;
 use App\Models\TtxScore;
+use App\Models\TtxSessionEvaluation;
 use App\Models\TtxTeam;
 use App\Models\TtxTeamMember;
 use App\Models\User;
@@ -149,6 +151,37 @@ class TtxE2eFixture extends Command
         ]);
         $this->info("Participant created: id={$participant->id}");
 
+        $unrelatedLearner = User::create([
+            'name' => 'E2E Unrelated Learner',
+            'email' => 'unrelated@e2e.local',
+            'password' => 'password',
+            'role' => UserRole::User,
+            'tenant_id' => $tenant->id,
+            'is_active' => true,
+        ]);
+
+        $foreignTenant = Tenant::create([
+            'name' => 'E2E Foreign Tenant',
+            'slug' => 'e2e-foreign',
+            'status' => 'active',
+        ]);
+        $foreignTenant->forceFill(['onboarding_completed_at' => now()])->save();
+        Subscription::create([
+            'tenant_id' => $foreignTenant->id,
+            'package_id' => Package::where('slug', 'pro')->sole()->id,
+            'kind' => 'standard',
+            'status' => 'active',
+            'started_at' => now(),
+        ]);
+        $foreignUser = User::create([
+            'name' => 'E2E Foreign Learner',
+            'email' => 'foreign@e2e.local',
+            'password' => 'password',
+            'role' => UserRole::User,
+            'tenant_id' => $foreignTenant->id,
+            'is_active' => true,
+        ]);
+
         // ── EXERCISE + INJECTS ────────────────────────────────────
         $playbook = TtxPlaybook::create([
             'tenant_id' => $tenant->id,
@@ -272,6 +305,39 @@ class TtxE2eFixture extends Command
         ]);
         $this->info("Security boundary session created: id={$securitySession->id}, inject={$securityInject->id}");
 
+        // ── SESSION E: COMPLETED HISTORY ──────────────────────────
+        // This is intentionally finalized inside the gated fixture so browser
+        // checks exercise historical authorization without mutating production.
+        $completedSession = $service->create($facilitator, $exercise, 'E2E Completed History');
+        $completedTeam = $service->createTeam($facilitator, $completedSession, 'Historical Response Team');
+        $service->updateTeamResponsibilities($facilitator, $completedSession, $completedTeam->id, 'Preserve participant-safe historical evidence.');
+        $service->assignParticipant($facilitator, $completedSession, $participant, $completedTeam);
+        $completedSession->forceFill([
+            'status' => 'completed',
+            'started_at' => now()->subHours(2),
+            'debrief_started_at' => now()->subHour(),
+            'completed_at' => now(),
+        ])->save();
+        TtxAfterActionSummary::forceCreate([
+            'tenant_id' => $tenant->id,
+            'session_id' => $completedSession->id,
+            'overall_summary' => 'Tim menyelesaikan exercise dan mempertahankan koordinasi yang aman.',
+            'strengths' => 'Eskalasi dan komunikasi berjalan konsisten.',
+            'improvement_areas' => 'Dokumentasi keputusan perlu dipercepat.',
+            'key_lessons' => 'Gunakan jalur eskalasi yang telah disepakati.',
+            'updated_by' => $facilitator->id,
+        ]);
+        TtxSessionEvaluation::forceCreate([
+            'tenant_id' => $tenant->id,
+            'session_id' => $completedSession->id,
+            'dimension' => 'detection_triage',
+            'rating' => 'effective',
+            'evidence' => 'E2E PRIVATE FACILITATOR EVIDENCE',
+            'finding' => 'Temuan internal hanya untuk fasilitator.',
+            'updated_by' => $facilitator->id,
+        ]);
+        $this->info("Completed history session created: id={$completedSession->id}");
+
         // ── LEGACY READ-ONLY HISTORY ─────────────────────────────
         $legacyExercise = TtxExercise::create([
             'tenant_id' => $tenant->id,
@@ -314,10 +380,19 @@ class TtxE2eFixture extends Command
             'conflictSessionId' => (int) $conflictSession->id,
             'dirtySessionId' => (int) $dirtySession->id,
             'securitySessionId' => (int) $securitySession->id,
+            'completedSessionId' => (int) $completedSession->id,
             'legacyExerciseId' => (int) $legacyExercise->id,
             'conflictActiveInjectId' => (int) $conflictActiveInject->id,
             'dirtyActiveInjectId' => (int) $dirtyActiveInject->id,
             'tenantSlug' => 'e2e',
+            'actors' => [
+                'facilitator' => $facilitator->email,
+                'participant' => $participant->email,
+                'unrelatedLearner' => $unrelatedLearner->email,
+                'noncreatorAdmin' => $admin->email,
+                'foreignUser' => $foreignUser->email,
+                'platformAdmin' => 'superadmin@platform.local',
+            ],
         ];
 
         file_put_contents($metadataPath, json_encode($metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));

@@ -680,7 +680,7 @@ onMounted(() => fetchSession());
 }
 .eyebrow {
     margin: 0 0 var(--sp-1);
-    color: var(--brand);
+    color: var(--brand-contrast);
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.09em;
@@ -692,7 +692,7 @@ onMounted(() => fetchSession());
     flex-wrap: wrap;
     gap: var(--sp-3);
     margin-top: var(--sp-3);
-    color: var(--muted);
+    color: var(--ink);
     font-size: 0.875rem;
 }
 .briefing {
@@ -989,7 +989,7 @@ onMounted(() => fetchSession());
 }
 .outcome-grid p {
     margin-top: var(--sp-2);
-    color: var(--muted);
+    color: var(--ink);
     line-height: 1.7;
     white-space: pre-wrap;
     overflow-wrap: anywhere;

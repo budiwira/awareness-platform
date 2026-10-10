@@ -49,7 +49,7 @@ async function globalSetup(config: FullConfig) {
   const metadata = JSON.parse(
     readFileSync(resolve(__dirname, '.fixtures/ttx.json'), 'utf-8'),
   );
-  if (!metadata.readySessionId || !metadata.conflictSessionId || !metadata.dirtySessionId || !metadata.securitySessionId || !metadata.legacyExerciseId) {
+  if (!metadata.readySessionId || !metadata.conflictSessionId || !metadata.dirtySessionId || !metadata.securitySessionId || !metadata.completedSessionId || !metadata.legacyExerciseId || !metadata.actors) {
     throw new Error('Fixture metadata missing required session IDs after repeatability run.');
   }
   console.log(`[global-setup] Repeatability verified. Ready=${metadata.readySessionId} Conflict=${metadata.conflictSessionId} Dirty=${metadata.dirtySessionId}`);
