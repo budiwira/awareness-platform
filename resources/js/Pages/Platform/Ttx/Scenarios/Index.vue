@@ -22,10 +22,19 @@ function visit(url) {
     });
 }
 
-function changeStatus(item, action) {
+function archiveScenario(item) {
     busyId.value = item.id;
-    router.post(route(`platform.ttx.scenarios.${action}`, item.id), {}, {
+    router.post(route('platform.ttx.scenarios.archive', item.id), {}, {
         preserveScroll: true,
+        onFinish: () => { busyId.value = null; },
+    });
+}
+
+function createDraft(item) {
+    busyId.value = item.id;
+    router.post(route('platform.ttx.scenarios.draft.create', item.id), {}, {
+        preserveScroll: true,
+        onSuccess: () => visit(route('platform.ttx.scenarios.edit', item.id)),
         onFinish: () => { busyId.value = null; },
     });
 }
@@ -37,7 +46,7 @@ function changeStatus(item, action) {
         <main class="fade-in space-y-6">
             <header class="card flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
                 <div>
-                    <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand)">Katalog Platform</p>
+                    <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand-contrast)">Katalog Platform</p>
                     <h1 class="font-display mt-2 text-2xl t-ink">Skenario Tabletop</h1>
                     <p class="mt-2 max-w-2xl text-sm t-muted">Tulis dan terbitkan template yang dapat disalin oleh admin tenant ke Exercise mereka.</p>
                 </div>
@@ -55,14 +64,18 @@ function changeStatus(item, action) {
                         <span class="badge" :class="statusClass[item.status]">{{ statusLabel[item.status] }}</span>
                     </div>
                     <p class="text-sm t-muted">{{ (item.capability_codes ?? []).join(', ') || 'Belum ada capability' }}</p>
-                    <div class="mt-auto flex items-center justify-between text-sm t-muted">
-                        <span>{{ item.active_inject_count }} inject aktif</span>
+                    <div class="flex flex-wrap gap-2 text-xs">
+                        <span v-if="item.published_revision_number" class="badge badge-ok">Published Revision {{ item.published_revision_number }}</span>
+                        <span v-if="item.draft_revision_number" class="badge badge-warn">Draft Revision {{ item.draft_revision_number }}</span>
+                        <span v-if="!item.published_revision_number && !item.draft_revision_number" class="badge">Belum ada revision</span>
+                    </div>
+                    <div class="mt-auto flex justify-end text-sm t-muted">
                         <time :datetime="item.updated_at">{{ formattedDate(item.updated_at) }}</time>
                     </div>
                     <div class="flex flex-wrap gap-2 border-t b-line pt-4">
-                        <button type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" @click="visit(route('platform.ttx.scenarios.edit', item.id))">{{ item.status === 'archived' ? 'Lihat' : 'Edit' }}</button>
-                        <button v-if="item.status === 'draft'" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="busyId === item.id" @click="changeStatus(item, 'publish')">{{ busyId === item.id ? 'Memproses...' : 'Terbitkan' }}</button>
-                        <button v-if="item.status !== 'archived'" type="button" class="btn btn-ghost focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="busyId === item.id" @click="changeStatus(item, 'archive')">{{ busyId === item.id ? 'Memproses...' : 'Arsipkan' }}</button>
+                        <button type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" @click="visit(route('platform.ttx.scenarios.edit', item.id))">{{ item.status === 'archived' ? 'Lihat riwayat' : item.draft_revision_number ? 'Lanjutkan edit' : 'Kelola' }}</button>
+                        <button v-if="item.status === 'published' && !item.draft_revision_number" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="busyId === item.id" @click="createDraft(item)">{{ busyId === item.id ? 'Membuat draft...' : 'Buat Draft' }}</button>
+                        <button v-if="item.status !== 'archived'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="busyId === item.id" @click="archiveScenario(item)">{{ busyId === item.id ? 'Memproses...' : 'Arsipkan' }}</button>
                     </div>
                 </article>
             </div>

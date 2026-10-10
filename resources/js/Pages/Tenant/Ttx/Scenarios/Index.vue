@@ -35,7 +35,7 @@ function refresh() {
         <main class="fade-in space-y-6">
             <header class="card flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
                 <div>
-                    <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand)">Katalog Skenario</p>
+                    <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand-contrast)">Katalog Skenario</p>
                     <h1 class="font-display mt-2 text-2xl t-ink">Pilih skenario latihan</h1>
                     <p class="mt-2 max-w-2xl text-sm t-muted">Salin template terbit ke organisasi Anda, lalu pilih Playbook sendiri saat menyiapkan sesi.</p>
                 </div>
