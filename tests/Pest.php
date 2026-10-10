@@ -91,3 +91,27 @@ function grantTtxTestEntitlement(Tenant $tenant): Subscription
         'started_at' => now()->subMinute(),
     ]);
 }
+
+function grantOwnerTtxTestEntitlement(Tenant $tenant): Subscription
+{
+    $package = Package::on('pgsql_owner')->firstOrCreate(
+        ['slug' => 'test-ttx-package'],
+        [
+            'name' => 'Test TTX Package',
+            'price_monthly' => 0,
+            'max_users' => 100,
+            'features' => ['ttx'],
+            'includes_all_modules' => false,
+            'is_active' => true,
+            'is_free' => false,
+        ]
+    );
+
+    return Subscription::on('pgsql_owner')->create([
+        'tenant_id' => $tenant->id,
+        'package_id' => $package->id,
+        'kind' => 'standard',
+        'status' => 'active',
+        'started_at' => now()->subMinute(),
+    ]);
+}

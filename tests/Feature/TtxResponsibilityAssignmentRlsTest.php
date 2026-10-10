@@ -29,6 +29,7 @@ function ttxResponsibilityRlsPdo(): PDO
 function ttxResponsibilityRlsFixture(): array
 {
     $tenant = Tenant::on('pgsql_owner')->create(['name' => 'TTX responsibility RLS', 'slug' => 'ttx-responsibility-'.uniqid()]);
+    grantOwnerTtxTestEntitlement($tenant);
     $foreignTenant = Tenant::on('pgsql_owner')->create(['name' => 'Foreign TTX responsibility', 'slug' => 'ttx-responsibility-foreign-'.uniqid()]);
     $admin = User::on('pgsql_owner')->create([
         'tenant_id' => $tenant->id,
@@ -117,6 +118,7 @@ function ttxResponsibilityRlsFixture(): array
 function cleanupTtxResponsibilityRlsFixture(array $fixture): void
 {
     $owner = DB::connection('pgsql_owner');
+    $owner->table('subscriptions')->where('tenant_id', $fixture['tenant']->id)->delete();
     $owner->table('ttx_session_responsibility_assignments')->where('session_id', $fixture['session']->id)->delete();
     $owner->table('ttx_session_participants')->where('session_id', $fixture['session']->id)->delete();
     $owner->table('ttx_session_teams')->where('session_id', $fixture['session']->id)->delete();
@@ -145,7 +147,7 @@ test('responsibility assignment RLS limits participants to own team and mutation
 
         $pdo->exec("SELECT set_config('app.user_id', '{$fixture['otherAdmin']->id}', false)");
         $pdo->exec("SELECT set_config('app.role', 'tenant_admin', false)");
-        expect((int) $pdo->query('SELECT COUNT(*) FROM ttx_session_responsibility_assignments')->fetchColumn())->toBe(2);
+        expect((int) $pdo->query('SELECT COUNT(*) FROM ttx_session_responsibility_assignments')->fetchColumn())->toBe(0);
         $forbiddenDelete = $pdo->prepare('DELETE FROM ttx_session_responsibility_assignments WHERE id = ?');
         $forbiddenDelete->execute([$fixture['assignments'][0]->id]);
         expect($forbiddenDelete->rowCount())->toBe(0);

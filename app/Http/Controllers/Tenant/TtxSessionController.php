@@ -41,7 +41,16 @@ class TtxSessionController extends Controller
 
         $access = app(TtxSessionAccessService::class);
         $hasCurrentEntitlement = $access->hasCurrentEntitlement($request->user());
-        $sessions = collect($service->index($request->user()))
+        $sessions = ($hasCurrentEntitlement
+            ? collect($service->index($request->user()))
+            : $access->discovery($request->user())->map(fn (array $session): array => [
+                ...$session,
+                'facilitator_name' => $request->user()->name,
+                'participant_count' => null,
+                'team_count' => null,
+                'action_label' => 'Lihat status akses',
+                'action_url' => $this->sessionActionUrl($session['status'], $session['id']),
+            ]))
             ->map(fn (array $session): array => [
                 ...$session,
                 'access_available' => $session['status'] === 'completed' || $hasCurrentEntitlement,
@@ -419,5 +428,15 @@ class TtxSessionController extends Controller
             'unknowns' => $optional,
             'notes' => $optional,
         ];
+    }
+
+    private function sessionActionUrl(string $status, int $sessionId): string
+    {
+        return match ($status) {
+            'draft' => route('tenant.ttx.sessions.prepare', $sessionId),
+            'debrief' => route('tenant.ttx.sessions.debrief', $sessionId),
+            'completed' => route('tenant.ttx.sessions.result', $sessionId),
+            default => route('tenant.ttx.sessions.console', $sessionId),
+        };
     }
 }

@@ -32,6 +32,7 @@ function ttxResponseRlsPdo(): PDO
 function ttxResponseRlsFixture(): array
 {
     $tenant = Tenant::on('pgsql_owner')->create(['name' => 'TTX response RLS', 'slug' => 'ttx-response-rls-'.uniqid()]);
+    grantOwnerTtxTestEntitlement($tenant);
     $admin = User::on('pgsql_owner')->create([
         'tenant_id' => $tenant->id,
         'name' => 'Facilitator',
@@ -123,6 +124,7 @@ function ttxResponseRlsFixture(): array
 function cleanupTtxResponseRlsFixture(array $fixture): void
 {
     $owner = DB::connection('pgsql_owner');
+    $owner->table('subscriptions')->where('tenant_id', $fixture['tenant']->id)->delete();
     $owner->table('ttx_session_responses')->where('session_id', $fixture['session']->id)->delete();
     $owner->table('ttx_session_injects')->where('session_id', $fixture['session']->id)->delete();
     $owner->table('ttx_session_participants')->where('session_id', $fixture['session']->id)->delete();

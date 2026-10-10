@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int $id
@@ -132,5 +134,34 @@ class TtxSession extends Model
     public function afterActionSummary(): HasOne
     {
         return $this->hasOne(TtxAfterActionSummary::class, 'session_id');
+    }
+
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $field ??= $this->getRouteKeyName();
+        $session = $this->where($field, $value)->first();
+        if ($session !== null || $field !== 'id' || ! is_numeric($value)) {
+            return $session;
+        }
+
+        $actor = Auth::user();
+        if ($actor === null || ! $actor->is_active || $actor->tenant_id === null) {
+            return null;
+        }
+
+        $safe = collect(DB::select('SELECT * FROM ttx_runtime_discover_sessions() WHERE id = ?', [(int) $value]))->first();
+        if ($safe === null) {
+            return null;
+        }
+
+        return $this->newInstance([
+            'id' => (int) $safe->id,
+            'tenant_id' => $actor->tenant_id,
+            'title' => $safe->title,
+            'status' => $safe->status,
+            'exercise_snapshot' => ['title' => $safe->scenario],
+            'scheduled_at' => $safe->scheduled_at,
+            'created_by' => $actor->isTenantAdmin() ? $actor->id : null,
+        ], true);
     }
 }

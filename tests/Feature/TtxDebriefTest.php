@@ -400,6 +400,8 @@ test('result pages reject sessions that are not completed', function () {
 test('debrief tables enforce PostgreSQL tenant isolation', function () {
     $tenantA = Tenant::on('pgsql_owner')->create(['name' => 'Debrief RLS A', 'slug' => 'debrief-rls-a-'.uniqid()]);
     $tenantB = Tenant::on('pgsql_owner')->create(['name' => 'Debrief RLS B', 'slug' => 'debrief-rls-b-'.uniqid()]);
+    $subscriptionA = grantOwnerTtxTestEntitlement($tenantA);
+    $subscriptionB = grantOwnerTtxTestEntitlement($tenantB);
     $userA = User::on('pgsql_owner')->create(['name' => 'Debrief A', 'email' => 'debrief-a-'.uniqid().'@test.local', 'password' => 'password', 'role' => 'tenant_admin', 'tenant_id' => $tenantA->id, 'is_active' => true]);
     $userB = User::on('pgsql_owner')->create(['name' => 'Debrief B', 'email' => 'debrief-b-'.uniqid().'@test.local', 'password' => 'password', 'role' => 'tenant_admin', 'tenant_id' => $tenantB->id, 'is_active' => true]);
     $exerciseA = TtxExercise::on('pgsql_owner')->create(['tenant_id' => $tenantA->id, 'title' => 'Debrief RLS exercise A']);
@@ -416,6 +418,8 @@ test('debrief tables enforce PostgreSQL tenant isolation', function () {
 
     try {
         $pdo->exec("SELECT set_config('app.tenant_id', '{$tenantA->id}', false)");
+        $pdo->exec("SELECT set_config('app.user_id', '{$userA->id}', false)");
+        $pdo->exec("SELECT set_config('app.role', 'tenant_admin', false)");
 
         foreach ([
             'ttx_session_evaluations' => [$evaluationA->id, $evaluationB->id],
@@ -431,6 +435,7 @@ test('debrief tables enforce PostgreSQL tenant isolation', function () {
         TtxSessionEvaluation::on('pgsql_owner')->whereIn('id', [$evaluationA->id, $evaluationB->id])->delete();
         TtxSession::on('pgsql_owner')->whereIn('id', [$sessionA->id, $sessionB->id])->delete();
         TtxExercise::on('pgsql_owner')->whereIn('id', [$exerciseA->id, $exerciseB->id])->delete();
+        DB::connection('pgsql_owner')->table('subscriptions')->whereIn('id', [$subscriptionA->id, $subscriptionB->id])->delete();
         User::on('pgsql_owner')->whereIn('id', [$userA->id, $userB->id])->forceDelete();
         Tenant::on('pgsql_owner')->whereIn('id', [$tenantA->id, $tenantB->id])->delete();
         $pdo = null;

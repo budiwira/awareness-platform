@@ -186,6 +186,8 @@ test('session injects snapshot their template and enforce unique and active inva
 test('new execution tables isolate tenants through PostgreSQL RLS', function () {
     $tenantA = Tenant::on('pgsql_owner')->create(['name' => 'RLS session A', 'slug' => 'rls-session-a-'.uniqid()]);
     $tenantB = Tenant::on('pgsql_owner')->create(['name' => 'RLS session B', 'slug' => 'rls-session-b-'.uniqid()]);
+    $subscriptionA = grantOwnerTtxTestEntitlement($tenantA);
+    $subscriptionB = grantOwnerTtxTestEntitlement($tenantB);
     $creatorA = User::on('pgsql_owner')->create([
         'name' => 'Session creator A',
         'email' => 'session-creator-a-'.uniqid().'@rls.test',
@@ -224,6 +226,8 @@ test('new execution tables isolate tenants through PostgreSQL RLS', function () 
 
     try {
         $pdo->exec("SELECT set_config('app.tenant_id', '{$tenantA->id}', false)");
+        $pdo->exec("SELECT set_config('app.user_id', '{$creatorA->id}', false)");
+        $pdo->exec("SELECT set_config('app.role', 'tenant_admin', false)");
 
         $visible = array_map('intval', $pdo->query('SELECT id FROM ttx_sessions ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
         expect($visible)->toContain($sessionA->id)->not->toContain($sessionB->id);
@@ -235,6 +239,7 @@ test('new execution tables isolate tenants through PostgreSQL RLS', function () 
         TtxSessionTeam::on('pgsql_owner')->whereIn('id', [$teamA->id, $teamB->id])->delete();
         TtxSession::on('pgsql_owner')->whereIn('id', [$sessionA->id, $sessionB->id])->delete();
         TtxExercise::on('pgsql_owner')->whereIn('id', [$exerciseA->id, $exerciseB->id])->delete();
+        DB::connection('pgsql_owner')->table('subscriptions')->whereIn('id', [$subscriptionA->id, $subscriptionB->id])->delete();
         User::on('pgsql_owner')->whereIn('id', [$creatorA->id, $creatorB->id])->forceDelete();
         Tenant::on('pgsql_owner')->whereIn('id', [$tenantA->id, $tenantB->id])->delete();
         $pdo = null;

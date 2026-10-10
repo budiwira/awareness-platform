@@ -313,6 +313,8 @@ test('decision longer than 255 characters can be persisted', function () {
 test('PostgreSQL RLS isolates response rows by tenant', function () {
     $tenantA = Tenant::on('pgsql_owner')->create(['name' => 'RLS response A', 'slug' => 'rls-response-a-'.uniqid()]);
     $tenantB = Tenant::on('pgsql_owner')->create(['name' => 'RLS response B', 'slug' => 'rls-response-b-'.uniqid()]);
+    $subscriptionA = grantOwnerTtxTestEntitlement($tenantA);
+    $subscriptionB = grantOwnerTtxTestEntitlement($tenantB);
 
     $creatorA = User::on('pgsql_owner')->create([
         'name' => 'Response creator A',
@@ -402,6 +404,7 @@ test('PostgreSQL RLS isolates response rows by tenant', function () {
 
     try {
         $pdo->exec("SELECT set_config('app.tenant_id', '{$tenantA->id}', false)");
+        $pdo->exec("SELECT set_config('app.user_id', '{$creatorA->id}', false)");
         $pdo->exec("SELECT set_config('app.role', 'tenant_admin', false)");
 
         $visible = array_map('intval', $pdo->query('SELECT id FROM ttx_session_responses ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
@@ -412,6 +415,7 @@ test('PostgreSQL RLS isolates response rows by tenant', function () {
         TtxInject::on('pgsql_owner')->whereIn('id', [$injectA->id, $injectB->id])->delete();
         TtxSession::on('pgsql_owner')->whereIn('id', [$sessionA->id, $sessionB->id])->delete();
         TtxExercise::on('pgsql_owner')->whereIn('id', [$exerciseA->id, $exerciseB->id])->delete();
+        DB::connection('pgsql_owner')->table('subscriptions')->whereIn('id', [$subscriptionA->id, $subscriptionB->id])->delete();
         User::on('pgsql_owner')->whereIn('id', [$creatorA->id, $creatorB->id])->forceDelete();
         Tenant::on('pgsql_owner')->whereIn('id', [$tenantA->id, $tenantB->id])->delete();
         $pdo = null;
