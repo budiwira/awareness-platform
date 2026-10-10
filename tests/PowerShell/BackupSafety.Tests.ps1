@@ -1,6 +1,7 @@
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $modulePath = Join-Path $repoRoot "scripts\modules\BackupSafety.psm1"
 $backupScript = Join-Path $repoRoot "scripts\backup.ps1"
+$restoreScript = Join-Path $repoRoot "scripts\restore-drill.ps1"
 Import-Module $modulePath -Force
 
 function New-VerifiedBackupFixture {
@@ -174,5 +175,13 @@ Describe "Backup execution and retention" {
         (Test-Path -LiteralPath $oldestPrior) | Should Be $false
         @(Get-VerifiedBackupDirectories -BackupRoot $root).Count | Should Be 2
         (Get-Content -LiteralPath (Join-Path $root "ALERTS.log") -Raw) | Should Match "VERIFIED BACKUP SUCCESS"
+    }
+}
+
+Describe "Restore drill target guard" {
+    It "rejects awareness_dev before loading tools or decrypting artifacts" {
+        $output = & powershell.exe -NoProfile -File $restoreScript -ProjectRoot $TestDrive -BackupRoot $TestDrive -TestDb awareness_dev 2>&1
+        $LASTEXITCODE | Should Be 1
+        ($output -join "`n") | Should Match "Target restore drill tidak disposable: awareness_dev"
     }
 }
