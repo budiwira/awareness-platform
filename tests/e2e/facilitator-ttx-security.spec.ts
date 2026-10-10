@@ -35,6 +35,22 @@ async function expectNoSeriousAxeViolations(page: Page) {
   expect(violations).toEqual([]);
 }
 
+function collectUnexpectedBrowserErrors(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
+  });
+  page.on('requestfailed', (request) => {
+    errors.push(`requestfailed: ${request.method()} ${request.url()}`);
+  });
+  page.on('response', (response) => {
+    if (response.status() >= 500) errors.push(`response: ${response.status()} ${response.url()}`);
+  });
+
+  return errors;
+}
+
 async function postWithCsrf(page: Page, url: string, body: Record<string, unknown> = {}) {
   return page.evaluate(async ({ endpoint, payload }) => {
     const token = decodeURIComponent(
@@ -63,6 +79,7 @@ async function postWithCsrf(page: Page, url: string, body: Record<string, unknow
 for (const viewport of viewports) {
   for (const theme of themes) {
     test(`historical rich content is safe and accessible at ${viewport.name} in ${theme}`, async ({ page }) => {
+      const browserErrors = collectUnexpectedBrowserErrors(page);
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await useTheme(page, theme);
       await page.goto(`/ttx/sessions/${metadata.securitySessionId}/console`);
@@ -89,6 +106,7 @@ for (const viewport of viewports) {
       await expect(page.getByText('88', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: /Simpan Evaluasi/i })).toHaveCount(0);
       await expectNoSeriousAxeViolations(page);
+      expect(browserErrors).toEqual([]);
     });
   }
 }
