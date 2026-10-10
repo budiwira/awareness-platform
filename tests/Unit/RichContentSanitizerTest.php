@@ -134,7 +134,10 @@ test('konten rich TTX menolak elemen dan protokol berbahaya', function (string $
     expect(strtolower($out))->not->toContain(strtolower($forbidden));
 })->with([
     'javascript URI' => ['<a href="javascript:alert(1)">tautan</a>', 'javascript:'],
+    'mixed-case javascript URI' => ['<a href="JaVaScRiPt:alert(1)">tautan</a>', '<a'],
+    'encoded javascript URI' => ['<a href="&#106;&#97;vascript:alert(1)">tautan</a>', '<a'],
     'data URI' => ['<a href="data:text/html;base64,WA==">tautan</a>', 'data:'],
+    'vbscript URI' => ['<a href="vbscript:msgbox(1)">tautan</a>', '<a'],
     'protocol-relative URI' => ['<a href="//evil.example/x">tautan</a>', 'href='],
     'object' => ['<object data="https://evil.example/x"></object>', '<object'],
     'embed' => ['<embed src="https://evil.example/x">', '<embed'],
@@ -149,4 +152,16 @@ test('tautan TTX tanpa href aman diubah menjadi teks biasa', function () {
     );
 
     expect($out)->toContain('tautan berbahaya')->not->toContain('<a');
+});
+
+test('markup TTX bersarang yang malformed dinormalisasi tanpa atribut aktif', function () {
+    $out = RichContentSanitizer::cleanTtxRichContent(
+        '<p><strong>aman<em>bersarang</strong></em><img src=x onerror="alert(1)"><blockquote onclick="alert(2)">kutipan'
+    );
+
+    expect($out)->toContain('<strong>aman<em>bersarang</em></strong>')
+        ->toContain('<blockquote>kutipan</blockquote>')
+        ->not->toContain('onerror')
+        ->not->toContain('onclick')
+        ->not->toContain('<img');
 });

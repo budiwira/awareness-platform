@@ -111,6 +111,10 @@ test('platform inject authoring sanitizes TTX rich content before persistence', 
         ->not->toContain('<iframe');
 
     [, $tenantAdmin] = catalogTenantAdmin();
+    $template->update(['status' => 'published']);
+    $exercise = app(TtxScenarioCatalogService::class)->instantiate($tenantAdmin, $template);
+    expect($exercise->injects()->sole()->description)->toBe($stored);
+
     $this->actingAs($tenantAdmin)->post(route('platform.ttx.scenarios.injects.store', $template), [
         'title' => 'Ditolak',
         'description' => '<p>Tidak boleh</p>',
