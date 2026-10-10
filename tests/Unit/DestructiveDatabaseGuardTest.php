@@ -8,6 +8,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 uses(TestCase::class);
@@ -97,4 +98,21 @@ it('checks server-reported identities before allowing a direct destructive artis
         ->toContain('DB SAFETY CHECK')
         ->toContain('Runtime DB: awareness_testing')
         ->toContain('Owner DB: awareness_testing');
+});
+
+it('refuses a top-level destructive artisan command before Laravel command execution', function () {
+    $process = new Process(
+        [PHP_BINARY, 'artisan', 'migrate:fresh', '--database=pgsql_owner', '--force'],
+        dirname(__DIR__, 2),
+        [
+            'APP_ENV' => 'testing',
+            'DB_DATABASE' => 'awareness_testing',
+            'DB_OWNER_DATABASE' => 'awareness_guard_subprocess_mismatch',
+        ],
+    );
+    $process->setTimeout(15);
+    $process->run();
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getOutput().$process->getErrorOutput())->toContain('DB SAFETY REFUSAL');
 });

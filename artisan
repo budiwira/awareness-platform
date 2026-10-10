@@ -2,7 +2,12 @@
 <?php
 
 use Illuminate\Foundation\Application;
+use Illuminate\Contracts\Console\Kernel;
+use App\Support\Database\DatabaseSafetyException;
+use App\Support\Database\DestructiveDatabaseGuard;
+use Illuminate\Console\Events\CommandStarting;
 use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Output\ConsoleOutput;
 
 define('LARAVEL_START', microtime(true));
 
@@ -13,6 +18,23 @@ require __DIR__.'/vendor/autoload.php';
 /** @var Application $app */
 $app = require_once __DIR__.'/bootstrap/app.php';
 
-$status = $app->handleCommand(new ArgvInput);
+$input = new ArgvInput;
+$output = new ConsoleOutput;
+$kernel = $app->make(Kernel::class);
+$kernel->bootstrap();
+
+try {
+    $app->make(DestructiveDatabaseGuard::class)->assertCommandIsSafe(new CommandStarting(
+        $input->getFirstArgument() ?? '',
+        $input,
+        $output,
+    ));
+} catch (DatabaseSafetyException $exception) {
+    $output->writeln('<error>DB SAFETY REFUSAL: '.$exception->getMessage().'</error>');
+    exit(1);
+}
+
+$status = $kernel->handle($input, $output);
+$kernel->terminate($input, $status);
 
 exit($status);
