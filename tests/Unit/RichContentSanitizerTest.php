@@ -142,3 +142,11 @@ test('konten rich TTX menolak elemen dan protokol berbahaya', function (string $
     'base' => ['<base href="https://evil.example/">teks', '<base'],
     'meta' => ['<meta http-equiv="refresh" content="0;url=https://evil.example">teks', '<meta'],
 ]);
+
+test('tautan TTX tanpa href aman diubah menjadi teks biasa', function () {
+    $out = RichContentSanitizer::cleanTtxRichContent(
+        '<p><a href="javascript:alert(1)">tautan berbahaya</a></p>'
+    );
+
+    expect($out)->toContain('tautan berbahaya')->not->toContain('<a');
+});

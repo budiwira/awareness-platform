@@ -59,7 +59,7 @@ const hasAar = computed(() => {
 
     <AppLayout :title="exercise.title">
         <div class="mb-6">
-            <Link :href="route('tenant.ttx.sessions.index')" class="text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="color: var(--brand);">
+            <Link :href="route('tenant.ttx.sessions.index')" class="text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="color: var(--brand-contrast);">
                 Kembali ke Tabletop Sessions
             </Link>
         </div>
@@ -114,7 +114,7 @@ const hasAar = computed(() => {
                     
                     <!-- Label -->
                     <div class="text-xs mt-2 text-center font-medium"
-                        :style="{ color: i === currentIndex ? 'rgb(251 191 36)' : 'var(--muted)' }">
+                        :style="{ color: i === currentIndex ? 'var(--warn)' : 'var(--muted)' }">
                         {{ phases[key] }}
                     </div>
                 </div>
@@ -188,8 +188,7 @@ const hasAar = computed(() => {
                         <!-- Chips anggota -->
                         <div class="flex flex-wrap gap-2 mb-3">
                             <div v-for="m in team.members" :key="m.id" 
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
-                                style="background: var(--brand-soft); color: var(--brand-strong);">
+                                class="chip-brand inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium">
                                 <span>{{ m.user?.name }}</span>
                                 <span class="opacity-60">•</span>
                                 <span class="text-xs">{{ m.role_in_team }}</span>
@@ -199,7 +198,7 @@ const hasAar = computed(() => {
 
                         <!-- Form tambah anggota -->
                         <form @submit.prevent="submitMember(team.id)" class="flex gap-2">
-                            <select v-model="memberForm(team.id).user_id" class="input flex-1" style="font-size: 0.8rem; padding: 0.4rem 0.6rem;">
+                            <select v-model="memberForm(team.id).user_id" :aria-label="`Pilih anggota untuk ${team.name}`" class="input flex-1" style="font-size: 0.8rem; padding: 0.4rem 0.6rem;">
                                 <option value="">-- Pilih user --</option>
                                 <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
                             </select>

@@ -10,7 +10,7 @@ defineProps({ exercise: Object, members: Array, scores: Object });
 
     <AppLayout :title="'Evaluasi & AAR'">
         <div class="mb-6">
-            <Link :href="route('tenant.ttx.exercises.show', exercise.id)" class="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">
+            <Link :href="route('tenant.ttx.exercises.show', exercise.id)" class="inline-flex items-center gap-1 text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="color: var(--brand-contrast);">
                 <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                 </svg>

@@ -10,10 +10,14 @@ use App\Models\Tenant;
 use App\Models\TtxExercise;
 use App\Models\TtxInject;
 use App\Models\TtxPlaybook;
+use App\Models\TtxScore;
+use App\Models\TtxTeam;
+use App\Models\TtxTeamMember;
 use App\Models\User;
 use App\Services\TtxSessionService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 
 class TtxE2eFixture extends Command
 {
@@ -249,6 +253,54 @@ class TtxE2eFixture extends Command
 
         $this->info("Dirty session created: id={$dirtySession->id}, locked={$dirtyFirstInject->id}, active={$dirtyActiveInject->id}");
 
+        // ── SESSION D: HISTORICAL DIRTY RICH CONTENT ─────────────
+        // Bypass model mutators deliberately to reproduce historical content
+        // written before the TTX-specific sanitizer existed.
+        $securitySession = $service->create($facilitator, $exercise, 'E2E Security Boundary Session');
+        $securityTeam = $service->createTeam($facilitator, $securitySession, 'Security Boundary');
+        $service->updateTeamResponsibilities($facilitator, $securitySession, $securityTeam->id, 'Validate safe runtime rendering.');
+        $service->assignParticipant($facilitator, $securitySession, $participant, $securityTeam);
+        $securitySession = $service->markReady($facilitator, $securitySession);
+        $securitySession = $service->start($facilitator, $securitySession);
+        $securityInject = $securitySession->injects()->where('status', TtxSessionInjectStatus::Active)->firstOrFail();
+        $securitySnapshot = $securityInject->inject_snapshot;
+        $securitySnapshot['description'] = '<h3>Konten historis TTX-1</h3><p>Markup <strong>aman</strong> tetap tampil.</p>'.
+            '<img src=x onerror="window.__ttxXssExecuted=true"><script>window.__ttxXssExecuted=true</script>'.
+            '<a href="javascript:window.__ttxXssExecuted=true">tautan berbahaya</a>';
+        DB::table('ttx_session_injects')->where('id', $securityInject->id)->update([
+            'inject_snapshot' => json_encode($securitySnapshot, JSON_THROW_ON_ERROR),
+        ]);
+        $this->info("Security boundary session created: id={$securitySession->id}, inject={$securityInject->id}");
+
+        // ── LEGACY READ-ONLY HISTORY ─────────────────────────────
+        $legacyExercise = TtxExercise::create([
+            'tenant_id' => $tenant->id,
+            'title' => 'E2E Historical Legacy Exercise',
+            'scenario' => 'Riwayat exercise sebelum runtime Sessions menjadi kanonis.',
+            'objectives' => 'Mempertahankan bukti historis tanpa membuka mutasi runtime lama.',
+            'scope' => 'Historical compatibility',
+            'phase' => 'completed',
+            'aar_notes' => 'Koordinasi historis terdokumentasi.',
+            'corrective_actions' => ['Perbarui jalur eskalasi historis.'],
+        ]);
+        $legacyTeam = TtxTeam::create([
+            'tenant_id' => $tenant->id,
+            'exercise_id' => $legacyExercise->id,
+            'name' => 'Tim Historis',
+        ]);
+        TtxTeamMember::create([
+            'tenant_id' => $tenant->id,
+            'team_id' => $legacyTeam->id,
+            'user_id' => $participant->id,
+            'role_in_team' => 'member',
+        ]);
+        TtxScore::create([
+            'tenant_id' => $tenant->id,
+            'exercise_id' => $legacyExercise->id,
+            'user_id' => $participant->id,
+            'score' => 88,
+        ]);
+
         // ── WRITE METADATA ────────────────────────────────────────
         $metadataPath = base_path('tests/e2e/.fixtures/ttx.json');
         $metadataDir = dirname($metadataPath);
@@ -261,6 +313,8 @@ class TtxE2eFixture extends Command
             'readySessionId' => (int) $readySession->id,
             'conflictSessionId' => (int) $conflictSession->id,
             'dirtySessionId' => (int) $dirtySession->id,
+            'securitySessionId' => (int) $securitySession->id,
+            'legacyExerciseId' => (int) $legacyExercise->id,
             'conflictActiveInjectId' => (int) $conflictActiveInject->id,
             'dirtyActiveInjectId' => (int) $dirtyActiveInject->id,
             'tenantSlug' => 'e2e',

@@ -143,9 +143,17 @@ class RichContentSanitizer
             return '';
         }
 
-        foreach ($root->getElementsByTagName('a') as $anchor) {
+        foreach (iterator_to_array($root->getElementsByTagName('a')) as $anchor) {
             if (str_starts_with(trim($anchor->getAttribute('href')), '//')) {
                 $anchor->removeAttribute('href');
+            }
+            if (! $anchor->hasAttribute('href')) {
+                while ($anchor->firstChild !== null) {
+                    $anchor->parentNode?->insertBefore($anchor->firstChild, $anchor);
+                }
+                $anchor->parentNode?->removeChild($anchor);
+
+                continue;
             }
             if ($anchor->getAttribute('target') === '_blank') {
                 $anchor->setAttribute('rel', 'noopener noreferrer');

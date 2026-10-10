@@ -1,0 +1,141 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'fs';
+import { dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const metadata = JSON.parse(
+  readFileSync(resolve(__dirname, '.fixtures/ttx.json'), 'utf-8'),
+);
+
+const viewports = [
+  { name: 'mobile', width: 390, height: 844 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'desktop', width: 1440, height: 900 },
+] as const;
+
+const themes = ['light', 'dark'] as const;
+
+async function useTheme(page: Page, theme: 'light' | 'dark') {
+  await page.addInitScript((selectedTheme) => {
+    window.__ttxXssExecuted = false;
+    localStorage.setItem('theme', selectedTheme);
+  }, theme);
+}
+
+async function expectNoSeriousAxeViolations(page: Page) {
+  await page.waitForTimeout(250);
+  const results = await new AxeBuilder({ page }).analyze();
+  const violations = results.violations.filter(
+    (violation) => violation.impact === 'critical' || violation.impact === 'serious',
+  );
+
+  expect(violations).toEqual([]);
+}
+
+async function postWithCsrf(page: Page, url: string, body: Record<string, unknown> = {}) {
+  return page.evaluate(async ({ endpoint, payload }) => {
+    const token = decodeURIComponent(
+      document.cookie
+        .split('; ')
+        .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+        ?.split('=')
+        .slice(1)
+        .join('=') ?? '',
+    );
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-XSRF-TOKEN': token,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    return { status: response.status, body: await response.json() };
+  }, { endpoint: url, payload: body });
+}
+
+for (const viewport of viewports) {
+  for (const theme of themes) {
+    test(`historical rich content is safe and accessible at ${viewport.name} in ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await useTheme(page, theme);
+      await page.goto(`/ttx/sessions/${metadata.securitySessionId}/console`);
+      await expect(page.locator('.console-header')).toBeVisible();
+      await expect(page.locator('.inject-card')).toBeVisible();
+
+      await expect(page.getByText('Konten historis TTX-1')).toBeVisible();
+      await expect(page.locator('.inject-card-body strong')).toHaveText('aman');
+      await expect(page.locator('.inject-card-body img, .inject-card-body script')).toHaveCount(0);
+      await expect(page.getByText('tautan berbahaya')).not.toHaveAttribute('href', /javascript:/);
+      await expect.poll(() => page.evaluate(() => window.__ttxXssExecuted)).toBe(false);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expectNoSeriousAxeViolations(page);
+
+      await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}`);
+      await expect(page.getByText('Exercise lama hanya-baca untuk pelaksanaan')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Buka Tabletop Sessions' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Advance Fase/i })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Isi Evaluasi' })).toHaveCount(0);
+      await expectNoSeriousAxeViolations(page);
+
+      await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}/evaluate`);
+      await expect(page.getByText('Evaluasi historis hanya-baca')).toBeVisible();
+      await expect(page.getByText('88', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Simpan Evaluasi/i })).toHaveCount(0);
+      await expectNoSeriousAxeViolations(page);
+    });
+  }
+}
+
+test('legacy execution endpoints return the canonical read-only contract without mutation', async ({ page }) => {
+  await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}`);
+
+  const advance = await postWithCsrf(
+    page,
+    `/tenant/ttx/exercises/${metadata.legacyExerciseId}/advance`,
+  );
+  expect(advance.status).toBe(409);
+  expect(advance.body.code).toBe('legacy_ttx_runtime_read_only');
+
+  const evaluate = await postWithCsrf(
+    page,
+    `/tenant/ttx/exercises/${metadata.legacyExerciseId}/evaluate`,
+    { aar_notes: 'Browser mutation must be rejected', scores: { 1: 1 } },
+  );
+  expect(evaluate.status).toBe(409);
+  expect(evaluate.body.code).toBe('legacy_ttx_runtime_read_only');
+
+  await page.reload();
+  await expect(page.getByText('Koordinasi historis terdokumentasi.')).toBeVisible();
+  await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}/evaluate`);
+  await expect(page.getByText('88', { exact: true })).toBeVisible();
+});
+
+test('Sessions is the primary Tabletop navigation and CTAs are keyboard reachable', async ({ page }) => {
+  await page.goto('/tenant/ttx/sessions');
+  await expect(page.getByRole('heading', { name: 'Sessions', exact: true })).toBeVisible();
+
+  await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}`);
+  const sessionsLink = page.getByRole('link', { name: 'Buka Tabletop Sessions' });
+  await sessionsLink.focus();
+  await expect(sessionsLink).toBeFocused();
+  expect(await sessionsLink.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+
+  await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}/evaluate`);
+  const evaluationSessionsLink = page.getByRole('link', { name: 'Buka Tabletop Sessions' });
+  await evaluationSessionsLink.focus();
+  await expect(evaluationSessionsLink).toBeFocused();
+  expect(await evaluationSessionsLink.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+});
+
+declare global {
+  interface Window {
+    __ttxXssExecuted: boolean;
+  }
+}
