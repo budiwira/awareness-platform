@@ -131,7 +131,7 @@ return [
             'driver' => 'pgsql',
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),
-            'database' => env('DB_DATABASE', 'awareness_dev'),
+            'database' => env('DB_OWNER_DATABASE', env('DB_DATABASE', 'laravel')),
             'username' => env('DB_OWNER_USERNAME', 'awareness_dev'),
             'password' => env('DB_OWNER_PASSWORD', ''),
             'charset' => env('DB_CHARSET', 'utf8'),

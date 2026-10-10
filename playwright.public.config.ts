@@ -26,6 +26,7 @@ export default defineConfig({
       env: {
         APP_ENV: 'testing',
         DB_DATABASE: 'awareness_testing',
+        DB_OWNER_DATABASE: 'awareness_testing',
         MAIL_MAILER: 'array',
       },
     },

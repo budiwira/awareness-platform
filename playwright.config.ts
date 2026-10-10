@@ -45,6 +45,7 @@ export default defineConfig({
     env: {
       APP_ENV: 'e2e',
       DB_DATABASE: 'awareness_e2e',
+      DB_OWNER_DATABASE: 'awareness_e2e',
     },
   },
 });

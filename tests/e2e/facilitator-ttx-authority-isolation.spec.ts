@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const metadata = JSON.parse(readFileSync(resolve(__dirname, '.fixtures/ttx.json'), 'utf-8'));
-const e2eEnv = { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e' };
+const e2eEnv = { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e', DB_OWNER_DATABASE: 'awareness_e2e' };
 test.setTimeout(60_000);
 
 const viewports = [

@@ -27,6 +27,7 @@
         <env name="DB_HOST" value="127.0.0.1"/>
         <env name="DB_PORT" value="5432"/>
         <env name="DB_DATABASE" value="awareness_testing"/>
+        <env name="DB_OWNER_DATABASE" value="awareness_testing"/>
         <env name="DB_USERNAME" value="awareness_dev"/>
         <env name="DB_PASSWORD" value="LocalDevOnly!123"/>
         <env name="DB_APP_USERNAME" value="awareness_app"/>

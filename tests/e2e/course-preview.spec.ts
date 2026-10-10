@@ -155,7 +155,7 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
 
   const verification = execFileSync('php', ['artisan', 'course:e2e-fixture', '--verify-preview'], {
     cwd: process.cwd(),
-    env: { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e' },
+    env: { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e', DB_OWNER_DATABASE: 'awareness_e2e' },
     encoding: 'utf-8',
   });
   expect(verification).toContain('counts remain unchanged');

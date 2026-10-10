@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const E2E_BASE_URL = 'http://127.0.0.1:8001';
-const E2E_ENV = { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e' };
+const E2E_ENV = { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e', DB_OWNER_DATABASE: 'awareness_e2e' };
 
 async function globalSetup(config: FullConfig) {
   // ── 1. VERIFY SAFETY GUARD (non-destructive) ──────────────────
@@ -57,8 +57,8 @@ async function globalSetup(config: FullConfig) {
   console.log('[global-setup] Provisioning Course journey fixtures twice for repeatability…');
   for (const unsafeEnv of [
     { ...E2E_ENV, APP_ENV: 'production' },
-    { ...E2E_ENV, DB_DATABASE: 'awareness_testing' },
-    { ...E2E_ENV, DB_DATABASE: 'awareness_dev' },
+    { ...E2E_ENV, DB_DATABASE: 'awareness_testing', DB_OWNER_DATABASE: 'awareness_testing' },
+    { ...E2E_ENV, DB_DATABASE: 'awareness_dev', DB_OWNER_DATABASE: 'awareness_dev' },
   ]) {
     let courseGuardRefused = false;
     try {
