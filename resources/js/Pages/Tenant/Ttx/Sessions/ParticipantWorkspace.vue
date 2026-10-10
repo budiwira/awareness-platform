@@ -680,7 +680,7 @@ onMounted(() => fetchSession());
 }
 .eyebrow {
     margin: 0 0 var(--sp-1);
-    color: var(--brand-contrast);
+    color: var(--ink);
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.09em;
