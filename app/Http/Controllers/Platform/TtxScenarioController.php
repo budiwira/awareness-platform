@@ -28,13 +28,21 @@ class TtxScenarioController extends Controller
                 ->orderByDesc('updated_at')
                 ->get(['id', 'title', 'status', 'current_published_revision_id', 'current_draft_revision_id', 'updated_at'])
                 ->map(function (TtxScenarioTemplate $template): array {
-                    $display = $template->currentDraftRevision ?? $template->currentPublishedRevision;
+                    $title = $template->title;
+                    $capabilityCodes = [];
+                    if ($template->current_draft_revision_id !== null) {
+                        $title = $template->currentDraftRevision->title;
+                        $capabilityCodes = $template->currentDraftRevision->capability_codes ?? [];
+                    } elseif ($template->current_published_revision_id !== null) {
+                        $title = $template->currentPublishedRevision->title;
+                        $capabilityCodes = $template->currentPublishedRevision->capability_codes ?? [];
+                    }
 
                     return [
                         'id' => $template->id,
-                        'title' => $display?->title ?? $template->title,
+                        'title' => $title,
                         'status' => $template->status,
-                        'capability_codes' => $display?->capability_codes ?? [],
+                        'capability_codes' => $capabilityCodes,
                         'published_revision_number' => $template->currentPublishedRevision?->revision_number,
                         'draft_revision_number' => $template->currentDraftRevision?->revision_number,
                         'updated_at' => $template->updated_at,
@@ -152,9 +160,19 @@ class TtxScenarioController extends Controller
                 'revisions:id,scenario_template_id,revision_number,status,published_at,created_at',
             ]);
         }
-        $draft = $template?->currentDraftRevision;
-        $published = $template?->currentPublishedRevision;
+        $draft = $template && $template->current_draft_revision_id !== null
+            ? $template->currentDraftRevision
+            : null;
+        $published = $template && $template->current_published_revision_id !== null
+            ? $template->currentPublishedRevision
+            : null;
         $editing = $draft ?? $published;
+        $title = $template?->title;
+        if ($draft !== null) {
+            $title = $draft->title;
+        } elseif ($published !== null) {
+            $title = $published->title;
+        }
         $readiness = [];
         if ($draft) {
             try {
@@ -168,7 +186,7 @@ class TtxScenarioController extends Controller
             'scenario' => $template ? [
                 'id' => $template->id,
                 'status' => $template->status,
-                'title' => $editing?->title ?? $template->title,
+                'title' => $title,
                 'current_revision' => $editing,
                 'published_revision' => $published,
                 'draft_revision' => $draft,

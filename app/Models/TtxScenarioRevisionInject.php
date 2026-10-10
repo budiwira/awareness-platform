@@ -6,6 +6,15 @@ use App\Support\RichContentSanitizer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int $id
+ * @property int $revision_id
+ * @property int $order
+ * @property string $title
+ * @property string|null $description
+ * @property list<string>|null $capability_codes
+ * @property string $status
+ */
 class TtxScenarioRevisionInject extends Model
 {
     protected $fillable = [
@@ -24,6 +33,7 @@ class TtxScenarioRevisionInject extends Model
             : RichContentSanitizer::cleanTtxRichContent($value);
     }
 
+    /** @return BelongsTo<TtxScenarioRevision, $this> */
     public function revision(): BelongsTo
     {
         return $this->belongsTo(TtxScenarioRevision::class, 'revision_id');

@@ -62,28 +62,43 @@ class TtxScenarioCatalogService
                 return $this->lockedCurrentDraft($locked);
             }
 
-            $source = $locked->current_published_revision_id === null
-                ? null
-                : TtxScenarioRevision::query()->with('injects')->findOrFail($locked->current_published_revision_id);
+            $source = null;
+            if ($locked->current_published_revision_id !== null) {
+                $source = TtxScenarioRevision::query()->with('injects')->findOrFail($locked->current_published_revision_id);
+            }
             $number = $locked->next_revision_number;
+            $content = [
+                'title' => $locked->title,
+                'scenario' => null,
+                'objectives' => null,
+                'scope' => null,
+                'capability_codes' => [],
+            ];
+            if ($source !== null) {
+                $content = [
+                    'title' => $source->title,
+                    'scenario' => $source->scenario,
+                    'objectives' => $source->objectives,
+                    'scope' => $source->scope,
+                    'capability_codes' => ExerciseCapabilityCatalog::normalize($source->capability_codes),
+                ];
+            }
             $revision = $locked->revisions()->create([
+                ...$content,
                 'revision_number' => $number,
                 'status' => 'draft',
-                'title' => $source?->title ?? $locked->title,
-                'scenario' => $source?->scenario,
-                'objectives' => $source?->objectives,
-                'scope' => $source?->scope,
-                'capability_codes' => ExerciseCapabilityCatalog::normalize($source?->capability_codes ?? []),
                 'created_by' => $actor->id,
             ]);
-            foreach ($source?->injects ?? [] as $inject) {
-                $revision->injects()->create([
-                    'order' => $inject->order,
-                    'title' => $inject->title,
-                    'description' => $inject->description,
-                    'capability_codes' => ExerciseCapabilityCatalog::normalize($inject->capability_codes),
-                    'status' => $inject->status,
-                ]);
+            if ($source !== null) {
+                foreach ($source->injects as $inject) {
+                    $revision->injects()->create([
+                        'order' => $inject->order,
+                        'title' => $inject->title,
+                        'description' => $inject->description,
+                        'capability_codes' => ExerciseCapabilityCatalog::normalize($inject->capability_codes),
+                        'status' => $inject->status,
+                    ]);
+                }
             }
             $locked->update(['next_revision_number' => $number + 1, 'current_draft_revision_id' => $revision->id]);
             $this->syncTemplateMirror($locked, $revision);
