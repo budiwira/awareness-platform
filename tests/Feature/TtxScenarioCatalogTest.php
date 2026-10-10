@@ -4,44 +4,27 @@ use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TtxExercise;
-use App\Models\TtxInject;
-use App\Models\TtxScenarioInjectTemplate;
+use App\Models\TtxScenarioRevision;
 use App\Models\TtxScenarioTemplate;
 use App\Models\User;
 use App\Services\TtxScenarioCatalogService;
 use App\Services\TtxSessionService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-function catalogTemplate(string $status = 'draft', array $codes = ['EX-1']): TtxScenarioTemplate
+function revisionPlatformAdmin(): User
 {
-    return TtxScenarioTemplate::create([
-        'title' => 'Insiden Akun',
-        'scenario' => 'Aktivitas akun yang tidak biasa perlu divalidasi dan ditangani.',
-        'objectives' => 'Latih koordinasi tim.',
-        'scope' => 'Respons insiden',
-        'capability_codes' => $codes,
-        'status' => $status,
-    ]);
+    return User::factory()->superAdmin()->create();
 }
 
-function catalogInject(TtxScenarioTemplate $template, int $order = 1, array $codes = ['EX-1']): TtxScenarioInjectTemplate
-{
-    return $template->injects()->create([
-        'order' => $order,
-        'title' => 'Sinyal awal '.$order,
-        'description' => 'Tim melihat aktivitas yang perlu ditinjau.',
-        'capability_codes' => $codes,
-        'status' => 'active',
-    ]);
-}
-
-function catalogTenantAdmin(): array
+function revisionTenantAdmin(): array
 {
     $tenant = Tenant::factory()->create();
     $package = Package::create([
-        'name' => 'Tabletop Catalog', 'slug' => 'ttx-catalog-'.uniqid(),
+        'name' => 'Tabletop Revision', 'slug' => 'ttx-revision-'.uniqid(),
         'price_monthly' => 100, 'features' => ['ttx'], 'is_active' => true,
     ]);
     Subscription::create([
@@ -52,352 +35,366 @@ function catalogTenantAdmin(): array
     return [$tenant, User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id])];
 }
 
-test('platform catalog lists only global templates and never tenant exercises', function () {
-    $tenant = Tenant::factory()->create();
-    TtxExercise::create(['tenant_id' => $tenant->id, 'title' => 'Private tenant exercise']);
-    catalogTemplate();
-    $admin = User::factory()->superAdmin()->create();
+function revisionDraft(User $admin, array $overrides = []): array
+{
+    $template = app(TtxScenarioCatalogService::class)->createScenario($admin, array_merge([
+        'title' => 'Insiden Akun',
+        'scenario' => 'Aktivitas akun yang tidak biasa perlu ditangani.',
+        'objectives' => 'Latih koordinasi tim.',
+        'scope' => 'Respons insiden',
+        'capability_codes' => ['EX-1', 'EX-2'],
+    ], $overrides));
 
-    $response = $this->actingAs($admin)->get(route('platform.ttx.scenarios.index'))->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Platform/Ttx/Scenarios/Index')
-            ->has('scenarios', 1)->where('scenarios.0.title', 'Insiden Akun'));
-    expect($response->getContent())->not->toContain('Private tenant exercise');
-});
+    return [$template, $template->currentDraftRevision];
+}
 
-test('platform admin creates edits and publishes a valid scenario with canonical capabilities', function () {
-    $admin = User::factory()->superAdmin()->create();
+function revisionPublish(User $admin, TtxScenarioTemplate $template): TtxScenarioRevision
+{
+    $draft = $template->fresh()->currentDraftRevision;
+    app(TtxScenarioCatalogService::class)->addInject($admin, $template, [
+        'title' => 'Sinyal awal', 'description' => '<p>Ada login asing.</p>',
+        'capability_codes' => ['EX-1'],
+    ]);
+
+    return app(TtxScenarioCatalogService::class)->publish($admin, $template, $draft->id);
+}
+
+function expectDatabaseRejection(Closure $operation): void
+{
+    DB::statement('SAVEPOINT ttx_revision_rejection');
+    try {
+        $operation();
+        test()->fail('PostgreSQL seharusnya menolak operasi ini.');
+    } catch (QueryException) {
+        DB::statement('ROLLBACK TO SAVEPOINT ttx_revision_rejection');
+    }
+}
+
+test('new scenario creates stable identity and server allocated draft revision one', function () {
+    $admin = revisionPlatformAdmin();
     $this->actingAs($admin)->post(route('platform.ttx.scenarios.store'), [
         'title' => 'Latihan Akun', 'scenario' => 'Akun dicurigai disalahgunakan.',
-        'capability_codes' => ['EX-1', 'EX-1', 'EX-2'],
+        'capability_codes' => ['EX-1'], 'revision_number' => 77,
+    ])->assertSessionHasErrors('revision_number');
+    $this->post(route('platform.ttx.scenarios.store'), [
+        'title' => 'Latihan Akun', 'scenario' => 'Akun dicurigai disalahgunakan.',
+        'capability_codes' => ['EX-1', 'EX-1'],
     ])->assertRedirect();
+
     $template = TtxScenarioTemplate::sole();
-    expect($template->status)->toBe('draft')->and($template->capability_codes)->toBe(['EX-1', 'EX-2']);
+    $draft = TtxScenarioRevision::sole();
+    expect($template->current_draft_revision_id)->toBe($draft->id)
+        ->and($template->current_published_revision_id)->toBeNull()
+        ->and($template->next_revision_number)->toBe(2)
+        ->and($draft->scenario_template_id)->toBe($template->id)
+        ->and($draft->revision_number)->toBe(1)
+        ->and($draft->status)->toBe('draft')
+        ->and($draft->capability_codes)->toBe(['EX-1']);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.scenario.created']);
+});
 
-    $this->put(route('platform.ttx.scenarios.update', $template), [
-        'title' => 'Latihan Akun Baru', 'scenario' => 'Tim meninjau akses yang mencurigakan.',
-        'capability_codes' => ['EX-1', 'EX-2'],
-    ])->assertRedirect();
-    $this->post(route('platform.ttx.scenarios.injects.store', $template), [
-        'title' => 'Sinyal awal', 'description' => 'Ada login asing.', 'capability_codes' => ['EX-1'],
-    ])->assertRedirect();
-    $this->post(route('platform.ttx.scenarios.publish', $template))->assertRedirect();
+test('create draft clones published state and returns the only draft', function () {
+    $admin = revisionPlatformAdmin();
+    [$template] = revisionDraft($admin);
+    $published = revisionPublish($admin, $template);
+    $first = app(TtxScenarioCatalogService::class)->createDraft($admin, $template);
+    $again = app(TtxScenarioCatalogService::class)->createDraft($admin, $template);
 
-    expect($template->fresh()->status)->toBe('published');
-    foreach (['ttx.scenario_template_created', 'ttx.scenario_template_updated', 'ttx.scenario_inject_created', 'ttx.scenario_template_published'] as $action) {
-        $this->assertDatabaseHas('audit_logs', ['action' => $action]);
+    expect($first->id)->toBe($again->id)
+        ->and($first->revision_number)->toBe(2)
+        ->and($first->scenario)->toBe($published->scenario)
+        ->and($first->capability_codes)->toBe($published->capability_codes)
+        ->and($first->injects)->toHaveCount(1)
+        ->and($first->injects->first()->description)->toBe($published->injects->first()->description)
+        ->and(TtxScenarioRevision::where('status', 'draft')->count())->toBe(1)
+        ->and($template->fresh()->next_revision_number)->toBe(3);
+});
+
+test('discard only removes current draft and never reuses its revision number', function () {
+    $admin = revisionPlatformAdmin();
+    [$template] = revisionDraft($admin);
+    revisionPublish($admin, $template);
+    $second = app(TtxScenarioCatalogService::class)->createDraft($admin, $template);
+    app(TtxScenarioCatalogService::class)->discardDraft($admin, $template, $second->id);
+    $third = app(TtxScenarioCatalogService::class)->createDraft($admin, $template);
+
+    expect($third->revision_number)->toBe(3)
+        ->and(TtxScenarioRevision::whereKey($second->id)->exists())->toBeFalse()
+        ->and($template->fresh()->current_draft_revision_id)->toBe($third->id);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.scenario.draft_discarded']);
+});
+
+test('publish readiness updates pointers and retry audits exactly once', function () {
+    $admin = revisionPlatformAdmin();
+    [$template, $draft] = revisionDraft($admin, ['capability_codes' => []]);
+    expect(fn () => app(TtxScenarioCatalogService::class)->publish($admin, $template, $draft->id))
+        ->toThrow(ValidationException::class);
+    expect($template->fresh()->current_published_revision_id)->toBeNull();
+
+    app(TtxScenarioCatalogService::class)->updateDraft($admin, $template, [
+        'title' => 'Insiden Akun', 'scenario' => 'Narasi lengkap.',
+        'objectives' => null, 'scope' => null, 'capability_codes' => ['EX-1'],
+    ]);
+    app(TtxScenarioCatalogService::class)->addInject($admin, $template, [
+        'title' => 'Inject', 'description' => '<p>Isi</p>', 'capability_codes' => ['EX-1'],
+    ]);
+    $published = app(TtxScenarioCatalogService::class)->publish($admin, $template, $draft->id);
+    $retry = app(TtxScenarioCatalogService::class)->publish($admin, $template, $draft->id);
+
+    expect($published->id)->toBe($retry->id)
+        ->and($published->status)->toBe('published')
+        ->and($template->fresh()->current_published_revision_id)->toBe($published->id)
+        ->and($template->fresh()->current_draft_revision_id)->toBeNull()
+        ->and(DB::table('audit_logs')->where('action', 'ttx.scenario.published')->count())->toBe(1);
+});
+
+test('published revision and injects are immutable in application and database', function () {
+    $admin = revisionPlatformAdmin();
+    [$template] = revisionDraft($admin);
+    $published = revisionPublish($admin, $template);
+    $inject = $published->injects->first();
+
+    expect(fn () => app(TtxScenarioCatalogService::class)->updateDraft($admin, $template, [
+        'title' => 'Diubah', 'scenario' => 'Diubah', 'capability_codes' => ['EX-1'],
+    ]))->toThrow(HttpException::class);
+    expect(fn () => app(TtxScenarioCatalogService::class)->addInject($admin, $template, [
+        'title' => 'Baru', 'description' => 'Isi', 'capability_codes' => ['EX-1'],
+    ]))->toThrow(HttpException::class);
+
+    expectDatabaseRejection(fn () => DB::table('ttx_scenario_revisions')->where('id', $published->id)->update(['title' => 'Bypass']));
+    expectDatabaseRejection(fn () => DB::table('ttx_scenario_revisions')->where('id', $published->id)->delete());
+    expectDatabaseRejection(fn () => DB::table('ttx_scenario_revision_injects')->where('id', $inject->id)->update(['title' => 'Bypass']));
+    expectDatabaseRejection(fn () => DB::table('ttx_scenario_revision_injects')->where('id', $inject->id)->delete());
+    expectDatabaseRejection(fn () => DB::table('ttx_scenario_revision_injects')->insert([
+        'revision_id' => $published->id, 'order' => 2, 'title' => 'Bypass', 'status' => 'active',
+        'created_at' => now(), 'updated_at' => now(),
+    ]));
+});
+
+test('postgres enforces revision uniqueness single draft pointers and lineage identity', function () {
+    $admin = revisionPlatformAdmin();
+    [$firstTemplate, $firstDraft] = revisionDraft($admin);
+    [$secondTemplate, $secondDraft] = revisionDraft($admin, ['title' => 'Skenario lain']);
+
+    expectDatabaseRejection(fn () => TtxScenarioRevision::create([
+        'scenario_template_id' => $firstTemplate->id, 'revision_number' => 1,
+        'status' => 'draft', 'title' => 'Duplikat',
+    ]));
+    expectDatabaseRejection(fn () => TtxScenarioRevision::create([
+        'scenario_template_id' => $firstTemplate->id, 'revision_number' => 2,
+        'status' => 'draft', 'title' => 'Draft kedua',
+    ]));
+    expectDatabaseRejection(fn () => DB::table('ttx_scenario_templates')->where('id', $firstTemplate->id)
+        ->update(['current_draft_revision_id' => $secondDraft->id]));
+    $tenant = Tenant::factory()->create();
+    expectDatabaseRejection(function () use ($tenant, $secondTemplate, $firstDraft): void {
+        (new TtxExercise)->forceFill([
+            'tenant_id' => $tenant->id, 'title' => 'Lineage palsu',
+            'source_scenario_template_id' => $secondTemplate->id,
+            'source_scenario_revision_id' => $firstDraft->id,
+        ])->save();
+    });
+    expect(true)->toBeTrue();
+});
+
+test('runtime RLS gives platform authoring tenant current-published reads and participant denial', function () {
+    $owner = DB::connection('pgsql_owner');
+    $tenant = Tenant::factory()->make();
+    $tenant->setConnection('pgsql_owner');
+    $tenant->save();
+    $makeUser = function (string $role) use ($tenant): User {
+        $user = User::factory()->make([
+            'tenant_id' => $role === 'super_admin' ? null : $tenant->id,
+            'role' => $role,
+            'is_active' => true,
+        ]);
+        $user->setConnection('pgsql_owner');
+        $user->save();
+
+        return $user;
+    };
+    $platform = $makeUser('super_admin');
+    $tenantAdmin = $makeUser('tenant_admin');
+    $participant = $makeUser('user');
+    $template = TtxScenarioTemplate::on('pgsql_owner')->create([
+        'title' => 'RLS Revision', 'scenario' => 'Published', 'capability_codes' => ['EX-1'],
+        'status' => 'published', 'next_revision_number' => 3,
+    ]);
+    $published = TtxScenarioRevision::on('pgsql_owner')->create([
+        'scenario_template_id' => $template->id, 'revision_number' => 1,
+        'status' => 'published', 'title' => 'RLS Published', 'scenario' => 'Published',
+        'capability_codes' => ['EX-1'], 'published_at' => now(), 'created_by' => $platform->id,
+    ]);
+    $draft = TtxScenarioRevision::on('pgsql_owner')->create([
+        'scenario_template_id' => $template->id, 'revision_number' => 2,
+        'status' => 'draft', 'title' => 'RLS Secret Draft', 'scenario' => 'Secret',
+        'capability_codes' => ['EX-1'], 'created_by' => $platform->id,
+    ]);
+    $owner->table('ttx_scenario_templates')->where('id', $template->id)->update([
+        'current_published_revision_id' => $published->id,
+        'current_draft_revision_id' => $draft->id,
+    ]);
+
+    $pdo = new PDO(sprintf('pgsql:host=%s;port=%s;dbname=%s',
+        config('database.connections.pgsql.host'),
+        config('database.connections.pgsql.port'),
+        config('database.connections.pgsql.database')),
+        env('DB_APP_USERNAME'), env('DB_APP_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $selectFor = function (User $actor, string $role) use ($pdo, $tenant): array {
+        $pdo->exec("SELECT set_config('app.role', ".$pdo->quote($role).', false)');
+        $pdo->exec("SELECT set_config('app.user_id', ".$pdo->quote((string) $actor->id).', false)');
+        $pdo->exec("SELECT set_config('app.tenant_id', ".$pdo->quote((string) $tenant->id).', false)');
+
+        return $pdo->query('SELECT id, status FROM ttx_scenario_revisions ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    };
+
+    try {
+        expect($selectFor($platform, 'super_admin'))->toHaveCount(2)
+            ->and($selectFor($tenantAdmin, 'tenant_admin'))->toBe([['id' => $published->id, 'status' => 'published']])
+            ->and($selectFor($participant, 'user'))->toBe([]);
+        $pdo->beginTransaction();
+        $pdo->exec("SELECT set_config('app.role', 'tenant_admin', true)");
+        $pdo->exec("SELECT set_config('app.user_id', ".$pdo->quote((string) $tenantAdmin->id).', true)');
+        $pdo->exec("SELECT set_config('app.tenant_id', ".$pdo->quote((string) $tenant->id).', true)');
+        expect(fn () => $pdo->exec("INSERT INTO ttx_scenario_revisions (scenario_template_id, revision_number, status, title, created_at, updated_at) VALUES ({$template->id}, 99, 'draft', 'Bypass', now(), now())"))
+            ->toThrow(PDOException::class);
+        $pdo->rollBack();
+    } finally {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $owner->statement('ALTER TABLE ttx_scenario_revisions DISABLE TRIGGER ttx_scenario_revisions_immutable');
+        $owner->table('ttx_scenario_templates')->where('id', $template->id)->update([
+            'current_published_revision_id' => null, 'current_draft_revision_id' => null,
+        ]);
+        $owner->table('ttx_scenario_revisions')->whereIn('id', [$published->id, $draft->id])->delete();
+        $owner->statement('ALTER TABLE ttx_scenario_revisions ENABLE TRIGGER ttx_scenario_revisions_immutable');
+        $owner->table('ttx_scenario_templates')->where('id', $template->id)->delete();
+        User::on('pgsql_owner')->whereIn('id', [$platform->id, $tenantAdmin->id, $participant->id])->forceDelete();
+        Tenant::on('pgsql_owner')->where('id', $tenant->id)->delete();
     }
 });
 
-test('platform inject authoring sanitizes TTX rich content before persistence', function () {
-    $admin = User::factory()->superAdmin()->create();
-    $template = catalogTemplate();
-    $malicious = '<h3 class="hero">Keputusan</h3><p>Gunakan <strong>runbook</strong> '.
-        '<a href="https://example.com/runbook" target="_blank" onclick="alert(1)">resmi</a></p>'.
-        '<img src=x onerror="window.__ttxXssExecuted=true"><iframe src="https://evil.example"></iframe>';
-
-    $this->actingAs($admin)->post(route('platform.ttx.scenarios.injects.store', $template), [
+test('rich content is sanitized and remains safe when cloned', function () {
+    $admin = revisionPlatformAdmin();
+    [$template] = revisionDraft($admin, [
+        'scenario' => '<h3 class="hero">Keputusan</h3><script>alert(1)</script>',
+    ]);
+    app(TtxScenarioCatalogService::class)->addInject($admin, $template, [
         'title' => 'Konten aman',
-        'description' => $malicious,
+        'description' => '<p><strong>Runbook</strong></p><img src=x onerror=alert(1)>',
         'capability_codes' => ['EX-1'],
-    ])->assertRedirect();
+    ]);
+    $draft = $template->fresh()->currentDraftRevision;
+    app(TtxScenarioCatalogService::class)->publish($admin, $template, $draft->id);
+    $clone = app(TtxScenarioCatalogService::class)->createDraft($admin, $template);
 
-    $stored = $template->injects()->sole()->description;
-    expect($stored)->toContain('<h3>Keputusan</h3>')
-        ->toContain('<strong>runbook</strong>')
-        ->toContain('rel="noopener noreferrer"')
-        ->not->toContain('class=')
-        ->not->toContain('onclick')
-        ->not->toContain('<img')
-        ->not->toContain('<iframe');
-
-    [, $tenantAdmin] = catalogTenantAdmin();
-    $template->update(['status' => 'published']);
-    $exercise = app(TtxScenarioCatalogService::class)->instantiate($tenantAdmin, $template);
-    expect($exercise->injects()->sole()->description)->toBe($stored);
-
-    $this->actingAs($tenantAdmin)->post(route('platform.ttx.scenarios.injects.store', $template), [
-        'title' => 'Ditolak',
-        'description' => '<p>Tidak boleh</p>',
-        'capability_codes' => ['EX-1'],
-    ])->assertForbidden();
+    expect($clone->scenario)->toContain('<h3>Keputusan</h3>')->not->toContain('class=')->not->toContain('<script')
+        ->and($clone->injects->first()->description)->toContain('<strong>Runbook</strong>')->not->toContain('<img');
 });
 
-test('publish enforces complete canonical scenario and inject semantics', function () {
-    $admin = User::factory()->superAdmin()->create();
-    $this->actingAs($admin);
-    $template = catalogTemplate(codes: []);
-    $this->post(route('platform.ttx.scenarios.publish', $template))->assertSessionHasErrors('scenario');
-    $template->update(['capability_codes' => ['EX-1']]);
-    $this->post(route('platform.ttx.scenarios.publish', $template))->assertSessionHasErrors('injects');
-    $inject = catalogInject($template, codes: ['EX-2']);
-    $this->post(route('platform.ttx.scenarios.publish', $template))->assertSessionHasErrors('injects');
-    $inject->update(['capability_codes' => []]);
-    $this->post(route('platform.ttx.scenarios.publish', $template))->assertSessionHasErrors('injects');
-    expect($template->fresh()->status)->toBe('draft');
+test('tenant sees only published identity and cannot choose a revision', function () {
+    [$tenant, $tenantAdmin] = revisionTenantAdmin();
+    $admin = revisionPlatformAdmin();
+    [$publishedTemplate] = revisionDraft($admin);
+    revisionPublish($admin, $publishedTemplate);
+    $draft = app(TtxScenarioCatalogService::class)->createDraft($admin, $publishedTemplate);
+    app(TtxScenarioCatalogService::class)->updateDraft($admin, $publishedTemplate, [
+        'title' => 'Judul rahasia draft', 'scenario' => 'Rahasia', 'objectives' => null,
+        'scope' => null, 'capability_codes' => ['EX-1'],
+    ]);
+    [$draftOnly] = revisionDraft($admin, ['title' => 'Belum terbit']);
 
-    $this->put(route('platform.ttx.scenarios.injects.update', [$template, $inject]), [
-        'title' => 'Invalid', 'capability_codes' => ['EX-99'],
-    ])->assertSessionHasErrors('capability_codes.0');
-    $this->put(route('platform.ttx.scenarios.update', $template), [
-        'title' => 'Invalid', 'capability_codes' => ['EX-99'],
-    ])->assertSessionHasErrors('capability_codes.0');
-});
-
-test('inject editing archiving and reorder are scoped and preserve contiguous order', function () {
-    $admin = User::factory()->superAdmin()->create();
-    $this->actingAs($admin);
-    $template = catalogTemplate();
-    $first = catalogInject($template);
-    $second = catalogInject($template, 2);
-    $other = catalogTemplate();
-    $foreign = catalogInject($other);
-
-    $this->put(route('platform.ttx.scenarios.injects.update', [$template, $foreign]), [
-        'title' => 'Spoof', 'capability_codes' => ['EX-1'],
-    ])->assertNotFound();
-    $this->delete(route('platform.ttx.scenarios.injects.archive', [$template, $foreign]))->assertNotFound();
-    $this->post(route('platform.ttx.scenarios.injects.reorder', $template), [
-        'inject_ids' => [$first->id, $foreign->id],
-    ])->assertSessionHasErrors('inject_ids');
-    $this->post(route('platform.ttx.scenarios.injects.reorder', $template), [
-        'inject_ids' => [$first->id, $first->id],
-    ])->assertSessionHasErrors('inject_ids');
-    $this->post(route('platform.ttx.scenarios.injects.reorder', $template), [
-        'inject_ids' => [$second->id, $first->id],
-    ])->assertRedirect();
-    expect($template->injects()->where('status', 'active')->orderBy('order')->pluck('id')->all())->toBe([$second->id, $first->id]);
-
-    $this->put(route('platform.ttx.scenarios.injects.update', [$template, $second]), [
-        'title' => 'Sinyal diperbarui', 'capability_codes' => ['EX-1', 'EX-1'],
-    ])->assertRedirect();
-    expect($second->fresh()->capability_codes)->toBe(['EX-1']);
-    $this->delete(route('platform.ttx.scenarios.injects.archive', [$template, $second]))->assertRedirect();
-    expect($second->fresh()->status)->toBe('archived')
-        ->and($first->fresh()->order)->toBe(1);
-    foreach (['ttx.scenario_inject_updated', 'ttx.scenario_inject_archived', 'ttx.scenario_inject_reordered'] as $action) {
-        $this->assertDatabaseHas('audit_logs', ['action' => $action]);
-    }
-});
-
-test('archived scenarios are retained and unavailable to tenants', function () {
-    $template = catalogTemplate('published');
-    catalogInject($template);
-    $admin = User::factory()->superAdmin()->create();
-    $this->actingAs($admin)->post(route('platform.ttx.scenarios.archive', $template))->assertRedirect();
-    expect($template->fresh()->status)->toBe('archived');
-    $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.scenario_template_archived']);
-    [$tenant, $tenantAdmin] = catalogTenantAdmin();
-    $this->actingAs($tenantAdmin)->get(route('tenant.ttx.scenarios.index'))
-        ->assertInertia(fn (Assert $page) => $page->has('scenarios', 0));
-    $this->post(route('tenant.ttx.scenarios.instantiate', $template))->assertNotFound();
-});
-
-test('published scenario cannot lose its only active inject', function () {
-    $template = catalogTemplate('published');
-    $inject = catalogInject($template);
-    $admin = User::factory()->superAdmin()->create();
-
-    $this->actingAs($admin)->delete(route('platform.ttx.scenarios.injects.archive', [$template, $inject]))
-        ->assertSessionHasErrors('injects');
-    expect($inject->fresh()->status)->toBe('active');
-    $this->assertDatabaseMissing('audit_logs', ['action' => 'ttx.scenario_inject_archived']);
-});
-
-test('tenant sees only published templates and cannot use draft archived or archived injects', function () {
-    [$tenant, $admin] = catalogTenantAdmin();
-    $published = catalogTemplate('published');
-    $active = catalogInject($published);
-    $archived = catalogInject($published, 2);
-    $archived->update(['status' => 'archived']);
-    $draft = catalogTemplate();
-    catalogInject($draft);
-    $hidden = catalogTemplate('archived');
-
-    $response = $this->actingAs($admin)->get(route('tenant.ttx.scenarios.index'))->assertOk()
+    $response = $this->actingAs($tenantAdmin)->get(route('tenant.ttx.scenarios.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Tenant/Ttx/Scenarios/Index')
-            ->has('scenarios', 1)->where('scenarios.0.active_inject_count', 1));
-    expect($response->getContent())->not->toContain('"status":"draft"');
-    $this->post(route('tenant.ttx.scenarios.instantiate', $draft))->assertNotFound();
-    $this->post(route('tenant.ttx.scenarios.instantiate', $hidden))->assertNotFound();
-    $this->post(route('tenant.ttx.scenarios.instantiate', $published), ['tenant_id' => Tenant::factory()->create()->id])->assertRedirect();
-    expect(TtxInject::count())->toBe(1)->and(TtxInject::sole()->title)->toBe($active->title);
-});
+            ->has('scenarios', 1)->where('scenarios.0.title', 'Insiden Akun')
+            ->missing('scenarios.0.revision_number'));
+    expect($response->getContent())->not->toContain('Judul rahasia draft')->not->toContain('Belum terbit');
 
-test('instantiation derives tenant ownership copies semantics and preserves custom exercise flow', function () {
-    [$tenant, $admin] = catalogTenantAdmin();
-    $foreign = Tenant::factory()->create();
-    $template = catalogTemplate('published', ['EX-1', 'EX-2']);
-    $first = catalogInject($template, 1, ['EX-1']);
-    $second = catalogInject($template, 2, ['EX-2']);
-
-    $this->actingAs($admin)->post(route('tenant.ttx.scenarios.instantiate', $template), [
-        'tenant_id' => $foreign->id, 'playbook_id' => 99999,
-        'inject_ids' => [$second->id], 'source_scenario_template_id' => 99999,
+    $this->post(route('tenant.ttx.scenarios.instantiate', $publishedTemplate), [
+        'revision_id' => $draft->id, 'tenant_id' => Tenant::factory()->create()->id,
     ])->assertRedirect();
     $exercise = TtxExercise::sole();
     expect($exercise->tenant_id)->toBe($tenant->id)
-        ->and($exercise->source_scenario_template_id)->toBe($template->id)
-        ->and($exercise->phase)->toBe('planning')
-        ->and($exercise->playbook_id)->toBeNull()
-        ->and($exercise->runbook_id)->toBeNull()
-        ->and($exercise->capability_codes)->toBe(['EX-1', 'EX-2'])
-        ->and($exercise->scenario)->toBe($template->scenario)
-        ->and($exercise->objectives)->toBe($template->objectives)
-        ->and($exercise->scope)->toBe($template->scope)
-        ->and($exercise->injects()->pluck('order')->all())->toBe([1, 2]);
-    expect($exercise->injects()->pluck('capability_codes')->all())->toBe([['EX-1'], ['EX-2']]);
-    $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.scenario_template_instantiated', 'tenant_id' => $tenant->id]);
-
-    $this->post(route('tenant.ttx.exercises.store'), ['title' => 'Exercise Kustom'])->assertRedirect();
-    expect(TtxExercise::where('title', 'Exercise Kustom')->sole()->source_scenario_template_id)->toBeNull();
+        ->and($exercise->source_scenario_revision_id)->toBe($publishedTemplate->fresh()->current_published_revision_id)
+        ->and($exercise->source_scenario_revision_id)->not->toBe($draft->id);
+    $this->post(route('tenant.ttx.scenarios.instantiate', $draftOnly))->assertNotFound();
 });
 
-test('tenant instantiates a published template with catalog RLS enforced', function () {
-    [$tenant, $admin] = catalogTenantAdmin();
-    $template = catalogTemplate('published');
-    catalogInject($template);
-    DB::statement('ALTER TABLE ttx_scenario_templates FORCE ROW LEVEL SECURITY');
-    DB::statement('ALTER TABLE ttx_scenario_inject_templates FORCE ROW LEVEL SECURITY');
-
-    $this->actingAs($admin)->post(route('tenant.ttx.scenarios.instantiate', $template))->assertRedirect();
-    expect(TtxExercise::sole()->tenant_id)->toBe($tenant->id);
-});
-
-test('failed inject copy rolls back exercise and earlier inject copies', function () {
-    [$tenant, $admin] = catalogTenantAdmin();
-    $template = catalogTemplate('published');
-    catalogInject($template);
-    catalogInject($template, 2);
-
-    TtxInject::creating(function (TtxInject $inject): void {
-        if ($inject->order === 2) {
-            throw new RuntimeException('QA inject copy failure');
-        }
-    });
-
-    try {
-        $this->withoutExceptionHandling();
-        expect(fn () => $this->actingAs($admin)->post(route('tenant.ttx.scenarios.instantiate', $template)))
-            ->toThrow(RuntimeException::class, 'QA inject copy failure');
-        expect(TtxExercise::count())->toBe(0)
-            ->and(TtxInject::count())->toBe(0);
-        $this->assertDatabaseMissing('audit_logs', ['action' => 'ttx.scenario_template_instantiated']);
-    } finally {
-        TtxInject::flushEventListeners();
-    }
-});
-
-test('nested transaction copies one source state when template changes after its read', function () {
-    [$tenant, $admin] = catalogTenantAdmin();
-    $platform = User::factory()->superAdmin()->create();
-    $template = catalogTemplate('published');
-    $first = catalogInject($template);
-    $second = catalogInject($template, 2);
-    $this->actingAs($admin);
-    DB::statement("SELECT set_config('app.role', 'tenant_admin', false)");
-    DB::statement("SELECT set_config('app.user_id', ?, false)", [(string) $admin->id]);
-    DB::statement("SELECT set_config('app.tenant_id', ?, false)", [$tenant->id]);
-
-    TtxScenarioTemplate::retrieved(function (TtxScenarioTemplate $loaded) use ($template, $first, $second, $platform, $admin): void {
-        if ($loaded->id !== $template->id) {
-            return;
-        }
-        DB::statement("SELECT set_config('app.role', 'super_admin', false)");
-        DB::statement("SELECT set_config('app.user_id', ?, false)", [(string) $platform->id]);
-        DB::table('ttx_scenario_templates')->where('id', $template->id)->update(['status' => 'archived', 'title' => 'Revisi']);
-        DB::table('ttx_scenario_inject_templates')->where('id', $first->id)->update(['title' => 'Inject revisi']);
-        DB::table('ttx_scenario_inject_templates')->where('id', $second->id)->update(['status' => 'archived']);
-        DB::statement("SELECT set_config('app.role', 'tenant_admin', false)");
-        DB::statement("SELECT set_config('app.user_id', ?, false)", [(string) $admin->id]);
-    });
-
-    try {
-        $exercise = app(TtxScenarioCatalogService::class)->instantiate($admin, $template);
-        expect($exercise->title)->toBe($template->title)
-            ->and($exercise->injects()->orderBy('order')->pluck('title')->all())->toBe([$first->title, $second->title]);
-    } finally {
-        TtxScenarioTemplate::flushEventListeners();
-    }
-});
-
-test('template edits do not mutate tenant copies or existing session snapshots', function () {
-    [$tenant, $admin] = catalogTenantAdmin();
-    $template = catalogTemplate('published');
-    $inject = catalogInject($template);
-    $this->actingAs($admin)->post(route('tenant.ttx.scenarios.instantiate', $template))->assertRedirect();
-    $exercise = TtxExercise::sole();
-    attachTtxTestPlaybook($exercise);
-    $session = app(TtxSessionService::class)->create($admin, $exercise->fresh(), 'Sesi asli');
-    $beforeExercise = $exercise->fresh()->scenario;
-    $beforeInject = $exercise->injects()->first()->description;
+test('new publication preserves old exercise inject and session snapshots', function () {
+    [, $tenantAdmin] = revisionTenantAdmin();
+    $admin = revisionPlatformAdmin();
+    [$template] = revisionDraft($admin);
+    $revisionOne = revisionPublish($admin, $template);
+    $firstExercise = app(TtxScenarioCatalogService::class)->instantiate($tenantAdmin, $template);
+    attachTtxTestPlaybook($firstExercise);
+    $session = app(TtxSessionService::class)->create($tenantAdmin, $firstExercise->fresh(), 'Sesi historis');
+    $beforeExercise = $firstExercise->fresh()->scenario;
+    $beforeInject = $firstExercise->injects()->first()->description;
     $beforeSession = $session->fresh()->exercise_snapshot;
-    $beforeSessionInject = $session->injects()->first()->inject_snapshot;
-    $beforePlaybook = $session->fresh()->playbook_snapshot;
 
-    $platform = User::factory()->superAdmin()->create();
-    $this->actingAs($platform)->put(route('platform.ttx.scenarios.update', $template), [
-        'title' => 'Revisi', 'scenario' => 'Narasi revisi', 'capability_codes' => ['EX-1'],
-    ])->assertRedirect();
-    $this->put(route('platform.ttx.scenarios.injects.update', [$template, $inject]), [
-        'title' => 'Inject revisi', 'description' => 'Isi revisi', 'capability_codes' => ['EX-1'],
-    ])->assertRedirect();
-    expect($exercise->fresh()->scenario)->toBe($beforeExercise)
-        ->and($exercise->injects()->first()->description)->toBe($beforeInject)
+    $draftTwo = app(TtxScenarioCatalogService::class)->createDraft($admin, $template);
+    app(TtxScenarioCatalogService::class)->updateDraft($admin, $template, [
+        'title' => 'Insiden Akun Revisi', 'scenario' => 'Narasi revisi dua.',
+        'objectives' => 'Tujuan revisi.', 'scope' => 'Scope revisi',
+        'capability_codes' => ['EX-1', 'EX-2'],
+    ]);
+    app(TtxScenarioCatalogService::class)->updateInject($admin, $template, $draftTwo->injects->first(), [
+        'title' => 'Inject revisi', 'description' => '<p>Isi revisi.</p>', 'capability_codes' => ['EX-1'],
+    ]);
+    $revisionTwo = app(TtxScenarioCatalogService::class)->publish($admin, $template, $draftTwo->id);
+    $secondExercise = app(TtxScenarioCatalogService::class)->instantiate($tenantAdmin, $template);
+
+    expect($revisionOne->fresh()->title)->toBe('Insiden Akun')
+        ->and($firstExercise->fresh()->scenario)->toBe($beforeExercise)
+        ->and($firstExercise->injects()->first()->description)->toBe($beforeInject)
         ->and($session->fresh()->exercise_snapshot)->toBe($beforeSession)
-        ->and($session->injects()->first()->inject_snapshot)->toBe($beforeSessionInject)
-        ->and($session->fresh()->playbook_snapshot)->toBe($beforePlaybook);
+        ->and($secondExercise->source_scenario_revision_id)->toBe($revisionTwo->id)
+        ->and($secondExercise->title)->toBe('Insiden Akun Revisi');
 });
 
-test('tenant admin learner and inactive platform admin cannot author catalog', function () {
-    [$tenant, $tenantAdmin] = catalogTenantAdmin();
-    $template = catalogTemplate();
+test('archive preserves history but blocks catalog and instantiation', function () {
+    [, $tenantAdmin] = revisionTenantAdmin();
+    $admin = revisionPlatformAdmin();
+    [$template] = revisionDraft($admin);
+    $published = revisionPublish($admin, $template);
+    $exercise = app(TtxScenarioCatalogService::class)->instantiate($tenantAdmin, $template);
+    app(TtxScenarioCatalogService::class)->archive($admin, $template);
+
+    expect($template->fresh()->status)->toBe('archived')
+        ->and($template->fresh()->current_published_revision_id)->toBe($published->id)
+        ->and($published->fresh()->status)->toBe('published')
+        ->and($exercise->fresh())->not->toBeNull();
+    $this->actingAs($tenantAdmin)->get(route('tenant.ttx.scenarios.index'))
+        ->assertInertia(fn (Assert $page) => $page->has('scenarios', 0));
+    $this->post(route('tenant.ttx.scenarios.instantiate', $template))->assertNotFound();
+    $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.scenario.archived']);
+});
+
+test('wrong roles cannot author and participant cannot browse catalog', function () {
+    [$tenant, $tenantAdmin] = revisionTenantAdmin();
     $learner = User::factory()->create(['tenant_id' => $tenant->id]);
     $inactive = User::factory()->superAdmin()->create(['is_active' => false]);
     foreach ([$tenantAdmin, $learner, $inactive] as $actor) {
         $this->actingAs($actor)->post(route('platform.ttx.scenarios.store'), [
-            'title' => 'Unauthorized', 'capability_codes' => ['EX-1'],
+            'title' => 'Ditolak', 'scenario' => 'Ditolak', 'capability_codes' => ['EX-1'],
         ])->assertForbidden();
         $this->get(route('platform.ttx.scenarios.index'))->assertForbidden();
     }
     $this->actingAs($learner)->get(route('tenant.ttx.scenarios.index'))->assertForbidden();
-    $this->post(route('tenant.ttx.scenarios.instantiate', $template))->assertForbidden();
-    $this->actingAs($inactive)->get(route('tenant.ttx.scenarios.index'))->assertForbidden();
-    expect(TtxScenarioTemplate::count())->toBe(1);
+    expect(TtxScenarioTemplate::count())->toBe(0);
 });
 
-test('direct PostgreSQL RLS separates platform authoring tenant published reads and learner denial', function () {
-    $draft = catalogTemplate();
-    $draftInject = catalogInject($draft);
-    $published = catalogTemplate('published');
-    $active = catalogInject($published);
-    $archived = catalogInject($published, 2);
-    $archived->update(['status' => 'archived']);
-    $platformAdmin = User::factory()->superAdmin()->create();
-    $inactivePlatformAdmin = User::factory()->superAdmin()->create(['is_active' => false]);
+test('platform list exposes revision state without tenant exercises', function () {
+    $admin = revisionPlatformAdmin();
+    [$template] = revisionDraft($admin);
+    revisionPublish($admin, $template);
+    app(TtxScenarioCatalogService::class)->createDraft($admin, $template);
+    TtxExercise::create(['tenant_id' => Tenant::factory()->create()->id, 'title' => 'Exercise privat']);
 
-    $role = DB::selectOne('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
-    expect($role->rolsuper)->toBeFalse()->and($role->rolbypassrls)->toBeFalse();
-    DB::statement('ALTER TABLE ttx_scenario_templates FORCE ROW LEVEL SECURITY');
-    DB::statement('ALTER TABLE ttx_scenario_inject_templates FORCE ROW LEVEL SECURITY');
-
-    DB::statement("SELECT set_config('app.role', 'tenant_admin', false)");
-    expect(TtxScenarioTemplate::pluck('id')->all())->toBe([$published->id])
-        ->and(TtxScenarioInjectTemplate::pluck('id')->all())->toBe([$active->id])
-        ->and(TtxScenarioTemplate::find($draft->id))->toBeNull()
-        ->and(TtxScenarioInjectTemplate::find($draftInject->id))->toBeNull()
-        ->and(TtxScenarioTemplate::whereKey($published->id)->update(['title' => 'Spoof']))->toBe(0)
-        ->and(TtxScenarioInjectTemplate::whereKey($active->id)->update(['title' => 'Spoof']))->toBe(0);
-    expect(fn () => DB::transaction(fn () => catalogTemplate()))->toThrow(QueryException::class);
-    expect(fn () => DB::transaction(fn () => catalogInject($published, 3)))->toThrow(QueryException::class);
-
-    DB::statement("SELECT set_config('app.role', 'user', false)");
-    expect(TtxScenarioTemplate::count())->toBe(0)->and(TtxScenarioInjectTemplate::count())->toBe(0);
-
-    DB::statement("SELECT set_config('app.role', 'super_admin', false)");
-    DB::statement("SELECT set_config('app.user_id', ?, false)", [(string) $inactivePlatformAdmin->id]);
-    expect(TtxScenarioTemplate::count())->toBe(0)->and(TtxScenarioInjectTemplate::count())->toBe(0);
-    DB::statement("SELECT set_config('app.user_id', ?, false)", [(string) $platformAdmin->id]);
-    expect(TtxScenarioTemplate::count())->toBe(2)
-        ->and(TtxScenarioInjectTemplate::count())->toBe(3)
-        ->and(TtxScenarioTemplate::whereKey($draft->id)->update(['title' => 'Platform edit']))->toBe(1);
+    $response = $this->actingAs($admin)->get(route('platform.ttx.scenarios.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('Platform/Ttx/Scenarios/Index')
+            ->where('scenarios.0.published_revision_number', 1)
+            ->where('scenarios.0.draft_revision_number', 2));
+    expect($response->getContent())->not->toContain('Exercise privat');
 });

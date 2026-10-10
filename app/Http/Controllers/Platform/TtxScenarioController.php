@@ -4,15 +4,14 @@ namespace App\Http\Controllers\Platform;
 
 use App\Domain\Tabletop\ExerciseCapabilityCatalog;
 use App\Http\Controllers\Controller;
-use App\Models\TtxScenarioInjectTemplate;
+use App\Models\TtxScenarioRevisionInject;
 use App\Models\TtxScenarioTemplate;
 use App\Services\TtxScenarioCatalogService;
-use App\Support\Audit\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,9 +23,23 @@ class TtxScenarioController extends Controller
 
         return Inertia::render('Platform/Ttx/Scenarios/Index', [
             'scenarios' => TtxScenarioTemplate::query()
-                ->withCount(['injects as active_inject_count' => fn ($query) => $query->where('status', 'active')])
+                ->with(['currentPublishedRevision:id,scenario_template_id,revision_number,title,capability_codes',
+                    'currentDraftRevision:id,scenario_template_id,revision_number,title,capability_codes'])
                 ->orderByDesc('updated_at')
-                ->get(['id', 'title', 'status', 'capability_codes', 'updated_at']),
+                ->get(['id', 'title', 'status', 'current_published_revision_id', 'current_draft_revision_id', 'updated_at'])
+                ->map(function (TtxScenarioTemplate $template): array {
+                    $display = $template->currentDraftRevision ?? $template->currentPublishedRevision;
+
+                    return [
+                        'id' => $template->id,
+                        'title' => $display?->title ?? $template->title,
+                        'status' => $template->status,
+                        'capability_codes' => $display?->capability_codes ?? [],
+                        'published_revision_number' => $template->currentPublishedRevision?->revision_number,
+                        'draft_revision_number' => $template->currentDraftRevision?->revision_number,
+                        'updated_at' => $template->updated_at,
+                    ];
+                }),
         ]);
     }
 
@@ -37,14 +50,12 @@ class TtxScenarioController extends Controller
         return $this->editor(null);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, TtxScenarioCatalogService $catalog): RedirectResponse
     {
         Gate::authorize('create', TtxScenarioTemplate::class);
-        $data = $this->scenarioData($request);
-        $template = TtxScenarioTemplate::create([...$data, 'status' => 'draft']);
-        Audit::log('ttx.scenario_template_created', $template, ['title' => $template->title]);
+        $template = $catalog->createScenario($request->user(), $this->scenarioData($request));
 
-        return redirect()->route('platform.ttx.scenarios.edit', $template)->with('success', 'Skenario draft dibuat.');
+        return redirect()->route('platform.ttx.scenarios.edit', $template)->with('success', 'Skenario dibuat sebagai Draft Revision 1.');
     }
 
     public function edit(TtxScenarioTemplate $template): Response
@@ -57,43 +68,41 @@ class TtxScenarioController extends Controller
     public function update(Request $request, TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse
     {
         Gate::authorize('update', $template);
-        $data = $this->scenarioData($request);
-        DB::transaction(function () use ($template, $data, $catalog) {
-            $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
-            abort_if($locked->status === 'archived', 422);
-            $locked->update($data);
-            if ($locked->status === 'published') {
-                $catalog->assertPublishable($locked);
-            }
-            Audit::log('ttx.scenario_template_updated', $locked, ['title' => $locked->title]);
-        });
+        $catalog->updateDraft($request->user(), $template, $this->scenarioData($request));
 
-        return back()->with('success', 'Skenario diperbarui.');
+        return back()->with('success', 'Draft diperbarui.');
     }
 
-    public function publish(TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse
+    public function createDraft(Request $request, TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse
     {
         Gate::authorize('update', $template);
-        DB::transaction(function () use ($template, $catalog) {
-            $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
-            abort_if($locked->status === 'archived', 422);
-            $catalog->assertPublishable($locked);
-            $locked->update(['status' => 'published']);
-            Audit::log('ttx.scenario_template_published', $locked, ['title' => $locked->title]);
-        });
+        $draft = $catalog->createDraft($request->user(), $template);
 
-        return back()->with('success', 'Skenario diterbitkan.');
+        return back()->with('success', "Draft Revision {$draft->revision_number} siap diedit.");
     }
 
-    public function archive(TtxScenarioTemplate $template): RedirectResponse
+    public function discardDraft(Request $request, TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse
     {
         Gate::authorize('update', $template);
-        DB::transaction(function () use ($template) {
-            $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
-            abort_if($locked->status === 'archived', 422);
-            $locked->update(['status' => 'archived']);
-            Audit::log('ttx.scenario_template_archived', $locked, ['title' => $locked->title]);
-        });
+        $data = $request->validate(['revision_id' => ['required', 'integer', 'min:1']]);
+        $catalog->discardDraft($request->user(), $template, (int) $data['revision_id']);
+
+        return back()->with('success', 'Draft dibuang. Nomor revision tidak akan digunakan kembali.');
+    }
+
+    public function publish(Request $request, TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse
+    {
+        Gate::authorize('update', $template);
+        $data = $request->validate(['revision_id' => ['required', 'integer', 'min:1']]);
+        $revision = $catalog->publish($request->user(), $template, (int) $data['revision_id']);
+
+        return back()->with('success', "Revision {$revision->revision_number} diterbitkan.");
+    }
+
+    public function archive(Request $request, TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse
+    {
+        Gate::authorize('update', $template);
+        $catalog->archive($request->user(), $template);
 
         return redirect()->route('platform.ttx.scenarios.index')->with('success', 'Skenario diarsipkan.');
     }
@@ -101,80 +110,76 @@ class TtxScenarioController extends Controller
     public function storeInject(Request $request, TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse
     {
         Gate::authorize('update', $template);
-        $data = $this->injectData($request);
-        DB::transaction(function () use ($template, $data, $catalog) {
-            $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
-            abort_if($locked->status === 'archived', 422);
-            $order = (int) $locked->injects()->where('status', 'active')->max('order') + 1;
-            $inject = $locked->injects()->create([...$data, 'order' => $order, 'status' => 'active']);
-            if ($locked->status === 'published') {
-                $catalog->assertPublishable($locked);
-            }
-            Audit::log('ttx.scenario_inject_created', $inject, ['scenario_template_id' => $locked->id]);
-        });
+        $catalog->addInject($request->user(), $template, $this->injectData($request));
 
-        return back()->with('success', 'Inject ditambahkan.');
+        return back()->with('success', 'Inject ditambahkan ke draft.');
     }
 
-    public function updateInject(Request $request, TtxScenarioTemplate $template, TtxScenarioInjectTemplate $inject, TtxScenarioCatalogService $catalog): RedirectResponse
+    public function updateInject(Request $request, TtxScenarioTemplate $template, TtxScenarioRevisionInject $inject, TtxScenarioCatalogService $catalog): RedirectResponse
     {
         Gate::authorize('update', $template);
-        $data = $this->injectData($request);
-        DB::transaction(function () use ($template, $inject, $data, $catalog) {
-            $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
-            abort_if($locked->status === 'archived', 422);
-            $child = $locked->injects()->whereKey($inject->id)->where('status', 'active')->lockForUpdate()->firstOrFail();
-            $child->update($data);
-            if ($locked->status === 'published') {
-                $catalog->assertPublishable($locked);
-            }
-            Audit::log('ttx.scenario_inject_updated', $child, ['scenario_template_id' => $locked->id]);
-        });
+        $catalog->updateInject($request->user(), $template, $inject, $this->injectData($request));
 
-        return back()->with('success', 'Inject diperbarui.');
+        return back()->with('success', 'Inject draft diperbarui.');
     }
 
-    public function archiveInject(TtxScenarioTemplate $template, TtxScenarioInjectTemplate $inject, TtxScenarioCatalogService $catalog): RedirectResponse
+    public function archiveInject(Request $request, TtxScenarioTemplate $template, TtxScenarioRevisionInject $inject, TtxScenarioCatalogService $catalog): RedirectResponse
     {
         Gate::authorize('update', $template);
-        DB::transaction(function () use ($template, $inject, $catalog) {
-            $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
-            abort_if($locked->status === 'archived', 422);
-            $child = $locked->injects()->whereKey($inject->id)->where('status', 'active')->lockForUpdate()->firstOrFail();
-            $child->update(['status' => 'archived']);
-            $catalog->normalizeActiveOrders($locked);
-            if ($locked->status === 'published') {
-                $catalog->assertPublishable($locked);
-            }
-            Audit::log('ttx.scenario_inject_archived', $child, ['scenario_template_id' => $locked->id]);
-        });
+        $catalog->archiveInject($request->user(), $template, $inject);
 
-        return back()->with('success', 'Inject diarsipkan.');
+        return back()->with('success', 'Inject draft diarsipkan.');
     }
 
     public function reorderInjects(Request $request, TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse
     {
         Gate::authorize('update', $template);
-        abort_if($template->status === 'archived', 422);
         $data = $request->validate([
             'inject_ids' => ['required', 'array'],
             'inject_ids.*' => ['required', 'integer', 'min:1'],
         ]);
-        $catalog->reorder($template, $data['inject_ids']);
+        $catalog->reorder($request->user(), $template, $data['inject_ids']);
 
-        return back()->with('success', 'Urutan inject diperbarui.');
+        return back()->with('success', 'Urutan inject draft diperbarui.');
     }
 
     private function editor(?TtxScenarioTemplate $template): Response
     {
-        $template?->load(['injects']);
+        if ($template) {
+            $template->load([
+                'currentPublishedRevision.injects',
+                'currentDraftRevision.injects',
+                'revisions:id,scenario_template_id,revision_number,status,published_at,created_at',
+            ]);
+        }
+        $draft = $template?->currentDraftRevision;
+        $published = $template?->currentPublishedRevision;
+        $editing = $draft ?? $published;
+        $readiness = [];
+        if ($draft) {
+            try {
+                app(TtxScenarioCatalogService::class)->assertPublishable($draft);
+            } catch (ValidationException $exception) {
+                $readiness = collect($exception->errors())->flatten()->values()->all();
+            }
+        }
 
         return Inertia::render('Platform/Ttx/Scenarios/Editor', [
-            'scenario' => $template,
+            'scenario' => $template ? [
+                'id' => $template->id,
+                'status' => $template->status,
+                'title' => $editing?->title ?? $template->title,
+                'current_revision' => $editing,
+                'published_revision' => $published,
+                'draft_revision' => $draft,
+                'revisions' => $template->revisions,
+                'readiness_issues' => $readiness,
+            ] : null,
             'capabilities' => ExerciseCapabilityCatalog::catalog(),
         ]);
     }
 
+    /** @return array<string, mixed> */
     private function scenarioData(Request $request): array
     {
         $data = $request->validate([
@@ -184,12 +189,14 @@ class TtxScenarioController extends Controller
             'scope' => ['nullable', 'string', 'max:100'],
             'capability_codes' => ['nullable', 'array'],
             'capability_codes.*' => ['string', Rule::in(ExerciseCapabilityCatalog::codes())],
+            'revision_number' => ['prohibited'],
         ]);
         $data['capability_codes'] = ExerciseCapabilityCatalog::normalize($data['capability_codes'] ?? []);
 
         return $data;
     }
 
+    /** @return array<string, mixed> */
     private function injectData(Request $request): array
     {
         $data = $request->validate([

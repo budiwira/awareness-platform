@@ -25,9 +25,17 @@ class TtxScenarioCatalogController extends Controller
         return Inertia::render('Tenant/Ttx/Scenarios/Index', [
             'scenarios' => TtxScenarioTemplate::query()
                 ->where('status', 'published')
-                ->withCount(['injects as active_inject_count' => fn ($query) => $query->where('status', 'active')])
+                ->whereNotNull('current_published_revision_id')
+                ->with(['currentPublishedRevision.injects' => fn ($query) => $query->where('status', 'active')])
                 ->orderBy('title')
-                ->get(['id', 'title', 'scenario', 'capability_codes']),
+                ->get(['id', 'title', 'status', 'current_published_revision_id'])
+                ->map(fn (TtxScenarioTemplate $template): array => [
+                    'id' => $template->id,
+                    'title' => $template->currentPublishedRevision->title,
+                    'scenario' => $template->currentPublishedRevision->scenario,
+                    'capability_codes' => $template->currentPublishedRevision->capability_codes,
+                    'active_inject_count' => $template->currentPublishedRevision->injects->count(),
+                ]),
             'capabilities' => ExerciseCapabilityCatalog::catalog(),
         ]);
     }

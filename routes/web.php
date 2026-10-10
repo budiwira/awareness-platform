@@ -145,6 +145,8 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::post('/ttx/scenarios', [PlatformTtxScenarioController::class, 'store'])->name('ttx.scenarios.store');
             Route::get('/ttx/scenarios/{template}/edit', [PlatformTtxScenarioController::class, 'edit'])->name('ttx.scenarios.edit');
             Route::put('/ttx/scenarios/{template}', [PlatformTtxScenarioController::class, 'update'])->name('ttx.scenarios.update');
+            Route::post('/ttx/scenarios/{template}/draft', [PlatformTtxScenarioController::class, 'createDraft'])->name('ttx.scenarios.draft.create');
+            Route::delete('/ttx/scenarios/{template}/draft', [PlatformTtxScenarioController::class, 'discardDraft'])->name('ttx.scenarios.draft.discard');
             Route::post('/ttx/scenarios/{template}/publish', [PlatformTtxScenarioController::class, 'publish'])->name('ttx.scenarios.publish');
             Route::post('/ttx/scenarios/{template}/archive', [PlatformTtxScenarioController::class, 'archive'])->name('ttx.scenarios.archive');
             Route::post('/ttx/scenarios/{template}/injects', [PlatformTtxScenarioController::class, 'storeInject'])->name('ttx.scenarios.injects.store');
