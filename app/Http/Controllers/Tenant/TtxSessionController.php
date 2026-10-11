@@ -228,6 +228,31 @@ class TtxSessionController extends Controller
         ));
     }
 
+    public function pause(Request $request, TtxSession $session, TtxSessionService $service)
+    {
+        Gate::authorize('pause', $session);
+        $this->requireActiveTtxEntitlement($request);
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        return response()->json($service->readModel(
+            $request->user(),
+            $service->pause($request->user(), $session, $data['reason'] ?? null),
+        ));
+    }
+
+    public function resume(Request $request, TtxSession $session, TtxSessionService $service)
+    {
+        Gate::authorize('resume', $session);
+        $this->requireActiveTtxEntitlement($request);
+
+        return response()->json($service->readModel(
+            $request->user(),
+            $service->resume($request->user(), $session),
+        ));
+    }
+
     public function console(Request $request, TtxSession $session)
     {
         Gate::authorize('facilitate', $session);

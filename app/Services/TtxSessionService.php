@@ -340,6 +340,7 @@ class TtxSessionService
                         'draft' => 'Siapkan Session',
                         'ready' => 'Buka Facilitator Console',
                         'in_progress' => 'Lanjutkan Exercise',
+                        'paused' => 'Lanjutkan Session',
                         'debrief' => 'Buka Debrief',
                         'completed' => 'Lihat Hasil',
                     },
@@ -672,6 +673,50 @@ class TtxSessionService
             Audit::log('ttx.inject_released', $next, ['session_id' => $session->id]);
 
             return TtxSessionInject::query()->findOrFail($next->id);
+        });
+    }
+
+    public function pause(User $actor, TtxSession $session, ?string $reason = null): TtxSession
+    {
+        $this->assertRuntimeActor($actor, $session);
+
+        return DB::transaction(function () use ($actor, $session, $reason) {
+            $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertRuntimeActor($actor, $lockedSession);
+            if ($lockedSession->status !== TtxSessionStatus::InProgress) {
+                throw ValidationException::withMessages(['session' => 'Sesi hanya dapat dijeda saat sedang berlangsung.']);
+            }
+
+            $normalizedReason = filled(trim((string) $reason)) ? trim((string) $reason) : null;
+            $lockedSession->update(['status' => TtxSessionStatus::Paused]);
+            Audit::log('ttx.session_paused', $lockedSession, [
+                'old_status' => TtxSessionStatus::InProgress->value,
+                'new_status' => TtxSessionStatus::Paused->value,
+                'reason' => $normalizedReason,
+            ]);
+
+            return $lockedSession->fresh();
+        });
+    }
+
+    public function resume(User $actor, TtxSession $session): TtxSession
+    {
+        $this->assertRuntimeActor($actor, $session);
+
+        return DB::transaction(function () use ($actor, $session) {
+            $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertRuntimeActor($actor, $lockedSession);
+            if ($lockedSession->status !== TtxSessionStatus::Paused) {
+                throw ValidationException::withMessages(['session' => 'Sesi hanya dapat dilanjutkan dari status dijeda.']);
+            }
+
+            $lockedSession->update(['status' => TtxSessionStatus::InProgress]);
+            Audit::log('ttx.session_resumed', $lockedSession, [
+                'old_status' => TtxSessionStatus::Paused->value,
+                'new_status' => TtxSessionStatus::InProgress->value,
+            ]);
+
+            return $lockedSession->fresh();
         });
     }
 
