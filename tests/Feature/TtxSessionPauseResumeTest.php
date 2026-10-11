@@ -2,6 +2,7 @@
 
 use App\Enums\TtxSessionInjectStatus;
 use App\Enums\TtxSessionStatus;
+use App\Enums\UserRole;
 use App\Models\AuditLog;
 use App\Models\Tenant;
 use App\Models\TtxExercise;
@@ -183,4 +184,35 @@ test('migration rollback fails safely while paused rows exist', function () {
 
     expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'Cannot rollback paused session status');
     expect($fixture['session']->fresh()->status)->toBe(TtxSessionStatus::Paused);
+});
+
+test('only the active creator tenant admin may pause and resume', function () {
+    $fixture = pauseResumeFixture();
+    $sameTenantAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $fixture['tenant']->id]);
+    $participant = User::factory()->create(['tenant_id' => $fixture['tenant']->id]);
+    $unrelated = User::factory()->create(['tenant_id' => $fixture['tenant']->id]);
+    $foreignTenant = Tenant::factory()->create(['onboarding_completed_at' => now()]);
+    $foreignAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $foreignTenant->id]);
+    $foreignUser = User::factory()->create(['tenant_id' => $foreignTenant->id]);
+    $platform = User::factory()->create(['tenant_id' => null, 'role' => UserRole::SuperAdmin]);
+    $inactiveCreator = clone $fixture['facilitator'];
+    $inactiveCreator->is_active = false;
+
+    foreach ([$sameTenantAdmin, $participant, $unrelated, $foreignAdmin, $foreignUser, $platform, $inactiveCreator] as $actor) {
+        $this->actingAs($actor)
+            ->postJson(route('tenant.ttx.sessions.pause', $fixture['session']))
+            ->assertStatus(403);
+    }
+
+    $this->actingAs($fixture['facilitator'])
+        ->postJson(route('tenant.ttx.sessions.pause', $fixture['session']))
+        ->assertOk();
+    foreach ([$sameTenantAdmin, $participant, $unrelated, $foreignAdmin, $foreignUser, $platform, $inactiveCreator] as $actor) {
+        $this->actingAs($actor)
+            ->postJson(route('tenant.ttx.sessions.resume', $fixture['session']))
+            ->assertStatus(403);
+    }
+    $this->actingAs($fixture['facilitator'])
+        ->postJson(route('tenant.ttx.sessions.resume', $fixture['session']))
+        ->assertOk();
 });

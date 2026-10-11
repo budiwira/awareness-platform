@@ -261,3 +261,46 @@ test('awareness_app exercises allowed runtime mutations and rejects unsupported 
         cleanupTtxAuthorityRlsFixture($fixture);
     }
 });
+
+test('awareness_app permits creator pause resume and blocks paused participant response writes', function () {
+    $fixture = ttxAuthorityRlsFixture();
+
+    try {
+        $pdo = ttxAuthorityRlsPdo();
+        setTtxAuthorityRlsContext($pdo, $fixture['tenant'], $fixture['facilitator'], 'tenant_admin');
+        $pause = $pdo->prepare("UPDATE ttx_sessions SET status = 'paused', updated_at = now() WHERE id = ?");
+        $pause->execute([$fixture['session']->id]);
+        expect($pause->rowCount())->toBe(1);
+
+        setTtxAuthorityRlsContext($pdo, $fixture['tenant'], $fixture['otherAdmin'], 'tenant_admin');
+        $unauthorizedResume = $pdo->prepare("UPDATE ttx_sessions SET status = 'in_progress', updated_at = now() WHERE id = ?");
+        $unauthorizedResume->execute([$fixture['session']->id]);
+        expect($unauthorizedResume->rowCount())->toBe(0);
+
+        setTtxAuthorityRlsContext($pdo, $fixture['tenant'], $fixture['participant'], 'user');
+        expect(array_map('intval', $pdo->query('SELECT id FROM ttx_session_injects')->fetchAll(PDO::FETCH_COLUMN)))
+            ->toBe([$fixture['releasedInject']->id]);
+
+        $update = $pdo->prepare('UPDATE ttx_session_responses SET decision = ?, revision = revision + 1 WHERE id = ?');
+        $update->execute(['Paused update denied', $fixture['ownResponse']->id]);
+        expect($update->rowCount())->toBe(0);
+
+        $insert = $pdo->prepare('INSERT INTO ttx_session_responses (tenant_id, session_id, session_inject_id, session_team_id, decision, revision, submitted_by, submitted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, now(), now(), now())');
+        expect(fn () => $insert->execute([
+            $fixture['tenant']->id,
+            $fixture['session']->id,
+            $fixture['releasedInject']->id,
+            $fixture['ownTeam']->id,
+            'Paused insert denied',
+            $fixture['participant']->id,
+        ]))->toThrow(PDOException::class);
+
+        setTtxAuthorityRlsContext($pdo, $fixture['tenant'], $fixture['facilitator'], 'tenant_admin');
+        $resume = $pdo->prepare("UPDATE ttx_sessions SET status = 'in_progress', updated_at = now() WHERE id = ?");
+        $resume->execute([$fixture['session']->id]);
+        expect($resume->rowCount())->toBe(1)
+            ->and(DB::connection('pgsql_owner')->table('ttx_session_responses')->where('id', $fixture['ownResponse']->id)->value('revision'))->toBe(1);
+    } finally {
+        cleanupTtxAuthorityRlsFixture($fixture);
+    }
+});

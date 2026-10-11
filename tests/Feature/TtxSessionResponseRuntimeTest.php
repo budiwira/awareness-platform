@@ -2384,3 +2384,33 @@ test('advancing locks every existing team response for the current inject', func
     expect(TtxSessionResponse::where('session_inject_id', $currentInject->id)->whereNull('locked_at')->count())->toBe(0)
         ->and(TtxSessionResponse::where('session_inject_id', $currentInject->id)->count())->toBe(2);
 });
+
+test('paused session keeps existing response readable but rejects create and update without revision change', function () {
+    [, , $facilitator, $participant, , , $session, $sessionInject] = ttxResponseRuntimeFixture();
+
+    $created = $this->actingAs($participant)->postJson(route('tenant.ttx.sessions.responses.store', $session), [
+        'session_inject_id' => $sessionInject->id,
+        'decision' => 'Keputusan sebelum jeda',
+    ])->assertCreated()->json();
+    $response = TtxSessionResponse::findOrFail($created['id']);
+    $revision = $response->revision;
+
+    $this->actingAs($facilitator)->postJson(route('tenant.ttx.sessions.pause', $session))->assertOk();
+    $payload = $this->actingAs($participant)->getJson(route('tenant.ttx.sessions.show', $session))
+        ->assertOk()
+        ->assertJsonPath('status', 'paused')
+        ->json();
+    expect($payload['injects'][0]['response']['decision'])->toBe('Keputusan sebelum jeda');
+
+    $this->putJson(route('tenant.ttx.sessions.responses.update', [$session, $response]), [
+        'expected_revision' => $revision,
+        'decision' => 'Tidak boleh tersimpan',
+    ])->assertUnprocessable()->assertJsonValidationErrors('session');
+    $this->postJson(route('tenant.ttx.sessions.responses.store', $session), [
+        'session_inject_id' => $sessionInject->id,
+        'decision' => 'Duplikat saat jeda',
+    ])->assertUnprocessable()->assertJsonValidationErrors('session');
+
+    expect($response->fresh()->decision)->toBe('Keputusan sebelum jeda')
+        ->and($response->fresh()->revision)->toBe($revision);
+});

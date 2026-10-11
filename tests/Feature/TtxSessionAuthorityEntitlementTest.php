@@ -198,3 +198,24 @@ test('completed history remains authority scoped and participant projection stay
         $this->actingAs($actor)->get(route('tenant.ttx.sessions.result', $fixture['session']))->assertForbidden();
     }
 });
+
+test('pause and resume require entitlement while removal preserves the manual paused state', function () {
+    $fixture = ttxAuthorityEntitlementFixture();
+    $this->actingAs($fixture['facilitator'])
+        ->postJson(route('tenant.ttx.sessions.pause', $fixture['session']))
+        ->assertOk();
+    expect($fixture['session']->fresh()->status)->toBe(TtxSessionStatus::Paused);
+
+    $fixture['subscription']->update(['status' => 'cancelled']);
+    $this->postJson(route('tenant.ttx.sessions.resume', $fixture['session']))->assertForbidden();
+    expect($fixture['session']->fresh()->status)->toBe(TtxSessionStatus::Paused);
+
+    $fixture['subscription']->update(['status' => 'active']);
+    $this->postJson(route('tenant.ttx.sessions.resume', $fixture['session']))
+        ->assertOk()
+        ->assertJsonPath('status', 'in_progress');
+
+    $fixture['subscription']->update(['status' => 'cancelled']);
+    $this->postJson(route('tenant.ttx.sessions.pause', $fixture['session']))->assertForbidden();
+    expect($fixture['session']->fresh()->status)->toBe(TtxSessionStatus::InProgress);
+});
