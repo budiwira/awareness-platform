@@ -309,3 +309,46 @@ test('awareness_app permits creator pause resume and blocks paused participant r
         cleanupTtxAuthorityRlsFixture($fixture);
     }
 });
+
+test('awareness_app permits one creator cancellation then blocks every post-cancel runtime write', function () {
+    $fixture = ttxAuthorityRlsFixture();
+
+    try {
+        $pdo = ttxAuthorityRlsPdo();
+        setTtxAuthorityRlsContext($pdo, $fixture['tenant'], $fixture['otherAdmin'], 'tenant_admin');
+        $unauthorized = $pdo->prepare("UPDATE ttx_sessions SET status = 'cancelled', cancelled_at = now(), cancelled_by = ?, cancellation_reason = 'Unauthorized' WHERE id = ?");
+        $unauthorized->execute([$fixture['otherAdmin']->id, $fixture['session']->id]);
+        expect($unauthorized->rowCount())->toBe(0);
+
+        setTtxAuthorityRlsContext($pdo, $fixture['tenant'], $fixture['participant'], 'user');
+        $unauthorized->execute([$fixture['participant']->id, $fixture['session']->id]);
+        expect($unauthorized->rowCount())->toBe(0);
+
+        setTtxAuthorityRlsContext($pdo, null, $fixture['platform'], 'super_admin');
+        $unauthorized->execute([$fixture['platform']->id, $fixture['session']->id]);
+        expect($unauthorized->rowCount())->toBe(0);
+
+        setTtxAuthorityRlsContext($pdo, $fixture['tenant'], $fixture['facilitator'], 'tenant_admin');
+        $cancel = $pdo->prepare("UPDATE ttx_sessions SET status = 'cancelled', cancelled_at = now(), cancelled_by = ?, cancellation_reason = 'Runtime cancellation', updated_at = now() WHERE id = ?");
+        $cancel->execute([$fixture['facilitator']->id, $fixture['session']->id]);
+        expect($cancel->rowCount())->toBe(1);
+
+        $sessionUpdate = $pdo->prepare('UPDATE ttx_sessions SET title = ? WHERE id = ?');
+        $sessionUpdate->execute(['Must not change', $fixture['session']->id]);
+        $injectUpdate = $pdo->prepare('UPDATE ttx_session_injects SET locked_at = now() WHERE id = ?');
+        $injectUpdate->execute([$fixture['releasedInject']->id]);
+        $responseUpdate = $pdo->prepare('UPDATE ttx_session_responses SET decision = ?, revision = revision + 1 WHERE id = ?');
+        $responseUpdate->execute(['Must not change', $fixture['ownResponse']->id]);
+        expect($sessionUpdate->rowCount())->toBe(0)
+            ->and($injectUpdate->rowCount())->toBe(0)
+            ->and($responseUpdate->rowCount())->toBe(0);
+
+        setTtxAuthorityRlsContext($pdo, $fixture['tenant'], $fixture['participant'], 'user');
+        DB::connection('pgsql_owner')->table('subscriptions')->where('id', $fixture['subscription']->id)->update(['status' => 'cancelled']);
+        expect(array_map('intval', $pdo->query('SELECT id FROM ttx_sessions')->fetchAll(PDO::FETCH_COLUMN)))->toBe([$fixture['session']->id])
+            ->and(array_map('intval', $pdo->query('SELECT id FROM ttx_session_injects')->fetchAll(PDO::FETCH_COLUMN)))->toBe([$fixture['releasedInject']->id])
+            ->and((int) $pdo->query('SELECT COUNT(*) FROM ttx_after_action_summaries')->fetchColumn())->toBe(0);
+    } finally {
+        cleanupTtxAuthorityRlsFixture($fixture);
+    }
+});

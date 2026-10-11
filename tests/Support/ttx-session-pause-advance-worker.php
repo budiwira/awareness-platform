@@ -30,6 +30,8 @@ try {
     match ($operation) {
         'pause' => $service->pause($actor, $session, 'Concurrency proof'),
         'advance' => $service->advanceInject($session, $actor, true),
+        'cancel' => $service->cancel($actor, $session, 'Concurrency cancellation'),
+        'complete' => $service->complete($actor, $session),
         default => throw new InvalidArgumentException("Unknown operation [{$operation}]."),
     };
 

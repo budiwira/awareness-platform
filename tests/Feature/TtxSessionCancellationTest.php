@@ -9,6 +9,7 @@ use App\Models\TtxExercise;
 use App\Models\TtxInject;
 use App\Models\TtxSession;
 use App\Models\TtxSessionInject;
+use App\Models\TtxSessionParticipant;
 use App\Models\TtxSessionResponse;
 use App\Models\TtxSessionTeam;
 use App\Models\User;
@@ -243,4 +244,48 @@ test('migration rollback refuses before changing schema when cancelled rows exis
 
     expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'Cancellation evidence must not be discarded');
     expect($fixture['session']->fresh()->cancellation_reason)->toBe('Preserve evidence');
+});
+
+test('cancelled participant projection exposes released team evidence but never the raw reason or outcome', function () {
+    $fixture = cancellationFixture();
+    $participant = User::factory()->create(['tenant_id' => $fixture['tenant']->id]);
+    TtxSessionParticipant::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'session_id' => $fixture['session']->id,
+        'user_id' => $participant->id,
+        'team_id' => $fixture['team']->id,
+        'session_role' => 'security',
+    ]);
+    $futureTemplate = TtxInject::create([
+        'tenant_id' => $fixture['tenant']->id,
+        'exercise_id' => $fixture['exercise']->id,
+        'order' => 2,
+        'title' => 'Future secret',
+        'description' => 'Must remain hidden',
+    ]);
+    TtxSessionInject::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'session_id' => $fixture['session']->id,
+        'inject_id' => $futureTemplate->id,
+        'order' => 2,
+        'status' => TtxSessionInjectStatus::Pending,
+        'inject_snapshot' => ['title' => 'Future secret'],
+    ]);
+
+    $this->actingAs($fixture['facilitator'])
+        ->postJson(route('tenant.ttx.sessions.cancel', $fixture['session']), ['cancellation_reason' => 'Konteks keamanan internal'])
+        ->assertOk();
+    $fixture['subscription']->update(['status' => 'cancelled']);
+
+    $this->actingAs($participant)
+        ->getJson(route('tenant.ttx.sessions.show', $fixture['session']))
+        ->assertOk()
+        ->assertJsonPath('status', 'cancelled')
+        ->assertJsonCount(1, 'injects')
+        ->assertJsonPath('injects.0.id', $fixture['inject']->id)
+        ->assertJsonPath('injects.0.response.decision', 'Preserve this response')
+        ->assertJsonMissingPath('cancellation_reason')
+        ->assertJsonMissingPath('cancelled_by')
+        ->assertJsonMissingPath('cancelled_by_name')
+        ->assertJsonMissingPath('outcome');
 });
