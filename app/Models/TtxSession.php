@@ -26,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $started_at
  * @property Carbon|null $debrief_started_at
  * @property Carbon|null $completed_at
+ * @property Carbon|null $cancelled_at
+ * @property int|null $cancelled_by
+ * @property string|null $cancellation_reason
  * @property int $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -34,6 +37,7 @@ use Illuminate\Support\Facades\DB;
  * @property-read Collection<int, TtxSessionParticipant> $participants
  * @property-read Collection<int, TtxSessionTeam> $teams
  * @property-read User $facilitator
+ * @property-read User|null $cancelledBy
  * @property-read Collection<int, TtxSessionInject> $injects
  * @property-read Collection<int, TtxSessionResponse> $responses
  * @property-read Collection<int, TtxSessionEvaluation> $evaluations
@@ -67,6 +71,7 @@ class TtxSession extends Model
         'started_at' => 'datetime',
         'debrief_started_at' => 'datetime',
         'completed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     public function exercise(): BelongsTo
@@ -102,6 +107,11 @@ class TtxSession extends Model
     public function facilitator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by')->withTrashed();
     }
 
     /**

@@ -343,11 +343,13 @@ class TtxSessionService
                         'paused' => 'Lanjutkan Session',
                         'debrief' => 'Buka Debrief',
                         'completed' => 'Lihat Hasil',
+                        'cancelled' => 'Lihat Riwayat Dihentikan',
                     },
                     'action_url' => match ($status) {
                         'draft' => route('tenant.ttx.sessions.prepare', $session),
                         'debrief' => route('tenant.ttx.sessions.debrief', $session),
                         'completed' => route('tenant.ttx.sessions.result', $session),
+                        'cancelled' => route('tenant.ttx.sessions.debrief', $session),
                         default => route('tenant.ttx.sessions.console', $session),
                     },
                 ];
@@ -720,13 +722,63 @@ class TtxSessionService
         });
     }
 
+    public function cancel(User $actor, TtxSession $session, string $reason): TtxSession
+    {
+        $this->assertRuntimeActor($actor, $session);
+
+        return DB::transaction(function () use ($actor, $session, $reason) {
+            $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertRuntimeActor($actor, $lockedSession);
+            app(TtxSessionAccessService::class)->authorizeMutation($actor);
+
+            if (! in_array($lockedSession->status, [
+                TtxSessionStatus::Draft,
+                TtxSessionStatus::Ready,
+                TtxSessionStatus::InProgress,
+                TtxSessionStatus::Paused,
+                TtxSessionStatus::Debrief,
+            ], true)) {
+                throw ValidationException::withMessages([
+                    'session' => 'Session terminal tidak dapat dibatalkan.',
+                ]);
+            }
+
+            $normalizedReason = trim($reason);
+            if ($normalizedReason === '' || mb_strlen($normalizedReason) > 2000) {
+                throw ValidationException::withMessages([
+                    'cancellation_reason' => 'Alasan pembatalan wajib diisi dan maksimal 2000 karakter.',
+                ]);
+            }
+
+            $oldStatus = $lockedSession->status->value;
+            $cancelledAt = now();
+            $lockedSession->forceFill([
+                'status' => TtxSessionStatus::Cancelled,
+                'cancelled_at' => $cancelledAt,
+                'cancelled_by' => $actor->id,
+                'cancellation_reason' => $normalizedReason,
+                'completed_at' => null,
+            ])->save();
+
+            Audit::logAs($actor, 'ttx.session_cancelled', $lockedSession, [
+                'old_status' => $oldStatus,
+                'new_status' => TtxSessionStatus::Cancelled->value,
+                'reason' => $normalizedReason,
+                'cancelled_by' => $actor->id,
+                'cancelled_at' => $cancelledAt->toISOString(),
+            ]);
+
+            return $lockedSession->fresh();
+        });
+    }
+
     public function readModel(User $user, TtxSession $session): array
     {
         $actor = $session->participants()->where('user_id', $user->id)->first();
         $actor?->loadMissing('team.responsibilityAssignments');
         $facilitator = $session->created_by === $user->id && $user->isTenantAdmin();
         abort_unless($facilitator || $actor !== null, 403);
-        $session->loadMissing(['facilitator:id,name', 'teams.participants.user:id,name,is_active', 'teams.responsibilityAssignments']);
+        $session->loadMissing(['facilitator:id,name', 'cancelledBy:id,name', 'teams.participants.user:id,name,is_active', 'teams.responsibilityAssignments']);
         $injects = $session->injects()->get();
         if (! $facilitator) {
             $injects = $injects->whereIn('status', [TtxSessionInjectStatus::Active, TtxSessionInjectStatus::Locked]);
@@ -766,8 +818,14 @@ class TtxSessionService
             'scheduled_at' => $session->scheduled_at?->toISOString(),
             'started_at' => $session->started_at?->toISOString(),
             'completed_at' => $session->completed_at?->toISOString(),
+            'cancelled_at' => $session->cancelled_at?->toISOString(),
+            ...($facilitator ? [
+                'cancellation_reason' => $session->cancellation_reason,
+                'cancelled_by' => $session->cancelled_by,
+                'cancelled_by_name' => $session->cancelledBy?->name,
+            ] : []),
             'duration_minutes' => $session->started_at
-                ? (int) $session->started_at->diffInMinutes($session->completed_at ?? now())
+                ? (int) $session->started_at->diffInMinutes($session->completed_at ?? $session->cancelled_at ?? now())
                 : null,
             'actor_role' => $facilitator ? 'facilitator' : 'participant',
             'scenario' => is_array($session->exercise_snapshot) ? ($session->exercise_snapshot['title'] ?? null) : null,
@@ -860,7 +918,7 @@ class TtxSessionService
     public function debriefReadModel(User $actor, TtxSession $session): array
     {
         $this->assertDebriefActor($actor, $session);
-        abort_unless(in_array($session->status, [TtxSessionStatus::Debrief, TtxSessionStatus::Completed], true), 409);
+        abort_unless(in_array($session->status, [TtxSessionStatus::Debrief, TtxSessionStatus::Completed, TtxSessionStatus::Cancelled], true), 409);
 
         $evaluation = $session->evaluations()->get()->keyBy('dimension');
         $summary = $session->afterActionSummary()->first();

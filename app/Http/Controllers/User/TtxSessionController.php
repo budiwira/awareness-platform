@@ -26,8 +26,8 @@ class TtxSessionController extends Controller
                         ...$session,
                         'team_name' => null,
                         'facilitator_name' => null,
-                        'access_available' => $status === 'completed',
-                        'action_label' => $status === 'completed' ? $this->participantActionLabel($status) : 'Lihat status akses',
+                        'access_available' => in_array($status, ['completed', 'cancelled'], true),
+                        'action_label' => in_array($status, ['completed', 'cancelled'], true) ? $this->participantActionLabel($status) : 'Lihat status akses',
                         'action_url' => $status === 'completed'
                             ? route('tenant.ttx.sessions.participant-result', $session['id'])
                             : route('tenant.ttx.sessions.workspace', $session['id']),
@@ -79,6 +79,7 @@ class TtxSessionController extends Controller
             'paused' => 'Lihat Session Dijeda',
             'debrief' => 'Exercise Menunggu Review',
             'completed' => 'Lihat Hasil',
+            'cancelled' => 'Lihat Riwayat Dihentikan',
             default => 'Menunggu',
         };
     }

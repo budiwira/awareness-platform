@@ -22,7 +22,7 @@ class TtxSessionAccessService
 
     public function canReadRuntime(User $actor, TtxSession $session): bool
     {
-        return $session->status === TtxSessionStatus::Completed
+        return in_array($session->status, [TtxSessionStatus::Completed, TtxSessionStatus::Cancelled], true)
             || $this->hasCurrentEntitlement($actor);
     }
 

@@ -10,4 +10,5 @@ enum TtxSessionStatus: string
     case Paused = 'paused';
     case Debrief = 'debrief';
     case Completed = 'completed';
+    case Cancelled = 'cancelled';
 }

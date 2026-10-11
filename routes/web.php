@@ -391,6 +391,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
         Route::post('/ttx/sessions/{session}/advance', [TenantTtxSessionController::class, 'advance'])->name('ttx.sessions.advance');
         Route::post('/ttx/sessions/{session}/pause', [TenantTtxSessionController::class, 'pause'])->name('ttx.sessions.pause');
         Route::post('/ttx/sessions/{session}/resume', [TenantTtxSessionController::class, 'resume'])->name('ttx.sessions.resume');
+        Route::post('/ttx/sessions/{session}/cancel', [TenantTtxSessionController::class, 'cancel'])->name('ttx.sessions.cancel');
         Route::post('/ttx/sessions/{session}/responses', [TenantTtxSessionController::class, 'storeResponse'])->name('ttx.sessions.responses.store');
         Route::put('/ttx/sessions/{session}/responses/{response}', [TenantTtxSessionController::class, 'updateResponse'])->name('ttx.sessions.responses.update');
         Route::put('/ttx/sessions/{session}/evaluation', [TenantTtxSessionController::class, 'updateEvaluation'])->name('ttx.sessions.evaluation.update');

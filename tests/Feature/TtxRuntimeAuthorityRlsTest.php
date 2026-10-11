@@ -211,7 +211,12 @@ test('awareness_app exercises allowed runtime mutations and rejects unsupported 
         $createdInjectId = (int) $injectInsert->fetchColumn();
         $injectUpdate = $pdo->prepare('UPDATE ttx_session_injects SET inject_snapshot = ?::jsonb WHERE id = ?');
         $injectUpdate->execute(['{"title":"Updated draft"}', $createdInjectId]);
+        expect($injectUpdate->rowCount())->toBe(0);
+
+        $owner->table('ttx_sessions')->where('id', $fixture['session']->id)->update(['status' => 'in_progress']);
+        $injectUpdate->execute(['{"title":"Updated during runtime"}', $createdInjectId]);
         expect($injectUpdate->rowCount())->toBe(1);
+        $owner->table('ttx_sessions')->where('id', $fixture['session']->id)->update(['status' => 'draft']);
 
         $responsibilityDelete = $pdo->prepare('DELETE FROM ttx_session_responsibility_assignments WHERE id = ?');
         $responsibilityDelete->execute([$createdResponsibilityId]);

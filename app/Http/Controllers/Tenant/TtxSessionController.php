@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Tenant\CancelTtxSessionRequest;
 use App\Models\TtxActionItem;
 use App\Models\TtxExercise;
 use App\Models\TtxPlaybook;
@@ -53,7 +54,7 @@ class TtxSessionController extends Controller
             ]))
             ->map(fn (array $session): array => [
                 ...$session,
-                'access_available' => $session['status'] === 'completed' || $hasCurrentEntitlement,
+                'access_available' => in_array($session['status'], ['completed', 'cancelled'], true) || $hasCurrentEntitlement,
             ])->all();
 
         return Inertia::render('Tenant/Ttx/Sessions/Index', [
@@ -251,6 +252,19 @@ class TtxSessionController extends Controller
             $request->user(),
             $service->resume($request->user(), $session),
         ));
+    }
+
+    public function cancel(CancelTtxSessionRequest $request, TtxSession $session, TtxSessionService $service)
+    {
+        Gate::authorize('cancel', $session);
+        $this->requireActiveTtxEntitlement($request);
+        $cancelled = $service->cancel(
+            $request->user(),
+            $session,
+            (string) $request->validated('cancellation_reason'),
+        );
+
+        return response()->json($service->readModel($request->user(), $cancelled));
     }
 
     public function console(Request $request, TtxSession $session)
@@ -461,6 +475,7 @@ class TtxSessionController extends Controller
             'draft' => route('tenant.ttx.sessions.prepare', $sessionId),
             'debrief' => route('tenant.ttx.sessions.debrief', $sessionId),
             'completed' => route('tenant.ttx.sessions.result', $sessionId),
+            'cancelled' => route('tenant.ttx.sessions.debrief', $sessionId),
             default => route('tenant.ttx.sessions.console', $sessionId),
         };
     }
