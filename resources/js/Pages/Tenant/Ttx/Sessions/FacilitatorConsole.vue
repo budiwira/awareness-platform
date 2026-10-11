@@ -11,6 +11,7 @@ import RichContent from "@/Components/RichContent.vue";
 import Modal from "@/Components/Modal.vue";
 import { useToast } from "@/Composables/useToast";
 import InjectTimeline from "./Partials/InjectTimeline.vue";
+import CancellationModal from "./Partials/CancellationModal.vue";
 
 const props = defineProps({
     sessionId: { type: [String, Number], required: true },
@@ -31,6 +32,7 @@ const accessDeniedError = ref(null);
 const selectedInjectId = ref(null);
 const showAdvanceWarning = ref(false);
 const showPauseModal = ref(false);
+const showCancellation = ref(false);
 const pauseReason = ref("");
 
 // --- Computed ---
@@ -59,6 +61,7 @@ const statusLabel = computed(() => {
         paused: "Dijeda",
         debrief: "Debrief",
         completed: "Selesai",
+        cancelled: "Dibatalkan",
     };
     return map[session.value?.status] ?? session.value?.status ?? "-";
 });
@@ -71,6 +74,7 @@ const statusVariant = computed(() => {
         paused: "neutral",
         debrief: "brand",
         completed: "success",
+        cancelled: "danger",
     };
     return map[session.value?.status] ?? "neutral";
 });
@@ -82,6 +86,9 @@ const isInProgress = computed(() => session.value?.status === "in_progress");
 const isPaused = computed(() => session.value?.status === "paused");
 const isDebrief = computed(() => session.value?.status === "debrief");
 const isCompleted = computed(() => session.value?.status === "completed");
+const canCancel = computed(() =>
+    ["ready", "in_progress", "paused"].includes(session.value?.status),
+);
 
 const activeInject = computed(() => {
     if (!session.value?.injects) return null;
@@ -428,6 +435,13 @@ onMounted(() => fetchSession());
                     </div>
                 </div>
                 <div class="console-header-actions">
+                    <BaseButton
+                        v-if="canCancel"
+                        variant="danger"
+                        size="sm"
+                        :disabled="refreshing"
+                        @click="showCancellation = true"
+                    >Batalkan Session</BaseButton>
                     <BaseButton
                         v-if="isInProgress"
                         variant="secondary"
@@ -980,6 +994,12 @@ onMounted(() => fetchSession());
                 </div>
             </form>
         </Modal>
+        <CancellationModal
+            :show="showCancellation"
+            :session-id="sessionId"
+            @close="showCancellation = false"
+            @cancelled="window.location.assign(route('tenant.ttx.sessions.debrief', sessionId))"
+        />
     </AppLayout>
 </template>
 

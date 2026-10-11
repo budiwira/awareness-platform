@@ -23,6 +23,7 @@ const statuses = {
     paused: { label: 'Dijeda', variant: 'neutral' },
     debrief: { label: 'Debrief', variant: 'brand' },
     completed: { label: 'Selesai', variant: 'success' },
+    cancelled: { label: 'Dibatalkan', variant: 'danger' },
 };
 
 const formatDate = (value) => value

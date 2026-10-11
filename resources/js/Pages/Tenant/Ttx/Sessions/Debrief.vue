@@ -10,6 +10,7 @@ import BaseInput from '@/Components/BaseInput.vue';
 import BaseSelect from '@/Components/BaseSelect.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
 import EmptyState from '@/Components/EmptyState.vue';
+import CancellationModal from './Partials/CancellationModal.vue';
 
 const props = defineProps({
     sessionId: { type: [String, Number], required: true },
@@ -24,6 +25,7 @@ const savingAar = ref(false);
 const savingAction = ref(null);
 const finalizing = ref(false);
 const notice = ref('');
+const showCancellation = ref(false);
 const evaluation = ref([]);
 const actionItems = ref([]);
 const aar = reactive({ overall_summary: '', strengths: '', improvement_areas: '', key_lessons: '' });
@@ -32,6 +34,7 @@ const newAction = reactive(emptyAction());
 
 const editable = computed(() => !props.resultMode && data.value?.editable === true);
 const complete = computed(() => data.value?.session?.status === 'completed');
+const cancelled = computed(() => data.value?.session?.status === 'cancelled');
 const ratingOptions = computed(() => data.value?.rating_options ?? []);
 const phases = computed(() => data.value?.session?.playbook?.structured_phases ?? []);
 const requiredCount = computed(() => evaluation.value.filter((item) => item.required).length);
@@ -189,10 +192,10 @@ onMounted(load);
         <div v-else-if="data" class="debrief-page fade-in">
             <header class="hero-card">
                 <div>
-                    <p class="eyebrow">{{ complete ? 'Hasil Final' : 'Debrief & Evaluasi' }}</p>
+                    <p class="eyebrow">{{ complete ? 'Hasil Final' : cancelled ? 'Riwayat Session' : 'Debrief & Evaluasi' }}</p>
                     <h1 class="font-display text-2xl font-bold t-ink sm:text-3xl">{{ data.session.title }}</h1>
                     <div class="hero-meta">
-                        <BaseBadge :variant="complete ? 'success' : 'brand'">{{ complete ? 'Selesai' : 'Debrief' }}</BaseBadge>
+                        <BaseBadge :variant="complete ? 'success' : cancelled ? 'danger' : 'brand'">{{ complete ? 'Selesai' : cancelled ? 'Dibatalkan' : 'Debrief' }}</BaseBadge>
                         <span class="t-muted text-sm">{{ data.session.injects.length }} injeksi dirilis</span>
                         <span v-if="data.session.duration_minutes !== null" class="t-muted text-sm">Durasi {{ data.session.duration_minutes }} menit</span>
                     </div>
@@ -202,6 +205,11 @@ onMounted(load);
                     Kembali ke Sessions
                 </Link>
             </header>
+
+            <BaseAlert v-if="cancelled" variant="danger" title="Session telah dibatalkan">
+                <p>Session dihentikan secara terminal pada {{ formatDateTime(data.session.cancelled_at) }} oleh {{ data.session.cancelled_by_name }}.</p>
+                <p class="mt-2 whitespace-pre-wrap"><strong>Alasan:</strong> {{ data.session.cancellation_reason }}</p>
+            </BaseAlert>
 
             <BaseAlert v-if="complete" variant="success" title="Debrief telah final">
                 Sesi selesai dan seluruh evaluasi, action item, serta ringkasan kini baca-saja.
@@ -371,7 +379,9 @@ onMounted(load);
             <section v-if="editable" class="finalize-card">
                 <div><h2 class="font-display text-lg font-bold t-ink">Finalisasi Sesi</h2><p>Pastikan {{ requiredCount }} rating wajib{{ data.session.response_contract_version >= 2 ? ', Evidence, dan Finding yang bermakna' : '' }} serta seluruh ringkasan telah disimpan. Action Item opsional. Tindakan ini tidak dapat dibatalkan.</p><p v-if="unsaved" role="status">Masih ada perubahan belum disimpan.</p></div>
                 <BaseButton variant="danger" :loading="finalizing" :disabled="busy || unsaved" @click="finalize">{{ finalizing ? 'Menyelesaikan...' : 'Selesaikan Sesi' }}</BaseButton>
+                <BaseButton variant="secondary" :disabled="busy" @click="showCancellation = true">Batalkan Session</BaseButton>
             </section>
+            <CancellationModal :show="showCancellation" :session-id="sessionId" @close="showCancellation = false" @cancelled="showCancellation = false; load()" />
         </div>
     </AppLayout>
 </template>

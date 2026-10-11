@@ -4,6 +4,7 @@ import { Head, Link } from "@inertiajs/vue3";
 import axios from "axios";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import EmptyState from "@/Components/EmptyState.vue";
+import CancellationModal from "./Partials/CancellationModal.vue";
 
 const props = defineProps({
     session: Object,
@@ -25,6 +26,7 @@ const state = ref({ ...props });
 const busy = ref(false);
 const error = ref("");
 const notice = ref("");
+const showCancellation = ref(false);
 const teamForm = ref({ name: "", description: "" });
 const participantForm = ref({ user_id: "", team_id: "" });
 const responsibilityDrafts = ref(
@@ -327,6 +329,10 @@ const formatDate = (value) =>
               year: "numeric",
           })
         : "Belum dijadwalkan";
+const cancellationCompleted = () =>
+    window.location.assign(
+        route("tenant.ttx.sessions.debrief", state.value.session.id),
+    );
 </script>
 
 <template>
@@ -768,6 +774,14 @@ const formatDate = (value) =>
                 </div>
                 <button
                     v-if="state.session.status === 'draft'"
+                    type="button"
+                    class="btn btn-secondary"
+                    :disabled="busy"
+                    @click="showCancellation = true"
+                >
+                    Batalkan Session</button
+                ><button
+                    v-if="state.session.status === 'draft'"
                     class="btn btn-primary"
                     :disabled="busy || !state.permissions.can_mark_ready"
                     @click="markReady"
@@ -782,6 +796,12 @@ const formatDate = (value) =>
                     >Buka Control Room</Link
                 >
             </section>
+            <CancellationModal
+                :show="showCancellation"
+                :session-id="state.session.id"
+                @close="showCancellation = false"
+                @cancelled="cancellationCompleted"
+            />
         </div>
     </AppLayout>
 </template>

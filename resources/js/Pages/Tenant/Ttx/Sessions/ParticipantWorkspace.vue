@@ -45,6 +45,7 @@ const isInProgress = computed(() => session.value?.status === "in_progress");
 const isPaused = computed(() => session.value?.status === "paused");
 const isDebrief = computed(() => session.value?.status === "debrief");
 const isCompleted = computed(() => session.value?.status === "completed");
+const isCancelled = computed(() => session.value?.status === "cancelled");
 const statusLabel = computed(
     () =>
         ({
@@ -53,6 +54,7 @@ const statusLabel = computed(
             paused: "Dijeda",
             debrief: "Menunggu Review",
             completed: "Selesai",
+            cancelled: "Dibatalkan",
         })[session.value?.status] ?? session.value?.status,
 );
 const statusVariant = computed(
@@ -63,6 +65,7 @@ const statusVariant = computed(
             paused: "neutral",
             debrief: "brand",
             completed: "success",
+            cancelled: "danger",
         })[session.value?.status] ?? "neutral",
 );
 const ownTeam = computed(() => session.value?.teams?.[0] ?? null);
@@ -422,6 +425,15 @@ onMounted(() => fetchSession());
                     ></BaseAlert
                 >
             </main>
+
+            <BaseAlert
+                v-if="isCancelled"
+                variant="danger"
+                title="Exercise telah dihentikan"
+                >Exercise ini telah dihentikan oleh fasilitator. Timeline yang
+                sudah dirilis dan respons tim tetap tersedia sebagai riwayat,
+                tetapi tidak dapat diubah.</BaseAlert
+            >
 
             <BaseAlert
                 v-else-if="isPaused"
