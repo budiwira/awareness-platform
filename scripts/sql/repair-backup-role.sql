@@ -12,6 +12,7 @@ BEGIN
 END
 $grant_database$;
 GRANT USAGE ON SCHEMA public TO awareness_backup;
+REVOKE CREATE ON SCHEMA public FROM awareness_backup;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO awareness_backup;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO awareness_backup;
 
