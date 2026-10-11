@@ -52,7 +52,7 @@ try {
     $dumpPlain = Join-Path $backupDir ("db_" + $databaseName + ".dump")
     try {
         $env:PGPASSWORD = $backupPass
-        $dumpOutput = & $pgDump -h $kv["DB_HOST"] -p $kv["DB_PORT"] -U $backupUser -Fc --no-owner --no-privileges $databaseName -f $dumpPlain 2>&1
+        $dumpOutput = & $pgDump -h $kv["DB_HOST"] -p $kv["DB_PORT"] -U $backupUser -Fc --no-owner --no-privileges --enable-row-security $databaseName -f $dumpPlain 2>&1
         $dumpExitCode = $LASTEXITCODE
     } finally {
         Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue

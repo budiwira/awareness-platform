@@ -43,19 +43,29 @@ BACKUP_ENCRYPTION_KEY=$Key
 }
 
 function New-PgDumpStub {
-    param([string]$Path, [ValidateSet("success", "zero", "failure")] [string]$Mode)
+    param([string]$Path, [ValidateSet("success", "zero", "failure", "require-rls", "rls-denial")] [string]$Mode)
 
     $body = @(
         "@echo off",
         "set outfile=",
+        "set rls_enabled=",
         ":loop",
         'if %1x==x goto done',
         'if %1==-f set outfile=%2',
+        'if %1==--enable-row-security set rls_enabled=1',
         "shift",
         "goto loop",
         ":done"
     )
-    if ($Mode -eq "failure") {
+    if ($Mode -eq "require-rls") {
+        $body += 'if not defined rls_enabled exit /b 8'
+        $body += 'echo FAKE_RLS_AWARE_CUSTOM_DUMP_WITH_NONEMPTY_PAYLOAD > %outfile%'
+        $body += "exit /b 0"
+    } elseif ($Mode -eq "rls-denial") {
+        $body += 'if not defined rls_enabled exit /b 8'
+        $body += 'echo ERROR: query would be affected by row-level security policy 1>&2'
+        $body += "exit /b 9"
+    } elseif ($Mode -eq "failure") {
         $body += "exit /b 9"
     } elseif ($Mode -eq "zero") {
         $body += 'type nul > %outfile%'
@@ -93,6 +103,38 @@ Describe "Backup safety artifact contract" {
 }
 
 Describe "Backup execution and retention" {
+    It "passes --enable-row-security and verifies a permitted RLS-aware dump" {
+        $project = Join-Path $TestDrive "project-rls-success"
+        $root = Join-Path $TestDrive "backups-rls-success"
+        New-BackupTestProject -Root $project
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $pgDump = Join-Path $TestDrive "pg_dump_require_rls.cmd"
+        $pgRestore = Join-Path $TestDrive "pg_restore_rls_ok.cmd"
+        New-PgDumpStub -Path $pgDump -Mode require-rls
+        New-PgRestoreStub -Path $pgRestore
+
+        & powershell.exe -NoProfile -File $backupScript -ProjectRoot $project -BackupRoot $root -PgDumpPath $pgDump -PgRestorePath $pgRestore | Out-Null
+        $LASTEXITCODE | Should Be 0
+        @(Get-VerifiedBackupDirectories -BackupRoot $root).Count | Should Be 1
+    }
+
+    It "fails closed when an RLS-aware dump is denied and does not run retention" {
+        $project = Join-Path $TestDrive "project-rls-denied"
+        $root = Join-Path $TestDrive "backups-rls-denied"
+        New-BackupTestProject -Root $project
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $knownGood = New-VerifiedBackupFixture -Root $root -Name "known-good" -Timestamp ([DateTimeOffset]::Now.AddDays(-30))
+        $pgDump = Join-Path $TestDrive "pg_dump_rls_denied.cmd"
+        $pgRestore = Join-Path $TestDrive "pg_restore_rls_unused.cmd"
+        New-PgDumpStub -Path $pgDump -Mode rls-denial
+        New-PgRestoreStub -Path $pgRestore
+
+        & powershell.exe -NoProfile -File $backupScript -ProjectRoot $project -BackupRoot $root -PgDumpPath $pgDump -PgRestorePath $pgRestore | Out-Null
+        $LASTEXITCODE | Should Be 1
+        (Test-Path -LiteralPath $knownGood) | Should Be $true
+        @(Get-ChildItem -LiteralPath $root -Directory).Count | Should Be 1
+    }
+
     It "fails and cleans up when pg_dump exits nonzero" {
         $project = Join-Path $TestDrive "project-fail"
         $root = Join-Path $TestDrive "backups-fail"
