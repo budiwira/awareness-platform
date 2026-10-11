@@ -6,6 +6,7 @@ import BaseAlert from "@/Components/BaseAlert.vue";
 
 const props = defineProps({
     injectStatus: { type: String, required: true },
+    sessionStatus: { type: String, required: true },
     response: { type: Object, default: null },
     injectId: { type: Number, required: true },
     contractVersion: { type: Number, default: 1 },
@@ -39,7 +40,12 @@ function emptyDraft() {
 const isV2 = computed(() => props.contractVersion >= 2);
 const isCreate = computed(() => !serverSnapshot.value);
 const isLocked = computed(() => props.injectStatus === "locked");
-const isActive = computed(() => props.injectStatus === "active");
+const isActive = computed(
+    () =>
+        props.injectStatus === "active" &&
+        props.sessionStatus === "in_progress",
+);
+const isReadOnly = computed(() => isLocked.value || !isActive.value);
 const editableFields = computed(() =>
     isV2.value
         ? [
@@ -333,7 +339,7 @@ defineExpose({
                 hint="Apa keputusan utama tim Anda?"
                 :error="fieldErrors.decision"
                 :rows="4"
-                :disabled="isLocked"
+                :disabled="isReadOnly"
                 required
             />
             <BaseTextarea
@@ -346,7 +352,7 @@ defineExpose({
                 "
                 :error="fieldErrors.rationale"
                 :rows="4"
-                :disabled="isLocked"
+                :disabled="isReadOnly"
                 :required="isV2"
             />
             <BaseTextarea
@@ -359,7 +365,7 @@ defineExpose({
                 "
                 :error="fieldErrors.immediate_actions"
                 :rows="4"
-                :disabled="isLocked"
+                :disabled="isReadOnly"
                 :required="isV2"
             />
             <BaseTextarea
@@ -369,7 +375,7 @@ defineExpose({
                 hint="Tim atau stakeholder mana yang perlu dilibatkan, dan apa yang dibutuhkan?"
                 :error="fieldErrors.coordination_handoff"
                 :rows="4"
-                :disabled="isLocked"
+                :disabled="isReadOnly"
                 required
             />
             <BaseTextarea
@@ -379,7 +385,7 @@ defineExpose({
                 hint="Siapa yang bertanggung jawab atas eksekusi?"
                 :error="fieldErrors.owner"
                 :rows="2"
-                :disabled="isLocked"
+                :disabled="isReadOnly"
             />
             <details class="secondary-fields">
                 <summary>Additional Context</summary>
@@ -389,19 +395,19 @@ defineExpose({
                         label="Eskalasi"
                         :error="fieldErrors.escalation"
                         :rows="3"
-                        :disabled="isLocked"
+                        :disabled="isReadOnly"
                     /><BaseTextarea
                         v-model="draft.unknowns"
                         label="Yang Belum Diketahui"
                         :error="fieldErrors.unknowns"
                         :rows="3"
-                        :disabled="isLocked"
+                        :disabled="isReadOnly"
                     /><BaseTextarea
                         v-model="draft.notes"
                         label="Catatan Tim"
                         :error="fieldErrors.notes"
                         :rows="3"
-                        :disabled="isLocked"
+                        :disabled="isReadOnly"
                     />
                 </div>
             </details>
@@ -434,6 +440,10 @@ defineExpose({
             </div>
             <div v-if="isLocked" class="locked-note">
                 Keputusan terkunci dan tidak dapat diubah.
+            </div>
+            <div v-else-if="isReadOnly" class="locked-note" role="status">
+                Session sedang dijeda. Keputusan dapat dibaca tetapi tidak
+                dapat diubah sampai fasilitator melanjutkan session.
             </div>
         </template>
     </div>

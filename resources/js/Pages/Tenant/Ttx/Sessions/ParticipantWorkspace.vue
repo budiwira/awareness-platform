@@ -42,6 +42,7 @@ const selectedInject = computed(
 );
 const isReady = computed(() => session.value?.status === "ready");
 const isInProgress = computed(() => session.value?.status === "in_progress");
+const isPaused = computed(() => session.value?.status === "paused");
 const isDebrief = computed(() => session.value?.status === "debrief");
 const isCompleted = computed(() => session.value?.status === "completed");
 const statusLabel = computed(
@@ -49,6 +50,7 @@ const statusLabel = computed(
         ({
             ready: "Siap",
             in_progress: "Berlangsung",
+            paused: "Dijeda",
             debrief: "Menunggu Review",
             completed: "Selesai",
         })[session.value?.status] ?? session.value?.status,
@@ -58,6 +60,7 @@ const statusVariant = computed(
         ({
             ready: "info",
             in_progress: "warning",
+            paused: "neutral",
             debrief: "brand",
             completed: "success",
         })[session.value?.status] ?? "neutral",
@@ -421,6 +424,14 @@ onMounted(() => fetchSession());
             </main>
 
             <BaseAlert
+                v-else-if="isPaused"
+                variant="info"
+                title="Session sedang dijeda"
+                >Fasilitator menghentikan eksekusi sementara. Situation update
+                dan keputusan yang sudah ada tetap dapat dibaca, tetapi respons
+                tidak dapat diubah sampai session dilanjutkan.</BaseAlert
+            >
+            <BaseAlert
                 v-else-if="isDebrief"
                 variant="info"
                 title="Exercise menunggu review"
@@ -552,7 +563,10 @@ onMounted(() => fetchSession());
                                     </h2>
                                 </div>
                                 <span
-                                    v-if="selectedInject.status === 'active'"
+                                    v-if="
+                                        isInProgress &&
+                                        selectedInject.status === 'active'
+                                    "
                                     class="editable"
                                     >Dapat diedit</span
                                 >
@@ -561,6 +575,7 @@ onMounted(() => fetchSession());
                                 :key="`${selectedInject.id}-${editorKey}`"
                                 ref="editorRef"
                                 :inject-status="selectedInject.status"
+                                :session-status="session.status"
                                 :inject-id="selectedInject.id"
                                 :response="selectedInject.response"
                                 :contract-version="

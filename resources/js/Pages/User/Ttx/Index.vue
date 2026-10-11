@@ -14,6 +14,7 @@ const statusConfig = {
     draft: { label: "Draft", variant: "neutral" },
     ready: { label: "Siap", variant: "info" },
     in_progress: { label: "Berlangsung", variant: "warning" },
+    paused: { label: "Dijeda", variant: "neutral" },
     debrief: { label: "Debrief", variant: "brand" },
     completed: { label: "Selesai", variant: "success" },
 };

@@ -371,3 +371,63 @@ test.describe('Facilitator Console — Dirty Draft Protection', () => {
     await page.unroute('**/ttx/sessions/*/responses**');
   });
 });
+
+test.describe('Facilitator Console - Pause and Resume', () => {
+  test('pause survives refresh and makes participant response read-only until resume', async ({ page, browser }) => {
+    test.setTimeout(75_000);
+    const sessionId = metadata.pauseSessionId;
+    await page.goto(`/ttx/sessions/${sessionId}/console`);
+    await waitForConsoleLoad(page);
+    await expect(page.locator('.console-header-meta').getByText('Berlangsung')).toBeVisible();
+    await expect(page.getByText('Pertahankan bukti pause resume.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Jeda Session' }).click();
+    await page.getByLabel('Alasan jeda (opsional)').fill('Koordinasi browser QA');
+    const pauseResponse = page.waitForResponse((response) =>
+      response.url().endsWith(`/ttx/sessions/${sessionId}/pause`) && response.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Jeda Session' }).last().click();
+    expect((await pauseResponse).status()).toBe(200);
+
+    await expect(page.locator('.console-header-meta').getByText('Dijeda')).toBeVisible();
+    await expect(page.getByText('Session sedang dijeda')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Lanjutkan Session/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Lanjut ke Inject|Selesaikan Exercise/ })).toHaveCount(0);
+
+    await page.reload();
+    await waitForConsoleLoad(page);
+    await expect(page.locator('.console-header-meta').getByText('Dijeda')).toBeVisible();
+    await expect(page.getByText('Pertahankan bukti pause resume.')).toBeVisible();
+
+    const participantContext = await browser.newContext({
+      baseURL: 'http://127.0.0.1:8001',
+      storageState: { cookies: [], origins: [] },
+    });
+    const participantPage = await participantContext.newPage();
+    await participantPage.goto('/login');
+    await participantPage.getByLabel('Email').fill(metadata.actors.participant);
+    await participantPage.locator('input[type="password"]').fill('password');
+    await participantPage.locator('button[type="submit"]').click();
+    await participantPage.waitForURL('**/dashboard');
+    await participantPage.goto(`/ttx/sessions/${sessionId}/workspace`);
+    await expect(participantPage.getByText('Session sedang dijeda')).toBeVisible();
+    await expect(participantPage.getByText('Pertahankan bukti pause resume.')).toBeVisible();
+    await expect(participantPage.getByRole('button', { name: 'Edit Keputusan Tim' })).toHaveCount(0);
+    await expect(participantPage.getByRole('button', { name: /Kirim Keputusan|Perbarui Keputusan/ })).toHaveCount(0);
+
+    const resumeResponse = page.waitForResponse((response) =>
+      response.url().endsWith(`/ttx/sessions/${sessionId}/resume`) && response.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: /Lanjutkan Session/ }).click();
+    expect((await resumeResponse).status()).toBe(200);
+    await expect(page.locator('.console-header-meta').getByText('Berlangsung')).toBeVisible();
+    await expect(page.getByText('Pertahankan bukti pause resume.')).toBeVisible();
+
+    await participantPage.reload();
+    await expect(participantPage.getByText('Session sedang dijeda')).toHaveCount(0);
+    await expect(participantPage.getByRole('button', { name: 'Edit Keputusan Tim' })).toBeVisible();
+    await participantPage.getByRole('button', { name: 'Edit Keputusan Tim' }).click();
+    await expect(participantPage.getByLabel('Keputusan Tim')).toBeEnabled();
+    await participantContext.close();
+  });
+});

@@ -77,6 +77,9 @@ test.describe.serial('TTX-2 runtime authority and entitlement browser contract',
     await page.goto(path);
     await expect(page.locator('.console-header')).toBeVisible();
     await expect(page.getByText('Konten historis TTX-1')).toBeVisible();
+    await page.getByRole('button', { name: 'Jeda Session' }).click();
+    await page.getByRole('button', { name: 'Jeda Session' }).last().click();
+    await expect(page.getByText('Session sedang dijeda')).toBeVisible();
 
     setEntitlement('removed');
     await page.goto(path);
@@ -88,6 +91,9 @@ test.describe.serial('TTX-2 runtime authority and entitlement browser contract',
     await page.goto(path);
     await expect(page.locator('.console-header')).toBeVisible();
     await expect(page.getByText('Konten historis TTX-1')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Lanjutkan Session/ })).toBeVisible();
+    await page.getByRole('button', { name: /Lanjutkan Session/ }).click();
+    await expect(page.locator('.console-header-meta').getByText('Berlangsung')).toBeVisible();
     expect(errors).toEqual([]);
   });
 

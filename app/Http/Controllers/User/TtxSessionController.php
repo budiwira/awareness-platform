@@ -76,6 +76,7 @@ class TtxSessionController extends Controller
         return match ($status) {
             'ready' => 'Buka Briefing',
             'in_progress' => 'Lanjutkan Exercise',
+            'paused' => 'Lihat Session Dijeda',
             'debrief' => 'Exercise Menunggu Review',
             'completed' => 'Lihat Hasil',
             default => 'Menunggu',

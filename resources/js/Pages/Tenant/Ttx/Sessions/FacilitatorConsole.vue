@@ -24,10 +24,14 @@ const loading = ref(true);
 const refreshing = ref(false);
 const starting = ref(false);
 const advancing = ref(false);
+const pausing = ref(false);
+const resuming = ref(false);
 const error = ref(null);
 const accessDeniedError = ref(null);
 const selectedInjectId = ref(null);
 const showAdvanceWarning = ref(false);
+const showPauseModal = ref(false);
+const pauseReason = ref("");
 
 // --- Computed ---
 const sortedInjects = computed(() => {
@@ -52,6 +56,7 @@ const statusLabel = computed(() => {
         draft: "Draft",
         ready: "Siap",
         in_progress: "Berlangsung",
+        paused: "Dijeda",
         debrief: "Debrief",
         completed: "Selesai",
     };
@@ -63,6 +68,7 @@ const statusVariant = computed(() => {
         draft: "neutral",
         ready: "info",
         in_progress: "warning",
+        paused: "neutral",
         debrief: "brand",
         completed: "success",
     };
@@ -73,6 +79,7 @@ const statusVariant = computed(() => {
 const isReady = computed(() => session.value?.status === "ready");
 const isDraft = computed(() => session.value?.status === "draft");
 const isInProgress = computed(() => session.value?.status === "in_progress");
+const isPaused = computed(() => session.value?.status === "paused");
 const isDebrief = computed(() => session.value?.status === "debrief");
 const isCompleted = computed(() => session.value?.status === "completed");
 
@@ -225,6 +232,54 @@ const handleAdvance = () => {
     performAdvance();
 };
 
+const performPause = async () => {
+    if (pausing.value || refreshing.value || !isInProgress.value) return;
+    pausing.value = true;
+    try {
+        await axios.post(route("tenant.ttx.sessions.pause", props.sessionId), {
+            reason: pauseReason.value,
+        });
+        showPauseModal.value = false;
+        pauseReason.value = "";
+        toast.success("Session berhasil dijeda.");
+        await fetchSession(true);
+    } catch (err) {
+        const status = err.response?.status;
+        const msg = err.response?.data?.message ?? "Gagal menjeda session.";
+        if (status === 403) {
+            accessDeniedError.value =
+                "Anda tidak memiliki izin untuk melakukan tindakan ini.";
+        } else {
+            toast.error(msg);
+        }
+        if (status === 409 || status === 422) await fetchSession(true);
+    } finally {
+        pausing.value = false;
+    }
+};
+
+const performResume = async () => {
+    if (resuming.value || refreshing.value || !isPaused.value) return;
+    resuming.value = true;
+    try {
+        await axios.post(route("tenant.ttx.sessions.resume", props.sessionId));
+        toast.success("Session berhasil dilanjutkan.");
+        await fetchSession(true);
+    } catch (err) {
+        const status = err.response?.status;
+        const msg = err.response?.data?.message ?? "Gagal melanjutkan session.";
+        if (status === 403) {
+            accessDeniedError.value =
+                "Anda tidak memiliki izin untuk melakukan tindakan ini.";
+        } else {
+            toast.error(msg);
+        }
+        if (status === 409 || status === 422) await fetchSession(true);
+    } finally {
+        resuming.value = false;
+    }
+};
+
 // --- Data Fetching ---
 const fetchSession = async (isRefresh = false) => {
     if (isRefresh) {
@@ -372,12 +427,32 @@ onMounted(() => fetchSession());
                         <BaseBadge variant="brand">Fasilitator</BaseBadge>
                     </div>
                 </div>
-                <BaseButton
-                    variant="secondary"
-                    size="sm"
-                    :loading="refreshing"
-                    @click="handleRefresh"
-                >
+                <div class="console-header-actions">
+                    <BaseButton
+                        v-if="isInProgress"
+                        variant="secondary"
+                        size="sm"
+                        :disabled="pausing || refreshing"
+                        @click="showPauseModal = true"
+                    >
+                        Jeda Session
+                    </BaseButton>
+                    <BaseButton
+                        v-if="isPaused"
+                        variant="primary"
+                        size="sm"
+                        :loading="resuming"
+                        :disabled="resuming || refreshing"
+                        @click="performResume"
+                    >
+                        {{ resuming ? "Melanjutkan..." : "Lanjutkan Session" }}
+                    </BaseButton>
+                    <BaseButton
+                        variant="secondary"
+                        size="sm"
+                        :loading="refreshing"
+                        @click="handleRefresh"
+                    >
                     <svg
                         class="h-4 w-4"
                         aria-hidden="true"
@@ -393,7 +468,8 @@ onMounted(() => fetchSession());
                         />
                     </svg>
                     Segarkan
-                </BaseButton>
+                    </BaseButton>
+                </div>
             </div>
 
             <!-- Access denied state (mutation 403) -->
@@ -415,6 +491,17 @@ onMounted(() => fetchSession());
             >
                 Persiapan sesi harus diselesaikan terlebih dahulu oleh Tenant
                 Admin sebelum exercise dapat dimulai.
+            </BaseAlert>
+
+            <BaseAlert
+                v-if="isPaused"
+                variant="info"
+                title="Session sedang dijeda"
+                class="mb-6"
+            >
+                Eksekusi session dihentikan sementara. Respons dan progresi
+                tidak tersedia, sementara seluruh bukti yang sudah terkumpul
+                tetap dipertahankan. Pilih Lanjutkan Session saat tim siap.
             </BaseAlert>
 
             <!-- READY state: Start action -->
@@ -849,6 +936,50 @@ onMounted(() => fetchSession());
                 </div>
             </div>
         </Modal>
+        <Modal
+            :show="showPauseModal"
+            max-width="md"
+            @close="!pausing && (showPauseModal = false)"
+        >
+            <form class="advance-modal" @submit.prevent="performPause">
+                <h2 class="font-display text-xl font-bold t-ink">
+                    Jeda session sementara?
+                </h2>
+                <p class="mt-3 t-muted">
+                    Inject aktif dan seluruh bukti tetap dipertahankan. Peserta
+                    tidak dapat mengubah respons sampai session dilanjutkan.
+                </p>
+                <label class="pause-reason-label" for="pause-reason">
+                    Alasan jeda <span class="t-muted">(opsional)</span>
+                </label>
+                <textarea
+                    id="pause-reason"
+                    v-model="pauseReason"
+                    class="input pause-reason"
+                    maxlength="1000"
+                    rows="4"
+                    :disabled="pausing"
+                ></textarea>
+                <div class="advance-modal-actions">
+                    <BaseButton
+                        type="button"
+                        variant="secondary"
+                        :disabled="pausing"
+                        @click="showPauseModal = false"
+                    >
+                        Batal
+                    </BaseButton>
+                    <BaseButton
+                        type="submit"
+                        variant="primary"
+                        :loading="pausing"
+                        :disabled="pausing"
+                    >
+                        {{ pausing ? "Menjeda..." : "Jeda Session" }}
+                    </BaseButton>
+                </div>
+            </form>
+        </Modal>
     </AppLayout>
 </template>
 
@@ -861,6 +992,24 @@ onMounted(() => fetchSession());
     gap: var(--sp-4);
     margin-bottom: var(--sp-6);
     flex-wrap: wrap;
+}
+.console-header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+}
+.pause-reason-label {
+    display: block;
+    margin-top: var(--sp-5);
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+.pause-reason {
+    width: 100%;
+    margin-top: var(--sp-2);
+    resize: vertical;
 }
 
 .console-header-main {

@@ -689,3 +689,40 @@ test.describe('Facilitator Console - Mutation 403 Access Denied', () => {
     ).toHaveCount(0);
   });
 });
+
+test('paused console is responsive, theme-safe, keyboard reachable, and axe clean', async ({ page }) => {
+  const sessionId = metadata.pauseSessionId;
+  await page.goto(`/ttx/sessions/${sessionId}/console`);
+  await waitForConsoleLoad(page);
+  if (await page.getByRole('button', { name: 'Jeda Session' }).isVisible()) {
+    await page.getByRole('button', { name: 'Jeda Session' }).click();
+    await page.getByRole('button', { name: 'Jeda Session' }).last().click();
+  }
+  await expect(page.getByText('Session sedang dijeda')).toBeVisible();
+
+  for (const viewport of viewports) {
+    for (const theme of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.evaluate((selectedTheme) => localStorage.setItem('theme', selectedTheme), theme);
+      await page.reload();
+      await waitForConsoleLoad(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('.console-header-meta').getByText('Dijeda')).toBeVisible();
+      await expect(page.getByText('Session sedang dijeda')).toBeVisible();
+      await expect(page.getByRole('button', { name: /Lanjutkan Session/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /Lanjut ke Inject|Selesaikan Exercise/ })).toHaveCount(0);
+      await assertNoHorizontalOverflow(page);
+
+      const resumeButton = page.getByRole('button', { name: /Lanjutkan Session/ });
+      await resumeButton.focus();
+      await expect(resumeButton).toBeFocused();
+      expect(await resumeButton.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+      expect(results.violations.filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')).toEqual([]);
+    }
+  }
+
+  await page.getByRole('button', { name: /Lanjutkan Session/ }).click();
+  await expect(page.locator('.console-header-meta').getByText('Berlangsung')).toBeVisible();
+});

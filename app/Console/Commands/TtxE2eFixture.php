@@ -296,6 +296,23 @@ class TtxE2eFixture extends Command
 
         $this->info("Dirty session created: id={$dirtySession->id}, locked={$dirtyFirstInject->id}, active={$dirtyActiveInject->id}");
 
+        // Dedicated pause/resume flow, independent from progression fixtures.
+        $pauseSession = $service->create($facilitator, $exercise, 'E2E Pause Resume Session');
+        $pauseTeam = $service->createTeam($facilitator, $pauseSession, 'Pause Response Team');
+        $service->updateTeamResponsibilities($facilitator, $pauseSession, $pauseTeam->id, 'Preserve evidence through an operational pause.');
+        $service->assignParticipant($facilitator, $pauseSession, $participant, $pauseTeam);
+        $pauseSession = $service->markReady($facilitator, $pauseSession);
+        $pauseSession = $service->start($facilitator, $pauseSession);
+        $pauseActiveInject = $pauseSession->injects()->where('status', TtxSessionInjectStatus::Active)->firstOrFail();
+        $service->storeResponse($participant, $pauseSession, $pauseActiveInject->id, [
+            'decision' => 'Pertahankan bukti pause resume.',
+            'rationale' => 'Jeda operasional tidak boleh mengubah bukti.',
+            'owner' => 'Security',
+            'immediate_actions' => 'Tunggu arahan fasilitator.',
+            'coordination_handoff' => 'Security berkoordinasi dengan fasilitator.',
+        ]);
+        $this->info("Pause session created: id={$pauseSession->id}, active={$pauseActiveInject->id}");
+
         // ── SESSION D: HISTORICAL DIRTY RICH CONTENT ─────────────
         // Bypass model mutators deliberately to reproduce historical content
         // written before the TTX-specific sanitizer existed.
@@ -389,6 +406,8 @@ class TtxE2eFixture extends Command
             'readySessionId' => (int) $readySession->id,
             'conflictSessionId' => (int) $conflictSession->id,
             'dirtySessionId' => (int) $dirtySession->id,
+            'pauseSessionId' => (int) $pauseSession->id,
+            'pauseActiveInjectId' => (int) $pauseActiveInject->id,
             'securitySessionId' => (int) $securitySession->id,
             'completedSessionId' => (int) $completedSession->id,
             'legacyExerciseId' => (int) $legacyExercise->id,
