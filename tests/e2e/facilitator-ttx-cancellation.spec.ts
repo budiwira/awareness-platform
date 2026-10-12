@@ -111,6 +111,7 @@ test.describe.serial('TTX-4B cancellation browser contract', () => {
     const finalizeDialog = page.getByRole('dialog');
     await expect(finalizeDialog.getByRole('heading', { name: 'Selesaikan sesi ini?' })).toBeVisible();
     await expect(finalizeDialog.getByRole('button', { name: 'Kembali' })).toBeFocused();
+    await expect.poll(() => finalizeDialog.locator('.finalize-modal').evaluate((element) => getComputedStyle(element.parentElement!).opacity)).toBe('1');
     expect(await seriousAxeViolations(page)).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(finalizeTrigger).toBeFocused();
