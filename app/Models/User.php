@@ -135,6 +135,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(TtxScore::class);
     }
 
+    /** @return HasMany<TtxSessionFacilitator, $this> */
+    public function ttxFacilitatorMemberships(): HasMany
+    {
+        return $this->hasMany(TtxSessionFacilitator::class);
+    }
+
     /**
      * @return HasMany<ModuleAssignment, $this>
      */

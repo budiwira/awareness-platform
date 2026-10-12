@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\CancelTtxSessionRequest;
+use App\Http\Requests\Tenant\RemoveTtxSessionFacilitatorRequest;
+use App\Http\Requests\Tenant\StoreTtxSessionFacilitatorRequest;
 use App\Models\TtxActionItem;
 use App\Models\TtxExercise;
 use App\Models\TtxPlaybook;
@@ -95,6 +97,24 @@ class TtxSessionController extends Controller
             'Tenant/Ttx/Sessions/Prepare',
             $service->preparationReadModel($request->user(), $session)
         );
+    }
+
+    public function storeFacilitator(StoreTtxSessionFacilitatorRequest $request, TtxSession $session, TtxSessionService $service)
+    {
+        Gate::authorize('manageFacilitators', $session);
+        $this->requireActiveTtxEntitlement($request);
+        $service->addCoFacilitator($request->user(), $session, (int) $request->validated('user_id'));
+
+        return response()->json($service->preparationReadModel($request->user(), $session->fresh()), 201);
+    }
+
+    public function removeFacilitator(RemoveTtxSessionFacilitatorRequest $request, TtxSession $session, int $user, TtxSessionService $service)
+    {
+        Gate::authorize('manageFacilitators', $session);
+        $this->requireActiveTtxEntitlement($request);
+        $service->removeCoFacilitator($request->user(), $session, $user);
+
+        return response()->json($service->preparationReadModel($request->user(), $session->fresh()));
     }
 
     public function assign(Request $request, TtxSession $session, TtxSessionService $service)

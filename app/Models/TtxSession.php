@@ -109,6 +109,12 @@ class TtxSession extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return HasMany<TtxSessionFacilitator, $this> */
+    public function facilitatorMemberships(): HasMany
+    {
+        return $this->hasMany(TtxSessionFacilitator::class, 'ttx_session_id');
+    }
+
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by')->withTrashed();

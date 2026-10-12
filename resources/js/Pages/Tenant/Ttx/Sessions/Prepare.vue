@@ -15,11 +15,13 @@ const props = defineProps({
     relevant_playbook_phase_keys: Array,
     inject_count: Number,
     facilitator: Object,
+    co_facilitators: Array,
     participants: Array,
     teams: Array,
     readiness: Object,
     permissions: Object,
     assignable_users: Array,
+    facilitator_candidates: Array,
     can_open_console: Boolean,
 });
 const state = ref({ ...props });
@@ -29,6 +31,7 @@ const notice = ref("");
 const showCancellation = ref(false);
 const teamForm = ref({ name: "", description: "" });
 const participantForm = ref({ user_id: "", team_id: "" });
+const facilitatorForm = ref({ user_id: "" });
 const responsibilityDrafts = ref(
     Object.fromEntries(
         props.teams.map((team) => [team.id, team.responsibilities ?? ""]),
@@ -263,6 +266,13 @@ async function addTeam() {
     )
         teamForm.value = { name: "", description: "" };
 }
+async function addFacilitator() {
+    if (await mutate("post", route("tenant.ttx.sessions.facilitators.store", state.value.session.id), facilitatorForm.value, "Co-facilitator ditambahkan.")) {
+        facilitatorForm.value.user_id = "";
+    }
+}
+const removeFacilitator = (userId) =>
+    mutate("delete", route("tenant.ttx.sessions.facilitators.destroy", [state.value.session.id, userId]), {}, "Co-facilitator dihapus.");
 async function assignParticipant() {
     if (
         await mutate(
@@ -460,8 +470,32 @@ const cancellationCompleted = () =>
                 </p>
             </section>
 
+            <section class="prepare-section" aria-labelledby="facilitators-heading">
+                <p class="section-number">04 / Facilitators</p>
+                <h2 id="facilitators-heading" class="section-title">Fasilitator Session</h2>
+                <p class="narrative">Fasilitator utama tetap menjadi pemilik Session. Co-facilitator membantu persiapan dan pelaksanaan tanpa memperoleh hak mengelola fasilitator atau membatalkan Session.</p>
+                <div class="facilitator-list">
+                    <div class="facilitator-row">
+                        <span><strong>{{ state.facilitator?.name }}</strong><small>Fasilitator utama</small></span>
+                    </div>
+                    <div v-for="member in state.co_facilitators" :key="member.id" class="facilitator-row">
+                        <span><strong>{{ member.name }}</strong><small>Co-facilitator</small></span>
+                        <button v-if="state.permissions.can_manage_facilitators" type="button" class="btn btn-secondary" :disabled="busy" @click="removeFacilitator(member.id)">{{ busy ? "Memproses..." : "Hapus" }}</button>
+                    </div>
+                    <p v-if="!state.co_facilitators.length" class="message">Belum ada co-facilitator.</p>
+                </div>
+                <form v-if="state.permissions.can_manage_facilitators" class="compact-form facilitator-form" @submit.prevent="addFacilitator">
+                    <label for="cofacilitator-user">Tambah Co-facilitator</label>
+                    <select id="cofacilitator-user" v-model="facilitatorForm.user_id" class="input" required :disabled="busy">
+                        <option disabled value="">Pilih Tenant Admin aktif</option>
+                        <option v-for="candidate in state.facilitator_candidates" :key="candidate.id" :value="candidate.id">{{ candidate.name }}</option>
+                    </select>
+                    <button class="btn btn-primary" :disabled="busy || !facilitatorForm.user_id">{{ busy ? "Memproses..." : "Tambahkan Co-facilitator" }}</button>
+                </form>
+            </section>
+
             <section class="prepare-section" aria-labelledby="teams-heading">
-                <p class="section-number">04 / Teams & Participants</p>
+                <p class="section-number">05 / Teams & Participants</p>
                 <h2 id="teams-heading" class="section-title">
                     Susunan exercise
                 </h2>
@@ -583,7 +617,7 @@ const cancellationCompleted = () =>
                 class="prepare-section"
                 aria-labelledby="ownership-heading"
             >
-                <p class="section-number">05 / Responsibility Ownership</p>
+                <p class="section-number">06 / Responsibility Ownership</p>
                 <h2 id="ownership-heading" class="section-title">
                     Pemilik area respons
                 </h2>
@@ -689,7 +723,7 @@ const cancellationCompleted = () =>
             </section>
 
             <section class="prepare-section" aria-labelledby="notes-heading">
-                <p class="section-number">06 / Optional Preparation Notes</p>
+                <p class="section-number">07 / Optional Preparation Notes</p>
                 <h2 id="notes-heading" class="section-title">
                     Catatan persiapan
                 </h2>
@@ -727,7 +761,7 @@ const cancellationCompleted = () =>
                 class="prepare-section"
                 aria-labelledby="readiness-heading"
             >
-                <p class="section-number">07 / Readiness</p>
+                <p class="section-number">08 / Readiness</p>
                 <h2 id="readiness-heading" class="section-title">
                     Pemeriksaan operasional
                 </h2>
@@ -763,7 +797,7 @@ const cancellationCompleted = () =>
 
             <section class="start-section">
                 <div>
-                    <p class="section-number">08 / Start</p>
+                    <p class="section-number">09 / Start</p>
                     <h2 class="section-title">
                         {{
                             state.session.status === "draft"
@@ -773,7 +807,7 @@ const cancellationCompleted = () =>
                     </h2>
                 </div>
                 <button
-                    v-if="state.session.status === 'draft'"
+                    v-if="state.session.status === 'draft' && state.permissions.can_cancel"
                     type="button"
                     class="btn btn-secondary"
                     :disabled="busy"
@@ -988,6 +1022,30 @@ const cancellationCompleted = () =>
 .compact-form .btn {
     justify-self: start;
 }
+.facilitator-list {
+    display: grid;
+    gap: var(--sp-3);
+    max-width: 48rem;
+    margin-top: var(--sp-5);
+}
+.facilitator-row {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface-2);
+}
+.facilitator-row span,
+.facilitator-row small {
+    display: block;
+}
+.facilitator-row strong { color: var(--ink); }
+.facilitator-row small { margin-top: var(--sp-1); color: var(--muted); }
+.facilitator-form { max-width: 32rem; margin-top: var(--sp-5); }
 .ownership-table-wrap {
     margin-top: var(--sp-5);
     overflow-x: auto;

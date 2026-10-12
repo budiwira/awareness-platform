@@ -12,6 +12,7 @@ use App\Models\TtxExercise;
 use App\Models\TtxPlaybook;
 use App\Models\TtxSession;
 use App\Models\TtxSessionEvaluation;
+use App\Models\TtxSessionFacilitator;
 use App\Models\TtxSessionInject;
 use App\Models\TtxSessionParticipant;
 use App\Models\TtxSessionResponse;
@@ -89,8 +90,9 @@ class TtxSessionService
     {
         $this->assertPreparationActor($actor, $session);
 
-        return DB::transaction(function () use ($session, $name, $description) {
+        return DB::transaction(function () use ($actor, $session, $name, $description) {
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertPreparationActor($actor, $lockedSession);
             abort_unless($lockedSession->status === TtxSessionStatus::Draft, 409, 'Tim hanya dapat diubah saat sesi masih draft.');
             $team = TtxSessionTeam::forceCreate([
                 'tenant_id' => $lockedSession->tenant_id,
@@ -108,8 +110,9 @@ class TtxSessionService
     {
         $this->assertPreparationActor($actor, $session);
 
-        return DB::transaction(function () use ($session, $teamId, $responsibilities) {
+        return DB::transaction(function () use ($actor, $session, $teamId, $responsibilities) {
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertPreparationActor($actor, $lockedSession);
             abort_unless($lockedSession->status === TtxSessionStatus::Draft, 409, 'Tanggung jawab tim hanya dapat diubah saat sesi masih draft.');
             $team = $lockedSession->teams()
                 ->where('tenant_id', $lockedSession->tenant_id)
@@ -126,8 +129,9 @@ class TtxSessionService
     {
         $this->assertPreparationActor($actor, $session);
 
-        return DB::transaction(function () use ($session, $teamId, $phaseKey, $role) {
+        return DB::transaction(function () use ($actor, $session, $teamId, $phaseKey, $role) {
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertPreparationActor($actor, $lockedSession);
             abort_unless($lockedSession->status === TtxSessionStatus::Draft, 409, 'Ownership tanggung jawab hanya dapat diubah saat sesi masih draft.');
             abort_unless(in_array($role, ['primary', 'support'], true), 422, 'Role tanggung jawab tidak valid.');
             abort_unless(in_array($phaseKey, PlaybookPhaseStructure::keysFromSnapshot($lockedSession->playbook_snapshot), true), 422, 'Playbook phase tidak tersedia pada snapshot sesi.');
@@ -170,8 +174,9 @@ class TtxSessionService
     {
         $this->assertPreparationActor($actor, $session);
 
-        return DB::transaction(function () use ($session, $assignmentId, $role, $teamId) {
+        return DB::transaction(function () use ($actor, $session, $assignmentId, $role, $teamId) {
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertPreparationActor($actor, $lockedSession);
             abort_unless($lockedSession->status === TtxSessionStatus::Draft, 409, 'Ownership tanggung jawab hanya dapat diubah saat sesi masih draft.');
             abort_unless(in_array($role, ['primary', 'support'], true), 422, 'Role tanggung jawab tidak valid.');
             $assignment = $lockedSession->responsibilityAssignments()->lockForUpdate()->findOrFail($assignmentId);
@@ -224,8 +229,9 @@ class TtxSessionService
     {
         $this->assertPreparationActor($actor, $session);
 
-        DB::transaction(function () use ($session, $assignmentId) {
+        DB::transaction(function () use ($actor, $session, $assignmentId) {
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertPreparationActor($actor, $lockedSession);
             abort_unless($lockedSession->status === TtxSessionStatus::Draft, 409, 'Ownership tanggung jawab hanya dapat diubah saat sesi masih draft.');
             $assignment = $lockedSession->responsibilityAssignments()->lockForUpdate()->findOrFail($assignmentId);
             $context = [
@@ -243,8 +249,9 @@ class TtxSessionService
     {
         $this->assertPreparationActor($actor, $session);
 
-        DB::transaction(function () use ($session, $teamId) {
+        DB::transaction(function () use ($actor, $session, $teamId) {
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertPreparationActor($actor, $lockedSession);
             abort_unless($lockedSession->status === TtxSessionStatus::Draft, 409, 'Tim hanya dapat diubah saat sesi masih draft.');
             $team = $lockedSession->teams()->lockForUpdate()->findOrFail($teamId);
             abort_if($team->participants()->exists(), 409, 'Tim yang masih memiliki peserta tidak dapat dihapus.');
@@ -259,8 +266,9 @@ class TtxSessionService
         $this->assertPreparationActor($actor, $session);
         abort_unless($participant->is_active && $participant->isUser() && $participant->tenant_id === $session->tenant_id, 403);
 
-        return DB::transaction(function () use ($session, $participant, $team) {
+        return DB::transaction(function () use ($actor, $session, $participant, $team) {
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $this->assertPreparationActor($actor, $lockedSession);
             abort_unless($lockedSession->status === TtxSessionStatus::Draft, 409, 'Peserta hanya dapat diubah saat sesi masih draft.');
             $lockedTeam = TtxSessionTeam::query()
                 ->where('tenant_id', $lockedSession->tenant_id)
@@ -317,7 +325,9 @@ class TtxSessionService
 
         return TtxSession::query()
             ->where('tenant_id', $actor->tenant_id)
-            ->where('created_by', $actor->id)
+            ->where(fn ($query) => $query
+                ->where('created_by', $actor->id)
+                ->orWhereHas('facilitatorMemberships', fn ($membership) => $membership->where('user_id', $actor->id)))
             ->with(['facilitator:id,name', 'participants', 'teams'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -369,7 +379,7 @@ class TtxSessionService
     {
         $this->assertPreparationActor($actor, $session);
 
-        $session->loadMissing(['facilitator:id,name,role,is_active,tenant_id', 'teams.participants.user:id,name,role,is_active,tenant_id', 'teams.responsibilityAssignments', 'participants.user:id,name,role,is_active,tenant_id', 'injects', 'responsibilityAssignments']);
+        $session->loadMissing(['facilitator:id,name,role,is_active,tenant_id', 'facilitatorMemberships.user:id,name,role,is_active,tenant_id', 'teams.participants.user:id,name,role,is_active,tenant_id', 'teams.responsibilityAssignments', 'participants.user:id,name,role,is_active,tenant_id', 'injects', 'responsibilityAssignments']);
 
         // Preparation receives an allowlisted historical context, never the
         // complete snapshot or inject content.
@@ -384,6 +394,8 @@ class TtxSessionService
         $canManageRoster = Gate::forUser($actor)->allows('assign', $session);
         $canMarkReady = $readiness['can_mark_ready'];
         $canOpenConsole = Gate::forUser($actor)->allows('facilitate', $session);
+        $canManageFacilitators = Gate::forUser($actor)->allows('manageFacilitators', $session)
+            && in_array($session->status, [TtxSessionStatus::Draft, TtxSessionStatus::Ready], true);
 
         return [
             'session' => [
@@ -404,6 +416,10 @@ class TtxSessionService
                 'id' => $session->facilitator->id,
                 'name' => $session->facilitator->name,
             ] : null,
+            'co_facilitators' => $session->facilitatorMemberships->map(fn (TtxSessionFacilitator $membership) => [
+                'id' => $membership->user_id,
+                'name' => $membership->user?->name,
+            ])->values()->all(),
             'participants' => $session->participants
                 ->map(fn ($p) => [
                     'id' => $p->user_id,
@@ -432,6 +448,8 @@ class TtxSessionService
                 'can_manage_roster' => $canManageRoster,
                 'can_mark_ready' => $canMarkReady,
                 'can_open_console' => $canOpenConsole,
+                'can_manage_facilitators' => $canManageFacilitators,
+                'can_cancel' => Gate::forUser($actor)->allows('cancel', $session),
             ],
             'can_assign' => $canManageRoster,
             'assignable_users' => User::query()
@@ -441,9 +459,80 @@ class TtxSessionService
                 ->whereNotIn('id', $session->participants->pluck('user_id'))
                 ->orderBy('name')->orderBy('id')->get(['id', 'name'])
                 ->map(fn ($user) => ['id' => $user->id, 'name' => $user->name])->all(),
+            'facilitator_candidates' => $canManageFacilitators ? User::query()
+                ->where('tenant_id', $session->tenant_id)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->where('role', 'tenant_admin')
+                ->whereKeyNot($session->created_by)
+                ->whereNotIn('id', $session->facilitatorMemberships->pluck('user_id'))
+                ->orderBy('name')->orderBy('id')->get(['id', 'name'])
+                ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name])->all() : [],
             // Mirrors TtxSessionPolicy::facilitate: only the creator Tenant Admin.
             'can_open_console' => $canOpenConsole,
         ];
+    }
+
+    public function addCoFacilitator(User $actor, TtxSession $session, int $userId): TtxSessionFacilitator
+    {
+        abort_unless(Gate::forUser($actor)->allows('manageFacilitators', $session), 403);
+
+        return DB::transaction(function () use ($actor, $session, $userId) {
+            $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            abort_unless(Gate::forUser($actor)->allows('manageFacilitators', $lockedSession), 403);
+            app(TtxSessionAccessService::class)->authorizeMutation($actor);
+            $this->assertMembershipMutable($lockedSession);
+
+            $candidate = User::withTrashed()->whereKey($userId)->lockForUpdate()->first();
+            if ($candidate === null || $candidate->deleted_at !== null || ! $candidate->is_active
+                || ! $candidate->isTenantAdmin() || $candidate->tenant_id !== $lockedSession->tenant_id
+                || $candidate->id === $lockedSession->created_by) {
+                throw ValidationException::withMessages(['user_id' => 'Co-facilitator tidak memenuhi syarat.']);
+            }
+            if ($lockedSession->facilitatorMemberships()->where('user_id', $candidate->id)->exists()) {
+                throw ValidationException::withMessages(['user_id' => 'Pengguna sudah menjadi co-facilitator.']);
+            }
+
+            try {
+                $membership = TtxSessionFacilitator::create([
+                    'tenant_id' => $lockedSession->tenant_id,
+                    'ttx_session_id' => $lockedSession->id,
+                    'user_id' => $candidate->id,
+                    'assigned_by' => $actor->id,
+                    'assigned_at' => now(),
+                ]);
+            } catch (QueryException $exception) {
+                if (str_contains($exception->getMessage(), 'ttx_session_facilitators_session_user_unique')) {
+                    throw ValidationException::withMessages(['user_id' => 'Pengguna sudah menjadi co-facilitator.']);
+                }
+                throw $exception;
+            }
+            Audit::log('ttx.cofacilitator_added', $membership, ['session_id' => $lockedSession->id, 'user_id' => $candidate->id]);
+
+            return $membership;
+        });
+    }
+
+    public function removeCoFacilitator(User $actor, TtxSession $session, int $userId): void
+    {
+        abort_unless(Gate::forUser($actor)->allows('manageFacilitators', $session), 403);
+
+        DB::transaction(function () use ($actor, $session, $userId) {
+            $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            abort_unless(Gate::forUser($actor)->allows('manageFacilitators', $lockedSession), 403);
+            app(TtxSessionAccessService::class)->authorizeMutation($actor);
+            $this->assertMembershipMutable($lockedSession);
+            $membership = $lockedSession->facilitatorMemberships()->where('user_id', $userId)->lockForUpdate()->firstOrFail();
+            $membership->delete();
+            Audit::log('ttx.cofacilitator_removed', $membership, ['session_id' => $lockedSession->id, 'user_id' => $userId]);
+        });
+    }
+
+    private function assertMembershipMutable(TtxSession $session): void
+    {
+        if (! in_array($session->status, [TtxSessionStatus::Draft, TtxSessionStatus::Ready], true)) {
+            throw ValidationException::withMessages(['session' => 'Co-facilitator hanya dapat diubah saat sesi draft atau ready.']);
+        }
     }
 
     public function markReady(User $actor, TtxSession $session): TtxSession
@@ -724,11 +813,11 @@ class TtxSessionService
 
     public function cancel(User $actor, TtxSession $session, string $reason): TtxSession
     {
-        $this->assertRuntimeActor($actor, $session);
+        $this->assertCreatorActor($actor, $session);
 
         return DB::transaction(function () use ($actor, $session, $reason) {
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
-            $this->assertRuntimeActor($actor, $lockedSession);
+            $this->assertCreatorActor($actor, $lockedSession);
             app(TtxSessionAccessService::class)->authorizeMutation($actor);
 
             if (! in_array($lockedSession->status, [
@@ -1418,7 +1507,8 @@ class TtxSessionService
             $actor->is_active
             && $actor->isTenantAdmin()
             && $actor->tenant_id === $session->tenant_id
-            && $session->created_by === $actor->id,
+            && ($session->created_by === $actor->id
+                || $session->facilitatorMemberships()->where('user_id', $actor->id)->exists()),
             403
         );
     }
@@ -1428,6 +1518,17 @@ class TtxSessionService
         abort_unless(
             $actor->is_active
             && $actor->isTenantAdmin()
+            && $actor->tenant_id === $session->tenant_id
+            && ($session->created_by === $actor->id
+                || $session->facilitatorMemberships()->where('user_id', $actor->id)->exists()),
+            403
+        );
+    }
+
+    private function assertCreatorActor(User $actor, TtxSession $session): void
+    {
+        abort_unless(
+            $actor->is_active && $actor->isTenantAdmin()
             && $actor->tenant_id === $session->tenant_id
             && $session->created_by === $actor->id,
             403

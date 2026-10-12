@@ -379,6 +379,8 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
 
     Route::prefix('tenant')->name('tenant.')->group(function () {
         Route::post('/ttx/sessions/{session}/participants', [TenantTtxSessionController::class, 'assign'])->name('ttx.sessions.participants.store');
+        Route::post('/ttx/sessions/{session}/facilitators', [TenantTtxSessionController::class, 'storeFacilitator'])->name('ttx.sessions.facilitators.store');
+        Route::delete('/ttx/sessions/{session}/facilitators/{user}', [TenantTtxSessionController::class, 'removeFacilitator'])->whereNumber('user')->name('ttx.sessions.facilitators.destroy');
         Route::delete('/ttx/sessions/{session}/participants/{participant}', [TenantTtxSessionController::class, 'remove'])->whereNumber('participant')->name('ttx.sessions.participants.destroy');
         Route::post('/ttx/sessions/{session}/teams', [TenantTtxSessionController::class, 'storeTeam'])->name('ttx.sessions.teams.store');
         Route::delete('/ttx/sessions/{session}/teams/{team}', [TenantTtxSessionController::class, 'removeTeam'])->whereNumber('team')->name('ttx.sessions.teams.destroy');
