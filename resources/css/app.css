@@ -87,6 +87,8 @@
     --status-published-fg: var(--ok);
     --status-archived-bg: var(--danger-bg);
     --status-archived-fg: var(--danger);
+    --secondary-text: var(--muted);
+    --tertiary-text: var(--muted);
 }
 
 [data-theme="light"] {
@@ -173,6 +175,8 @@
     --status-published-fg: #111827;
     --status-archived-bg: #BFBFBF;
     --status-archived-fg: #111827;
+    --secondary-text: #595959;
+    --tertiary-text: #7F7F7F;
 }
 
 [data-theme="dark"] [data-surface="platform"] {
