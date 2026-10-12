@@ -82,8 +82,13 @@ async function cancelFrom(page: Page, path: string, reason: string) {
   await expect(submit).toBeDisabled();
   await dialog.getByLabel('Alasan pembatalan').fill(reason);
   await expect(submit).toBeEnabled();
+  await page.route('**/cancel', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await route.continue();
+  }, { times: 1 });
   const cancellationResponse = page.waitForResponse((response) => response.url().endsWith('/cancel'));
   await submit.click();
+  await expect(dialog.getByRole('button', { name: 'Membatalkan...' })).toBeDisabled();
   const response = await cancellationResponse;
   expect(response.status()).toBe(200);
   await expect(page.getByText('Session telah dibatalkan')).toBeVisible();
