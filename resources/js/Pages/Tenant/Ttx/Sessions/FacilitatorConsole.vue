@@ -396,7 +396,7 @@ onMounted(() => fetchSession());
         <!-- Main content -->
         <template v-else-if="session">
             <!-- Header -->
-            <div class="console-header">
+            <div class="console-header" :data-status="session.status">
                 <div class="console-header-main">
                     <p class="inject-card-order">Tabletop / Control Room</p>
                     <Link
@@ -440,15 +440,8 @@ onMounted(() => fetchSession());
                 </div>
                 <div class="console-header-actions">
                     <BaseButton
-                        v-if="canCancel"
-                        variant="danger"
-                        size="sm"
-                        :disabled="refreshing"
-                        @click="showCancellation = true"
-                    >Batalkan Session</BaseButton>
-                    <BaseButton
                         v-if="isInProgress"
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
                         :disabled="pausing || refreshing"
                         @click="showPauseModal = true"
@@ -487,6 +480,13 @@ onMounted(() => fetchSession());
                     </svg>
                     Segarkan
                     </BaseButton>
+                    <BaseButton
+                        v-if="canCancel"
+                        variant="danger"
+                        size="sm"
+                        :disabled="refreshing"
+                        @click="showCancellation = true"
+                    >Batalkan Session</BaseButton>
                 </div>
             </div>
 
@@ -688,7 +688,7 @@ onMounted(() => fetchSession());
 
                     <template v-else>
                         <!-- Inject detail card -->
-                        <div class="inject-card">
+                        <div class="inject-card" :data-inject-status="selectedInject.status">
                             <div class="inject-card-head">
                                 <div>
                                     <div class="inject-card-order">
@@ -1015,8 +1015,17 @@ onMounted(() => fetchSession());
     justify-content: space-between;
     gap: var(--sp-4);
     margin-bottom: var(--sp-6);
+    padding: var(--sp-5) var(--sp-6);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--brand);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
     flex-wrap: wrap;
 }
+.console-header[data-status="paused"] { border-left-color: var(--warn); }
+.console-header[data-status="completed"] { border-left-color: var(--ok); }
+.console-header[data-status="cancelled"] { border-left-color: var(--danger); }
 .console-header-actions {
     display: flex;
     align-items: center;
@@ -1051,6 +1060,8 @@ onMounted(() => fetchSession());
     color: var(--muted);
     text-decoration: none;
     transition: color var(--dur) var(--ease);
+    min-height: 44px;
+    width: max-content;
 }
 
 .console-back:hover {
@@ -1104,6 +1115,11 @@ onMounted(() => fetchSession());
     overflow: hidden;
     min-width: 0;
 }
+.inject-card[data-inject-status="active"] {
+    border-color: var(--warn);
+    box-shadow: 0 8px 28px color-mix(in srgb, var(--warn) 10%, transparent);
+}
+.inject-card[data-inject-status="locked"] { box-shadow: none; }
 
 .inject-card-head {
     display: flex;
@@ -1314,6 +1330,15 @@ onMounted(() => fetchSession());
 @media (max-width: 639px) {
     .console-header {
         flex-direction: column;
+        padding: var(--sp-4);
+    }
+
+    .console-header-actions {
+        width: 100%;
+    }
+
+    .console-header-actions :deep(.base-btn) {
+        flex: 1 1 9rem;
     }
 
     .inject-card-head {
@@ -1365,15 +1390,15 @@ onMounted(() => fetchSession());
     border-left: 1px solid var(--line);
 }
 .inject-card {
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
 }
 .inject-card-head,
 .inject-card-body,
 .inject-response {
-    padding-inline: 0;
+    padding-inline: var(--sp-6);
 }
 .team-response-card {
     border-radius: var(--r-lg);
@@ -1489,6 +1514,11 @@ onMounted(() => fetchSession());
     }
 }
 @media (max-width: 639px) {
+    .inject-card-head,
+    .inject-card-body,
+    .inject-response {
+        padding-inline: var(--sp-4);
+    }
     .response-fields {
         grid-template-columns: 1fr;
     }

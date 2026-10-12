@@ -56,7 +56,7 @@ const submit = async () => {
             <label for="ttx-cancellation-reason" class="mt-6 block text-sm font-semibold t-ink">Alasan pembatalan</label>
             <textarea id="ttx-cancellation-reason" ref="textarea" v-model="reason" class="input mt-2 min-h-32 w-full resize-y" maxlength="2000" required :disabled="processing" :aria-invalid="Boolean(error)" :aria-describedby="error ? 'ttx-cancellation-error' : undefined" placeholder="Jelaskan alasan operasional pembatalan session." />
             <p class="mt-1 text-right text-xs t-muted">{{ reason.length }} / 2000</p>
-            <p v-if="error" id="ttx-cancellation-error" class="mt-2 text-sm" style="color: var(--danger)" role="alert">{{ error }}</p>
+            <p v-if="error" id="ttx-cancellation-error" class="cancel-error mt-2 text-sm" role="alert">{{ error }}</p>
             <div class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 <button type="button" class="btn btn-secondary" :disabled="processing" @click="close">Kembali</button>
                 <button type="submit" class="btn cancel-button" :disabled="processing || !reason.trim()">{{ processing ? "Membatalkan..." : "Batalkan Session" }}</button>
@@ -68,6 +68,7 @@ const submit = async () => {
 <style scoped>
 .danger-icon { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: var(--r-xl); background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .danger-icon svg { width: 1.5rem; height: 1.5rem; }
+.cancel-error { color: var(--danger); }
 .cancel-button { border: 1px solid var(--danger); background: var(--danger); color: var(--white); transition: filter 160ms ease, transform 160ms ease, box-shadow 160ms ease; }
 .cancel-button:hover { filter: brightness(.9); }
 .cancel-button:active { transform: translateY(1px); }

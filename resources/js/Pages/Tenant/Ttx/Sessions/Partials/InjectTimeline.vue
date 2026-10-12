@@ -31,6 +31,7 @@ const isCurrent = (inject) => inject.order === props.currentInjectOrder;
                 <button
                     type="button"
                     class="timeline-btn"
+                    :data-status="inject.status"
                     :class="{
                         'timeline-btn--selected': isSelected(inject),
                         'timeline-btn--active': isCurrent(inject),
@@ -83,6 +84,7 @@ const isCurrent = (inject) => inject.order === props.currentInjectOrder;
     cursor: pointer;
     transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
     min-width: 0;
+    min-height: 56px;
 }
 
 .timeline-btn:hover {
@@ -97,12 +99,23 @@ const isCurrent = (inject) => inject.order === props.currentInjectOrder;
 
 .timeline-btn--selected {
     border-color: var(--brand);
+    border-left-width: 4px;
     background: var(--brand-soft);
     box-shadow: var(--glow);
 }
 
 .timeline-btn--active {
-    border-left: 3px solid var(--warn);
+    border-left: 4px solid var(--warn);
+    background: var(--surface-2);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+.timeline-btn[data-status="pending"]:not(.timeline-btn--selected) {
+    border-style: dashed;
+}
+
+.timeline-btn[data-status="locked"]:not(.timeline-btn--selected) {
+    opacity: 0.82;
 }
 
 .timeline-order {
@@ -121,6 +134,10 @@ const isCurrent = (inject) => inject.order === props.currentInjectOrder;
 .timeline-btn--active .timeline-order {
     background: var(--warn);
     color: var(--ink);
+}
+
+.timeline-btn--active .timeline-title {
+    font-weight: 700;
 }
 
 .timeline-btn--selected .timeline-order {
