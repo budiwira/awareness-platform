@@ -857,7 +857,7 @@ const cancellationCompleted = () =>
 }
 .eyebrow,
 .section-number {
-    color: var(--brand);
+    color: var(--brand-contrast);
     font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -906,7 +906,7 @@ const cancellationCompleted = () =>
     padding: var(--sp-3) var(--sp-4);
     border-left: 3px solid var(--line);
     background: var(--surface-2);
-    color: var(--muted);
+    color: var(--ink);
 }
 .message-error {
     border-color: var(--danger);
@@ -1044,7 +1044,7 @@ const cancellationCompleted = () =>
     display: block;
 }
 .facilitator-row strong { color: var(--ink); }
-.facilitator-row small { margin-top: var(--sp-1); color: var(--muted); }
+.facilitator-row small { margin-top: var(--sp-1); color: var(--ink); }
 .facilitator-form { max-width: 32rem; margin-top: var(--sp-5); }
 .ownership-table-wrap {
     margin-top: var(--sp-5);

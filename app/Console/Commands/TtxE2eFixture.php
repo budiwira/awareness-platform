@@ -150,6 +150,15 @@ class TtxE2eFixture extends Command
         ]);
         $this->info("Admin created: id={$admin->id}");
 
+        $unmappedAdmin = User::create([
+            'name' => 'E2E Unmapped Admin',
+            'email' => 'unmapped-admin@e2e.local',
+            'password' => 'password',
+            'role' => UserRole::TenantAdmin,
+            'tenant_id' => $tenant->id,
+            'is_active' => true,
+        ]);
+
         // Participant user (for conflict/dirty sessions)
         $participant = User::create([
             'name' => 'E2E Participant',
@@ -188,6 +197,14 @@ class TtxE2eFixture extends Command
             'email' => 'foreign@e2e.local',
             'password' => 'password',
             'role' => UserRole::User,
+            'tenant_id' => $foreignTenant->id,
+            'is_active' => true,
+        ]);
+        $foreignAdmin = User::create([
+            'name' => 'E2E Foreign Admin',
+            'email' => 'foreign-admin@e2e.local',
+            'password' => 'password',
+            'role' => UserRole::TenantAdmin,
             'tenant_id' => $foreignTenant->id,
             'is_active' => true,
         ]);
@@ -367,6 +384,7 @@ class TtxE2eFixture extends Command
         // This is intentionally finalized inside the gated fixture so browser
         // checks exercise historical authorization without mutating production.
         $completedSession = $service->create($facilitator, $exercise, 'E2E Completed History');
+        $service->addCoFacilitator($facilitator, $completedSession, $admin->id);
         $completedTeam = $service->createTeam($facilitator, $completedSession, 'Historical Response Team');
         $service->updateTeamResponsibilities($facilitator, $completedSession, $completedTeam->id, 'Preserve participant-safe historical evidence.');
         $service->assignParticipant($facilitator, $completedSession, $participant, $completedTeam);
@@ -395,6 +413,20 @@ class TtxE2eFixture extends Command
             'updated_by' => $facilitator->id,
         ]);
         $this->info("Completed history session created: id={$completedSession->id}");
+
+        $cancelledHistorySession = $service->create($facilitator, $exercise, 'E2E Cancelled History');
+        $service->addCoFacilitator($facilitator, $cancelledHistorySession, $admin->id);
+        $cancelledHistorySession = $service->cancel($facilitator, $cancelledHistorySession, 'Historical cancellation fixture.');
+
+        $removedHistorySession = $service->create($facilitator, $exercise, 'E2E Removed Facilitator History');
+        $service->addCoFacilitator($facilitator, $removedHistorySession, $unmappedAdmin->id);
+        $service->removeCoFacilitator($facilitator, $removedHistorySession, $unmappedAdmin->id);
+        $removedHistorySession->forceFill([
+            'status' => 'completed',
+            'started_at' => now()->subHours(2),
+            'debrief_started_at' => now()->subHour(),
+            'completed_at' => now(),
+        ])->save();
 
         // ── LEGACY READ-ONLY HISTORY ─────────────────────────────
         $legacyExercise = TtxExercise::create([
@@ -441,6 +473,8 @@ class TtxE2eFixture extends Command
             'pauseActiveInjectId' => (int) $pauseActiveInject->id,
             'securitySessionId' => (int) $securitySession->id,
             'completedSessionId' => (int) $completedSession->id,
+            'cancelledHistorySessionId' => (int) $cancelledHistorySession->id,
+            'removedHistorySessionId' => (int) $removedHistorySession->id,
             'cancelSessionId' => (int) $cancelSession->id,
             'cancelPausedSessionId' => (int) $cancelPausedSession->id,
             'cancelDebriefSessionId' => (int) $cancelDebriefSession->id,
@@ -448,12 +482,17 @@ class TtxE2eFixture extends Command
             'conflictActiveInjectId' => (int) $conflictActiveInject->id,
             'dirtyActiveInjectId' => (int) $dirtyActiveInject->id,
             'tenantSlug' => 'e2e',
+            'actorIds' => [
+                'noncreatorAdmin' => (int) $admin->id,
+            ],
             'actors' => [
                 'facilitator' => $facilitator->email,
                 'participant' => $participant->email,
                 'unrelatedLearner' => $unrelatedLearner->email,
                 'noncreatorAdmin' => $admin->email,
+                'unmappedAdmin' => $unmappedAdmin->email,
                 'foreignUser' => $foreignUser->email,
+                'foreignAdmin' => $foreignAdmin->email,
                 'platformAdmin' => 'superadmin@platform.local',
             ],
         ];
