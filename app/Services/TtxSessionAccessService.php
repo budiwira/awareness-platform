@@ -39,7 +39,7 @@ class TtxSessionAccessService
     /** @return Collection<int, covariant array{id: int, title: string, scenario: ?string, status: string, scheduled_at: ?string}> */
     public function discovery(User $actor): Collection
     {
-        abort_unless($actor->is_active && $actor->tenant_id !== null, 403);
+        abort_unless($actor->is_active && $actor->deleted_at === null && $actor->tenant_id !== null, 403);
 
         $sessions = [];
         foreach (DB::select('SELECT * FROM ttx_runtime_discover_sessions()') as $session) {

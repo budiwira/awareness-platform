@@ -865,7 +865,7 @@ class TtxSessionService
     {
         $actor = $session->participants()->where('user_id', $user->id)->first();
         $actor?->loadMissing('team.responsibilityAssignments');
-        $facilitator = $session->created_by === $user->id && $user->isTenantAdmin();
+        $facilitator = Gate::forUser($user)->allows('facilitate', $session);
         abort_unless($facilitator || $actor !== null, 403);
         $session->loadMissing(['facilitator:id,name', 'cancelledBy:id,name', 'teams.participants.user:id,name,is_active', 'teams.responsibilityAssignments']);
         $injects = $session->injects()->get();
@@ -1505,6 +1505,7 @@ class TtxSessionService
     {
         abort_unless(
             $actor->is_active
+            && $actor->deleted_at === null
             && $actor->isTenantAdmin()
             && $actor->tenant_id === $session->tenant_id
             && ($session->created_by === $actor->id
@@ -1517,6 +1518,7 @@ class TtxSessionService
     {
         abort_unless(
             $actor->is_active
+            && $actor->deleted_at === null
             && $actor->isTenantAdmin()
             && $actor->tenant_id === $session->tenant_id
             && ($session->created_by === $actor->id
@@ -1528,7 +1530,7 @@ class TtxSessionService
     private function assertCreatorActor(User $actor, TtxSession $session): void
     {
         abort_unless(
-            $actor->is_active && $actor->isTenantAdmin()
+            $actor->is_active && $actor->deleted_at === null && $actor->isTenantAdmin()
             && $actor->tenant_id === $session->tenant_id
             && $session->created_by === $actor->id,
             403

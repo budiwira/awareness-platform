@@ -15,13 +15,14 @@ class TtxSessionPolicy
     public function viewAny(User $user): bool
     {
         return $user->is_active
+            && $user->deleted_at === null
             && $user->isTenantAdmin()
             && $user->tenant_id !== null;
     }
 
     public function create(User $user): bool
     {
-        return $user->is_active && $user->role === UserRole::TenantAdmin && $user->tenant_id !== null;
+        return $user->is_active && $user->deleted_at === null && $user->role === UserRole::TenantAdmin && $user->tenant_id !== null;
     }
 
     public function view(User $user, TtxSession $session): bool
@@ -111,7 +112,7 @@ class TtxSessionPolicy
 
     private function sameTenant(User $user, TtxSession $session): bool
     {
-        return $user->is_active && $user->tenant_id !== null && $user->tenant_id === $session->tenant_id;
+        return $user->is_active && $user->deleted_at === null && $user->tenant_id !== null && $user->tenant_id === $session->tenant_id;
     }
 
     private function creatorActor(User $user, TtxSession $session): bool

@@ -7,6 +7,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -14,6 +15,7 @@ $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 [$operation, $tenantId, $actorId, $sessionId, $readyPath, $applicationName] = array_slice($argv, 1);
+$targetUserId = isset($argv[7]) ? (int) $argv[7] : null;
 
 try {
     DB::statement("SELECT set_config('application_name', ?, false), set_config('app.tenant_id', ?, false), set_config('app.user_id', ?, false), set_config('app.role', 'tenant_admin', false)", [
@@ -32,6 +34,9 @@ try {
         'advance' => $service->advanceInject($session, $actor, true),
         'cancel' => $service->cancel($actor, $session, 'Concurrency cancellation'),
         'complete' => $service->complete($actor, $session),
+        'add-cofacilitator' => $service->addCoFacilitator($actor, $session, $targetUserId ?? throw new InvalidArgumentException('Missing target user.')),
+        'remove-cofacilitator' => $service->removeCoFacilitator($actor, $session, $targetUserId ?? throw new InvalidArgumentException('Missing target user.')),
+        'start' => $service->start($actor, $session),
         default => throw new InvalidArgumentException("Unknown operation [{$operation}]."),
     };
 
@@ -40,6 +45,12 @@ try {
     echo json_encode([
         'operation' => $operation,
         'status' => 'validation',
+        'message' => $exception->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+} catch (HttpException $exception) {
+    echo json_encode([
+        'operation' => $operation,
+        'status' => 'forbidden',
         'message' => $exception->getMessage(),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $exception) {
