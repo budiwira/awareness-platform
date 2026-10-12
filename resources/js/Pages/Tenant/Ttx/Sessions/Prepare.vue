@@ -810,11 +810,16 @@ const cancellationCompleted = () =>
 .prepare-page {
     display: flex;
     flex-direction: column;
+    gap: var(--sp-5);
     min-width: 0;
 }
 .prepare-header {
-    padding: var(--sp-6) 0 var(--sp-8);
-    max-width: 52rem;
+    max-width: none;
+    padding: var(--sp-6);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
 }
 .eyebrow,
 .section-number {
@@ -825,8 +830,11 @@ const cancellationCompleted = () =>
     text-transform: uppercase;
 }
 .prepare-section {
-    padding: var(--sp-8) 0;
-    border-top: 1px solid var(--line);
+    padding: var(--sp-6);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
 }
 .section-title {
     margin-top: var(--sp-2);
@@ -860,7 +868,7 @@ const cancellationCompleted = () =>
     color: var(--ink);
 }
 .message {
-    margin: var(--sp-4) 0;
+    margin: 0;
     padding: var(--sp-3) var(--sp-4);
     border-left: 3px solid var(--line);
     background: var(--surface-2);
@@ -1088,8 +1096,11 @@ const cancellationCompleted = () =>
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-5);
-    padding: var(--sp-8) 0;
-    border-top: 1px solid var(--line);
+    padding: var(--sp-6);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface-2);
+    box-shadow: var(--shadow-sm);
 }
 button:focus-visible,
 select:focus-visible,
@@ -1115,7 +1126,7 @@ textarea:focus-visible {
         width: 100%;
     }
     .prepare-section {
-        padding: var(--sp-6) 0;
+        padding: var(--sp-5);
     }
 }
 @media (max-width: 420px) {
@@ -1125,7 +1136,7 @@ textarea:focus-visible {
         gap: var(--sp-2);
     }
     .prepare-header {
-        padding-top: var(--sp-4);
+        padding: var(--sp-5);
     }
 }
 .prepare-page {
