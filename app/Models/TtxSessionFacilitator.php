@@ -13,16 +13,19 @@ class TtxSessionFacilitator extends Model
 
     protected $casts = ['assigned_at' => 'datetime'];
 
+    /** @return BelongsTo<TtxSession, $this> */
     public function session(): BelongsTo
     {
         return $this->belongsTo(TtxSession::class, 'ttx_session_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class)->withTrashed();
     }
 
+    /** @return BelongsTo<User, $this> */
     public function assigner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_by')->withTrashed();
