@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
+import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -6,6 +7,19 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const metadata = JSON.parse(readFileSync(resolve(__dirname, '.fixtures/ttx.json'), 'utf-8'));
+
+test.afterAll(() => {
+  execFileSync('php', ['artisan', 'ttx:e2e-fixture'], {
+    cwd: resolve(__dirname, '../..'),
+    env: {
+      ...process.env,
+      APP_ENV: 'e2e',
+      DB_DATABASE: 'awareness_e2e',
+      DB_OWNER_DATABASE: 'awareness_e2e',
+    },
+    stdio: 'inherit',
+  });
+});
 
 async function waitForConsoleLoad(page: Page) {
   await page.waitForSelector('.console-header', { state: 'visible', timeout: 15_000 });
