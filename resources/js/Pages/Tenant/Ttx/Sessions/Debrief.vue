@@ -10,6 +10,7 @@ import BaseInput from '@/Components/BaseInput.vue';
 import BaseSelect from '@/Components/BaseSelect.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
 import EmptyState from '@/Components/EmptyState.vue';
+import Modal from '@/Components/Modal.vue';
 import CancellationModal from './Partials/CancellationModal.vue';
 
 const props = defineProps({
@@ -26,6 +27,7 @@ const savingAction = ref(null);
 const finalizing = ref(false);
 const notice = ref('');
 const showCancellation = ref(false);
+const showFinalizeConfirmation = ref(false);
 const evaluation = ref([]);
 const actionItems = ref([]);
 const aar = reactive({ overall_summary: '', strengths: '', improvement_areas: '', key_lessons: '' });
@@ -150,12 +152,19 @@ const saveAction = async (item) => {
     }
 };
 
-const finalize = async () => {
+const requestFinalize = () => {
     if (unsaved.value || busy.value) {
         error.value = 'Simpan seluruh perubahan atau kosongkan draf action item baru sebelum finalisasi.';
         return;
     }
-    if (!window.confirm('Selesaikan sesi? Debrief tidak dapat diubah atau dibuka kembali.')) return;
+
+    showFinalizeConfirmation.value = true;
+};
+
+const finalize = async () => {
+    if (unsaved.value || busy.value) return;
+
+    showFinalizeConfirmation.value = false;
     finalizing.value = true;
     error.value = '';
     try {
@@ -378,9 +387,27 @@ onMounted(load);
 
             <section v-if="editable" class="finalize-card">
                 <div><h2 class="font-display text-lg font-bold t-ink">Finalisasi Sesi</h2><p>Pastikan {{ requiredCount }} rating wajib{{ data.session.response_contract_version >= 2 ? ', Evidence, dan Finding yang bermakna' : '' }} serta seluruh ringkasan telah disimpan. Action Item opsional. Tindakan ini tidak dapat dibatalkan.</p><p v-if="unsaved" role="status">Masih ada perubahan belum disimpan.</p></div>
-                <BaseButton variant="danger" :loading="finalizing" :disabled="busy || unsaved" @click="finalize">{{ finalizing ? 'Menyelesaikan...' : 'Selesaikan Sesi' }}</BaseButton>
+                <BaseButton :loading="finalizing" :disabled="busy || unsaved" aria-haspopup="dialog" @click="requestFinalize">{{ finalizing ? 'Menyelesaikan...' : 'Selesaikan Sesi' }}</BaseButton>
                 <BaseButton variant="secondary" :disabled="busy" @click="showCancellation = true">Batalkan Session</BaseButton>
             </section>
+            <Modal :show="showFinalizeConfirmation" max-width="lg" :closeable="!finalizing" @close="showFinalizeConfirmation = false">
+                <section class="finalize-modal" aria-labelledby="finalize-session-title">
+                    <div class="finalize-modal__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m6 2.25a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="eyebrow">Konfirmasi Finalisasi</p>
+                        <h2 id="finalize-session-title" class="font-display text-xl font-bold t-ink">Selesaikan sesi ini?</h2>
+                        <p class="finalize-modal__copy">Debrief akan menjadi baca-saja dan tidak dapat dibuka kembali. Pastikan seluruh evaluasi dan ringkasan sudah benar.</p>
+                    </div>
+                    <div class="finalize-modal__actions">
+                        <BaseButton variant="secondary" :disabled="finalizing" @click="showFinalizeConfirmation = false">Kembali</BaseButton>
+                        <BaseButton :loading="finalizing" :disabled="finalizing" @click="finalize">{{ finalizing ? 'Menyelesaikan...' : 'Selesaikan Sesi' }}</BaseButton>
+                    </div>
+                </section>
+            </Modal>
             <CancellationModal :show="showCancellation" :session-id="sessionId" @close="showCancellation = false" @cancelled="showCancellation = false; load()" />
         </div>
     </AppLayout>
@@ -406,7 +433,12 @@ onMounted(load);
 .aar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.finalize-card p { margin: var(--sp-1) 0 0; color: var(--muted); }.section-heading { align-items: flex-start; }
 .debrief-page .t-muted, .back-link, .response-box span { color: var(--ink); }
 .debrief-page :deep(.base-badge--danger) { color: color-mix(in srgb, var(--danger) 70%, var(--ink)); }
+.finalize-modal { display: grid; gap: var(--sp-4); padding: var(--sp-6); color: var(--ink); }
+.finalize-modal__icon { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: var(--r-xl); background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); }
+.finalize-modal__icon svg { width: 1.75rem; height: 1.75rem; }
+.finalize-modal__copy { margin-top: var(--sp-2); color: var(--muted); line-height: 1.6; }
+.finalize-modal__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-3); }
 @media (max-width: 1024px) { .action-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .hero-card, .section-heading, .finalize-card { align-items: stretch; flex-direction: column; }.hero-card, .section-card, .finalize-card { padding: var(--sp-4); }.evaluation-grid, .aar-grid, .action-card { grid-template-columns: minmax(0, 1fr); }.timeline-title .date { width: 100%; margin-left: 0; } }
+@media (max-width: 640px) { .hero-card, .section-heading, .finalize-card { align-items: stretch; flex-direction: column; }.hero-card, .section-card, .finalize-card, .finalize-modal { padding: var(--sp-4); }.evaluation-grid, .aar-grid, .action-card { grid-template-columns: minmax(0, 1fr); }.timeline-title .date { width: 100%; margin-left: 0; }.finalize-modal__actions { flex-direction: column-reverse; }.finalize-modal__actions :deep(.base-btn) { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .back-link { transition: none; } }
 </style>

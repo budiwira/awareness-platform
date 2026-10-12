@@ -19,7 +19,7 @@ const formatDate = (value) => value
     <AppLayout title="Tabletop">
         <main class="access-unavailable fade-in mx-auto max-w-3xl space-y-6">
             <header class="card p-6 sm:p-8">
-                <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand-contrast)">Tabletop Exercise</p>
+                <p class="access-eyebrow text-sm font-semibold uppercase tracking-wide">Tabletop Exercise</p>
                 <h1 class="font-display mt-2 text-2xl font-bold t-ink sm:text-3xl">Akses Tabletop tidak tersedia</h1>
                 <p class="access-copy mt-3 max-w-2xl text-sm leading-6">{{ message }}</p>
             </header>
@@ -30,13 +30,13 @@ const formatDate = (value) => value
                         <h2 id="session-heading" class="font-display text-xl font-semibold t-ink">{{ props.session.title }}</h2>
                         <p class="access-copy mt-1 text-sm">{{ props.session.scenario }}</p>
                     </div>
-                    <BaseBadge variant="warning" style="color: var(--ink)">Akses dijeda</BaseBadge>
+                    <BaseBadge variant="warning">Akses dijeda</BaseBadge>
                 </div>
                 <dl class="grid gap-3 text-sm sm:grid-cols-2">
                     <div><dt class="access-copy">Status session</dt><dd class="mt-1 font-medium t-ink">{{ props.session.status }}</dd></div>
                     <div><dt class="access-copy">Jadwal</dt><dd class="mt-1 font-medium t-ink">{{ formatDate(props.session.scheduled_at) }}</dd></div>
                 </dl>
-                <p class="access-copy rounded-xl border p-4 text-sm" style="border-color: var(--line); background: var(--surface-subtle)">
+                <p class="access-preservation rounded-xl border p-4 text-sm">
                     Respons dan progres yang sudah tersimpan tidak berubah. Hubungi pengelola organisasi untuk mengaktifkan kembali akses Tabletop.
                 </p>
                 <Link :href="backUrl" class="btn btn-primary">Kembali ke daftar session</Link>
@@ -47,6 +47,9 @@ const formatDate = (value) => value
 
 <style scoped>
 .access-copy { color: var(--ink); }
+.access-eyebrow { color: var(--ink); }
+.access-preservation { border-color: var(--line); background: var(--surface-2); color: var(--ink); }
+.access-unavailable :deep(.base-badge--warning) { color: color-mix(in srgb, var(--warning) 62%, var(--ink)); }
 .access-unavailable.fade-in { animation-name: access-unavailable-enter; }
 
 @keyframes access-unavailable-enter {
