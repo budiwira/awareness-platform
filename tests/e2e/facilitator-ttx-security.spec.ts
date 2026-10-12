@@ -92,6 +92,7 @@ for (const viewport of viewports) {
       await expect(page.getByText('tautan berbahaya')).not.toHaveAttribute('href', /javascript:/);
       await expect.poll(() => page.evaluate(() => window.__ttxXssExecuted)).toBe(false);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expectNoSeriousAxeViolations(page);
 
       await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}`);
@@ -99,12 +100,14 @@ for (const viewport of viewports) {
       await expect(page.getByRole('link', { name: 'Buka Tabletop Sessions' })).toBeVisible();
       await expect(page.getByRole('button', { name: /Advance Fase/i })).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Isi Evaluasi' })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expectNoSeriousAxeViolations(page);
 
       await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}/evaluate`);
       await expect(page.getByText('Evaluasi historis hanya-baca')).toBeVisible();
       await expect(page.getByText('88', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: /Simpan Evaluasi/i })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expectNoSeriousAxeViolations(page);
       expect(browserErrors).toEqual([]);
     });

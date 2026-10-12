@@ -104,6 +104,17 @@ test.describe.serial('TTX-4B cancellation browser contract', () => {
 
   test('facilitator cancels in-progress paused and debrief sessions through the mandatory modal', async ({ page }) => {
     const errors = collectUnexpectedBrowserErrors(page);
+    await page.goto(`/ttx/sessions/${metadata.cancelDebriefSessionId}/debrief`);
+    const finalizeTrigger = page.getByRole('button', { name: 'Selesaikan Sesi' }).first();
+    await expect(finalizeTrigger).toHaveClass(/base-btn--primary/);
+    await finalizeTrigger.click();
+    const finalizeDialog = page.getByRole('dialog');
+    await expect(finalizeDialog.getByRole('heading', { name: 'Selesaikan sesi ini?' })).toBeVisible();
+    await expect(finalizeDialog.getByRole('button', { name: 'Kembali' })).toBeFocused();
+    expect(await seriousAxeViolations(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(finalizeTrigger).toBeFocused();
+
     await cancelFrom(page, `/ttx/sessions/${metadata.cancelSessionId}/console`, 'Risiko operasional in-progress');
     await cancelFrom(page, `/ttx/sessions/${metadata.cancelPausedSessionId}/console`, 'Risiko operasional paused');
     await cancelFrom(page, `/ttx/sessions/${metadata.cancelDebriefSessionId}/debrief`, 'Risiko operasional debrief');
@@ -143,6 +154,9 @@ test.describe.serial('TTX-4B cancellation browser contract', () => {
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Akses Tabletop tidak tersedia' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Batalkan Session' })).toHaveCount(0);
+    await expect(page.getByText('Respons dan progres yang sudah tersimpan tidak berubah.')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await seriousAxeViolations(page)).toEqual([]);
   });
 
   for (const viewport of viewports) for (const theme of themes) {
