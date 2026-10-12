@@ -313,6 +313,37 @@ class TtxE2eFixture extends Command
         ]);
         $this->info("Pause session created: id={$pauseSession->id}, active={$pauseActiveInject->id}");
 
+        // Dedicated cancellation fixtures; never reuse progression/security fixtures.
+        $cancelSession = $service->create($facilitator, $exercise, 'E2E Cancellation In Progress');
+        $cancelTeam = $service->createTeam($facilitator, $cancelSession, 'Cancellation Team');
+        $service->updateTeamResponsibilities($facilitator, $cancelSession, $cancelTeam->id, 'Preserve cancellation evidence.');
+        $service->assignParticipant($facilitator, $cancelSession, $participant, $cancelTeam);
+        $cancelSession = $service->start($facilitator, $service->markReady($facilitator, $cancelSession));
+        $cancelActiveInject = $cancelSession->injects()->where('status', TtxSessionInjectStatus::Active)->firstOrFail();
+        $service->storeResponse($participant, $cancelSession, $cancelActiveInject->id, [
+            'decision' => 'Preserve the cancellation response.',
+            'rationale' => 'Historical evidence remains readable.',
+            'immediate_actions' => 'Stop operational progression.',
+            'coordination_handoff' => 'Notify the facilitator.',
+        ]);
+
+        $cancelPausedSession = $service->create($facilitator, $exercise, 'E2E Cancellation Paused');
+        $cancelPausedTeam = $service->createTeam($facilitator, $cancelPausedSession, 'Paused Cancellation Team');
+        $service->updateTeamResponsibilities($facilitator, $cancelPausedSession, $cancelPausedTeam->id, 'Pause before cancellation.');
+        $service->assignParticipant($facilitator, $cancelPausedSession, $participant, $cancelPausedTeam);
+        $cancelPausedSession = $service->start($facilitator, $service->markReady($facilitator, $cancelPausedSession));
+        $cancelPausedSession = $service->pause($facilitator, $cancelPausedSession, 'E2E pause');
+
+        $cancelDebriefSession = $service->create($facilitator, $exercise, 'E2E Cancellation Debrief');
+        $cancelDebriefTeam = $service->createTeam($facilitator, $cancelDebriefSession, 'Debrief Cancellation Team');
+        $service->updateTeamResponsibilities($facilitator, $cancelDebriefSession, $cancelDebriefTeam->id, 'Debrief before cancellation.');
+        $service->assignParticipant($facilitator, $cancelDebriefSession, $participant, $cancelDebriefTeam);
+        $cancelDebriefSession->forceFill([
+            'status' => 'debrief',
+            'started_at' => now()->subHour(),
+            'debrief_started_at' => now()->subMinutes(15),
+        ])->save();
+
         // ── SESSION D: HISTORICAL DIRTY RICH CONTENT ─────────────
         // Bypass model mutators deliberately to reproduce historical content
         // written before the TTX-specific sanitizer existed.
@@ -410,6 +441,9 @@ class TtxE2eFixture extends Command
             'pauseActiveInjectId' => (int) $pauseActiveInject->id,
             'securitySessionId' => (int) $securitySession->id,
             'completedSessionId' => (int) $completedSession->id,
+            'cancelSessionId' => (int) $cancelSession->id,
+            'cancelPausedSessionId' => (int) $cancelPausedSession->id,
+            'cancelDebriefSessionId' => (int) $cancelDebriefSession->id,
             'legacyExerciseId' => (int) $legacyExercise->id,
             'conflictActiveInjectId' => (int) $conflictActiveInject->id,
             'dirtyActiveInjectId' => (int) $dirtyActiveInject->id,

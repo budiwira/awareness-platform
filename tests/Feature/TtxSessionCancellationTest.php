@@ -15,6 +15,7 @@ use App\Models\TtxSessionTeam;
 use App\Models\User;
 use App\Services\TtxSessionService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 
 function cancellationFixture(TtxSessionStatus $status = TtxSessionStatus::InProgress): array
@@ -222,6 +223,7 @@ test('cancelled session rejects every later lifecycle command', function () {
     $service = app(TtxSessionService::class);
 
     foreach ([
+        fn () => $service->markReady($fixture['facilitator'], $cancelled),
         fn () => $service->start($fixture['facilitator'], $cancelled),
         fn () => $service->pause($fixture['facilitator'], $cancelled),
         fn () => $service->resume($fixture['facilitator'], $cancelled),
@@ -233,6 +235,33 @@ test('cancelled session rejects every later lifecycle command', function () {
 
     expect($cancelled->fresh()->status)->toBe(TtxSessionStatus::Cancelled)
         ->and(AuditLog::query()->where('action', 'ttx.session_cancelled')->count())->toBe(1);
+});
+
+test('database constraints reject incomplete contradictory and oversized cancellation metadata', function () {
+    $cases = [
+        ['status' => 'cancelled'],
+        ['cancelled_at' => now(), 'cancelled_by' => null, 'cancellation_reason' => 'Incomplete'],
+        ['status' => 'cancelled', 'cancelled_at' => now(), 'cancellation_reason' => 'Has completion', 'completed_at' => now()],
+        ['status' => 'cancelled', 'cancelled_at' => now(), 'cancellation_reason' => str_repeat('x', 2001)],
+    ];
+
+    foreach ($cases as $attributes) {
+        $fixture = cancellationFixture();
+        $attributes['cancelled_by'] ??= $fixture['facilitator']->id;
+
+        DB::statement('SAVEPOINT cancellation_constraint_case');
+        $rejected = false;
+        try {
+            DB::table('ttx_sessions')->where('id', $fixture['session']->id)->update($attributes);
+        } catch (QueryException) {
+            $rejected = true;
+            DB::statement('ROLLBACK TO SAVEPOINT cancellation_constraint_case');
+        }
+        DB::statement('RELEASE SAVEPOINT cancellation_constraint_case');
+
+        expect($rejected)->toBeTrue();
+        expect($fixture['session']->fresh()->status)->toBe(TtxSessionStatus::InProgress);
+    }
 });
 
 test('migration rollback refuses before changing schema when cancelled rows exist', function () {
