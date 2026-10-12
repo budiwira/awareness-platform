@@ -9,6 +9,7 @@ defineProps({ title: { type: String, default: 'Dashboard' } });
 const page = usePage();
 const toast = useToast();
 const user = computed(() => page.props.auth?.user);
+const surface = computed(() => user.value?.role === 'super_admin' ? 'platform' : 'default');
 const unread = computed(() => page.props.unread ?? 0);
 watch(() => page.props.flash?.success, message => { if (message) toast.success(message); }, { immediate: true });
 watch(() => page.props.flash?.error, message => { if (message) toast.error(message); }, { immediate: true });
@@ -223,11 +224,11 @@ const logout = () => router.post(route('logout'));
 </script>
 
 <template>
-    <div class="min-h-screen w-full min-w-0 flex bg-app">
+    <div class="app-shell min-h-screen w-full min-w-0 flex" :data-surface="surface">
         <!-- Sidebar desktop -->
-        <aside class="hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--sidebar)">
+        <aside class="hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--shell-sidebar-bg)">
             <div class="flex items-center gap-3 px-6 h-16 border-b b-line">
-                <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold" style="background: var(--brand-soft); color: var(--brand-chip-text)">SA</div>
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
                 <div>
                     <div class="font-display font-semibold leading-tight t-ink">Awareness</div>
                     <div class="text-[11px] t-muted">Security Platform</div>
@@ -244,12 +245,9 @@ const logout = () => router.post(route('logout'));
                             v-for="item in group.items"
                             :key="item.route"
                             :href="route(item.route)"
-                            class="relative flex min-h-[44px] items-center gap-2 rounded-full px-3 py-2 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
-                            :class="isActive(item) ? 'font-medium' : ''"
+                            class="app-nav-item relative flex min-h-[44px] items-center gap-2 rounded-full px-3 py-2 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-bg)] focus-visible:ring-offset-2"
+                            :class="isActive(item) ? 'is-active font-medium' : ''"
                             :aria-current="isActive(item) ? 'page' : undefined"
-                            :style="isActive(item) ? 'background: var(--brand-soft); color: var(--ink); box-shadow: var(--glow)' : 'color: var(--muted)'"
-                            @mouseenter="!isActive(item) && ($event.currentTarget.style.background = 'var(--surface)', $event.currentTarget.style.color = 'var(--ink)')"
-                            @mouseleave="!isActive(item) && ($event.currentTarget.style.background = '', $event.currentTarget.style.color = '')"
                         >
                             <span class="flex-1">{{ item.label }}</span>
                             <svg v-if="item.locked" class="w-4 h-4" style="color: var(--warn)" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -268,7 +266,7 @@ const logout = () => router.post(route('logout'));
         <!-- Mobile slide-over -->
         <div v-if="showMobileNav" class="fixed inset-0 z-40 lg:hidden">
             <div class="absolute inset-0" style="background: var(--backdrop)" aria-hidden="true" @click="closeMobileNav()"></div>
-            <aside id="mobile-navigation" ref="mobileNavPanel" class="absolute inset-y-0 left-0 flex w-72 flex-col" style="background: var(--sidebar)" role="dialog" aria-modal="true" aria-labelledby="mobile-navigation-title">
+            <aside id="mobile-navigation" ref="mobileNavPanel" class="absolute inset-y-0 left-0 flex w-72 flex-col" style="background: var(--shell-sidebar-bg)" role="dialog" aria-modal="true" aria-labelledby="mobile-navigation-title">
                 <div class="flex items-center justify-between px-6 h-16 border-b b-line">
                     <div id="mobile-navigation-title" class="font-display font-semibold t-ink">Awareness</div>
                     <button ref="mobileNavClose" type="button" class="min-h-[44px] min-w-[44px] rounded-lg p-2 t-muted transition-colors hover:bg-surface2 hover:t-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" aria-label="Tutup menu navigasi" @click="closeMobileNav()">
@@ -287,10 +285,9 @@ const logout = () => router.post(route('logout'));
                                 v-for="item in group.items"
                                 :key="item.route"
                                 :href="route(item.route)"
-                                class="flex min-h-[44px] items-center gap-2 rounded-full px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
-                                :class="isActive(item) ? 'font-medium' : ''"
+                                class="app-nav-item flex min-h-[44px] items-center gap-2 rounded-full px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-bg)] focus-visible:ring-offset-2"
+                                :class="isActive(item) ? 'is-active font-medium' : ''"
                                 :aria-current="isActive(item) ? 'page' : undefined"
-                                :style="isActive(item) ? 'background: var(--brand-soft); color: var(--ink)' : 'color: var(--muted)'"
                                 @click="closeMobileNav(false)"
                             >
                                 <span class="flex-1">{{ item.label }}</span>
@@ -306,7 +303,7 @@ const logout = () => router.post(route('logout'));
 
         <!-- Konten -->
         <div class="flex-1 flex flex-col min-w-0">
-            <header class="h-16 min-w-0 flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-30 backdrop-blur relative" style="background: var(--header)">
+            <header class="h-16 min-w-0 flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-30 backdrop-blur relative" style="background: var(--shell-topbar-bg)">
                 <div class="flex min-w-0 items-center gap-3">
                     <button ref="mobileNavTrigger" type="button" class="lg:hidden min-h-[44px] min-w-[44px] rounded-lg p-2 t-muted transition-colors hover:bg-surface2 hover:t-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" aria-label="Buka menu navigasi" aria-controls="mobile-navigation" :aria-expanded="showMobileNav" @click="openMobileNav">
                         <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
