@@ -177,6 +177,7 @@
     --status-archived-fg: #111827;
     --secondary-text: #595959;
     --tertiary-text: #7F7F7F;
+    --muted: var(--secondary-text);
 }
 
 [data-theme="dark"] [data-surface="platform"] {
@@ -272,7 +273,7 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); backgroun
 .skeleton{border-radius:.5rem;background:linear-gradient(90deg,var(--skeleton-base) 25%,var(--skeleton-shine) 37%,var(--skeleton-base) 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite}
 @keyframes shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
 .fade-in{animation:fade-in .25s ease}
-@keyframes fade-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes fade-in{from{transform:translateY(4px)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* Import design tokens */
