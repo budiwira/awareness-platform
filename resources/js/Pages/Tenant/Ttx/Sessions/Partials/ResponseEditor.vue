@@ -46,6 +46,21 @@ const isActive = computed(
         props.sessionStatus === "in_progress",
 );
 const isReadOnly = computed(() => isLocked.value || !isActive.value);
+const readOnlyMessage = computed(() => {
+    if (props.sessionStatus === "paused") {
+        return "Session sedang dijeda. Keputusan dapat dibaca tetapi tidak dapat diubah sampai fasilitator melanjutkan session.";
+    }
+    if (props.sessionStatus === "cancelled") {
+        return "Session telah dibatalkan. Keputusan tersimpan sebagai riwayat baca-saja.";
+    }
+    if (props.sessionStatus === "completed") {
+        return "Session telah selesai. Keputusan final tersedia sebagai riwayat baca-saja.";
+    }
+    if (props.sessionStatus === "debrief") {
+        return "Session sedang dalam debrief. Keputusan telah dikunci untuk evaluasi fasilitator.";
+    }
+    return "Keputusan tidak dapat diubah pada status session saat ini.";
+});
 const editableFields = computed(() =>
     isV2.value
         ? [
@@ -388,7 +403,7 @@ defineExpose({
                 :disabled="isReadOnly"
             />
             <details class="secondary-fields">
-                <summary>Additional Context</summary>
+                <summary>Konteks Tambahan</summary>
                 <div class="secondary-content">
                     <BaseTextarea
                         v-model="draft.escalation"
@@ -442,8 +457,7 @@ defineExpose({
                 Keputusan terkunci dan tidak dapat diubah.
             </div>
             <div v-else-if="isReadOnly" class="locked-note" role="status">
-                Session sedang dijeda. Keputusan dapat dibaca tetapi tidak
-                dapat diubah sampai fasilitator melanjutkan session.
+                {{ readOnlyMessage }}
             </div>
         </template>
     </div>
@@ -555,7 +569,9 @@ defineExpose({
 }
 .locked-note {
     padding: var(--sp-3);
+    border: 1px solid var(--line);
     border-left: 3px solid var(--line);
+    border-radius: var(--r-lg);
     background: var(--surface-2);
     color: var(--muted);
     font-size: 0.875rem;

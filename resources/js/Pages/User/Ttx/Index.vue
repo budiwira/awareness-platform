@@ -47,6 +47,7 @@ const statusConfig = {
                     v-for="session in sessions"
                     :key="session.id"
                     class="session-card"
+                    :data-status="session.status"
                     role="listitem"
                 >
                     <div class="session-content">
@@ -62,6 +63,7 @@ const statusConfig = {
                                     'neutral'
                                 "
                             >
+                                <span class="sr-only">Status session: </span>
                                 {{
                                     statusConfig[session.status]?.label ??
                                     session.status
@@ -76,7 +78,13 @@ const statusConfig = {
                         <p v-else class="session-role">Detail runtime disembunyikan sampai akses Tabletop aktif kembali.</p>
                     </div>
 
-                    <Link :href="session.action_url" class="session-action">
+                    <Link
+                        :href="session.action_url"
+                        class="session-action"
+                        :class="{
+                            'session-action--historical': ['completed', 'cancelled'].includes(session.status),
+                        }"
+                    >
                         <span>{{ session.action_label }}</span>
                         <svg
                             class="h-4 w-4"
@@ -142,9 +150,9 @@ const statusConfig = {
 
 .access-notice {
     padding: var(--sp-5);
-    border: 1px solid var(--warning);
+    border: 1px solid var(--warn);
     border-radius: var(--r-xl);
-    background: var(--surface-subtle);
+    background: var(--surface-2);
 }
 
 .access-notice p {
@@ -155,6 +163,7 @@ const statusConfig = {
 }
 
 .session-card {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -165,7 +174,20 @@ const statusConfig = {
     border-radius: var(--r-xl);
     background: var(--surface);
     box-shadow: var(--shadow-sm);
+    overflow: hidden;
 }
+
+.session-card::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--brand);
+    content: "";
+}
+
+.session-card[data-status="paused"]::before { background: var(--warn); }
+.session-card[data-status="completed"]::before { background: var(--ok); }
+.session-card[data-status="cancelled"]::before { background: var(--danger); }
 
 .session-content {
     min-width: 0;
@@ -215,6 +237,17 @@ const statusConfig = {
 
 .session-action:active {
     transform: translateY(1px);
+}
+
+.session-action--historical {
+    border-color: var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+}
+
+.session-action--historical:hover {
+    border-color: var(--brand);
+    background: var(--surface);
 }
 
 @media (max-width: 640px) {

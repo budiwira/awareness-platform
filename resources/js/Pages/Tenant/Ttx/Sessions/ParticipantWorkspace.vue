@@ -89,7 +89,8 @@ const knownFacts = computed(() => {
 const progressItems = computed(() =>
     sortedInjects.value.map((inject) => ({
         order: inject.order,
-        state: inject.status === "active" ? "Current" : "Complete",
+        state: inject.status,
+        label: inject.status === "active" ? "Saat ini" : "Selesai",
     })),
 );
 
@@ -243,7 +244,7 @@ onMounted(() => fetchSession());
         >
 
         <div v-else-if="session" class="exercise-room fade-in">
-            <header class="room-header">
+            <header class="room-header" :data-status="session.status">
                 <div>
                     <p class="eyebrow">Tabletop / Exercise Room</p>
                     <h1
@@ -260,7 +261,7 @@ onMounted(() => fetchSession());
                     </div>
                 </div>
                 <BaseButton
-                    variant="secondary"
+                    variant="ghost"
                     size="sm"
                     :loading="refreshing"
                     :disabled="refreshing || saving"
@@ -283,7 +284,7 @@ onMounted(() => fetchSession());
                         {{ session.scenario_snapshot?.scenario }}
                     </p>
                     <section>
-                        <h3>Purpose</h3>
+                        <h3>Tujuan</h3>
                         <p class="whitespace-pre-wrap">
                             {{
                                 session.scenario_snapshot?.objectives ||
@@ -292,7 +293,7 @@ onMounted(() => fetchSession());
                         </p>
                     </section>
                     <section>
-                        <h3>Exercise facts</h3>
+                        <h3>Fakta exercise</h3>
                         <dl class="briefing-facts">
                             <div>
                                 <dt>Scope / durasi</dt>
@@ -314,7 +315,7 @@ onMounted(() => fetchSession());
                         </dl>
                     </section>
                     <section>
-                        <h3>Your team</h3>
+                        <h3>Tim Anda</h3>
                         <p>
                             {{
                                 ownTeam?.participants
@@ -324,7 +325,7 @@ onMounted(() => fetchSession());
                         </p>
                     </section>
                     <section>
-                        <h3>Your mission</h3>
+                        <h3>Misi tim Anda</h3>
                         <p
                             v-if="session.participant_team?.responsibilities"
                             class="team-notes"
@@ -357,7 +358,7 @@ onMounted(() => fetchSession());
                         </div>
                     </section>
                     <section>
-                        <h3>Capabilities being tested</h3>
+                        <h3>Capability yang diuji</h3>
                         <ul class="brief-list">
                             <li
                                 v-for="capability in session.capabilities"
@@ -371,7 +372,7 @@ onMounted(() => fetchSession());
                         </ul>
                     </section>
                     <section v-if="session.playbook">
-                        <h3>Playbook reference</h3>
+                        <h3>Referensi Playbook</h3>
                         <p>
                             {{ session.playbook.title }} —
                             {{ session.playbook.description }}
@@ -397,7 +398,7 @@ onMounted(() => fetchSession());
                         </ol>
                     </section>
                     <section>
-                        <h3>What happens next?</h3>
+                        <h3>Apa yang terjadi berikutnya?</h3>
                         <p>
                             Fasilitator akan merilis satu situation update pada
                             satu waktu. Tim mendiskusikan situasi, mengirim satu
@@ -408,7 +409,7 @@ onMounted(() => fetchSession());
                     <BaseButton
                         variant="primary"
                         @click="briefingEntered = true"
-                        >Enter Exercise</BaseButton
+                        >Masuk Exercise</BaseButton
                     >
                 </div>
                 <BaseAlert v-else variant="info" title="Briefing selesai"
@@ -495,12 +496,12 @@ onMounted(() => fetchSession());
                         <li
                             v-for="item in progressItems"
                             :key="item.order"
-                            :class="item.state.toLowerCase()"
+                            :class="item.state"
                         >
                             <span>{{
                                 String(item.order).padStart(2, "0")
                             }}</span
-                            >{{ item.state }}
+                            >{{ item.label }}
                         </li>
                     </ol>
                 </nav>
@@ -532,8 +533,8 @@ onMounted(() => fetchSession());
                                     "
                                     >{{
                                         selectedInject.status === "active"
-                                            ? "Current"
-                                            : "Complete"
+                                            ? "Saat ini"
+                                            : "Selesai"
                                     }}</BaseBadge
                                 >
                             </div>
@@ -567,7 +568,7 @@ onMounted(() => fetchSession());
                             <div class="section-heading">
                                 <div>
                                     <p class="eyebrow">
-                                        Team Decision Composer
+                                        Keputusan Tim
                                     </p>
                                     <h2>
                                         Keputusan
@@ -604,7 +605,7 @@ onMounted(() => fetchSession());
                     </main>
                     <aside class="context-rail">
                         <section>
-                            <p class="eyebrow">Team Context</p>
+                            <p class="eyebrow">Konteks Tim</p>
                             <h2>{{ session.participant_team?.name }}</h2>
                             <p
                                 v-if="
@@ -641,7 +642,7 @@ onMounted(() => fetchSession());
                             v-if="session.playbook"
                             class="playbook-reference"
                         >
-                            <summary>Playbook Reference</summary>
+                            <summary>Referensi Playbook</summary>
                             <p>{{ session.playbook.title }}</p>
                             <ol>
                                 <li
@@ -659,7 +660,7 @@ onMounted(() => fetchSession());
                             </ol>
                         </details>
                         <section class="released-list">
-                            <h3>Released updates</h3>
+                            <h3>Update yang dirilis</h3>
                             <button
                                 v-for="inject in sortedInjects"
                                 :key="inject.id"
@@ -673,8 +674,8 @@ onMounted(() => fetchSession());
                                 }}</span
                                 >{{
                                     inject.status === "active"
-                                        ? "Current update"
-                                        : "Completed update"
+                                        ? "Update saat ini"
+                                        : "Update selesai"
                                 }}
                             </button>
                         </section>
@@ -702,9 +703,16 @@ onMounted(() => fetchSession());
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--sp-5);
-    padding-bottom: var(--sp-5);
-    border-bottom: 1px solid var(--line);
+    padding: var(--sp-5) var(--sp-6);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--brand);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
 }
+.room-header[data-status="paused"] { border-left-color: var(--warn); }
+.room-header[data-status="completed"] { border-left-color: var(--ok); }
+.room-header[data-status="cancelled"] { border-left-color: var(--danger); }
 .eyebrow {
     margin: 0 0 var(--sp-1);
     color: var(--ink);
@@ -824,7 +832,7 @@ onMounted(() => fetchSession());
 .progress-rail li span {
     font-variant-numeric: tabular-nums;
 }
-.progress-rail .current {
+.progress-rail .active {
     color: var(--brand);
     font-weight: 700;
 }
@@ -843,11 +851,14 @@ onMounted(() => fetchSession());
 .situation,
 .composer {
     min-width: 0;
-}
-.composer {
     padding: var(--sp-6);
     border: 1px solid var(--line);
+    border-radius: var(--r-card);
     background: var(--surface);
+    box-shadow: var(--shadow-sm);
+}
+.composer {
+    border-left: 4px solid var(--brand);
 }
 .section-heading {
     display: flex;
@@ -1001,7 +1012,9 @@ onMounted(() => fetchSession());
 .result-section {
     padding: var(--sp-6);
     border: 1px solid var(--line);
+    border-radius: var(--r-card);
     background: var(--surface);
+    box-shadow: var(--shadow-sm);
 }
 .outcome-grid {
     display: grid;
@@ -1030,7 +1043,7 @@ onMounted(() => fetchSession());
     color: color-mix(in srgb, var(--muted) 70%, var(--ink));
 }
 .progress-rail li { color: var(--ink); }
-.progress-rail .current { color: var(--ink); font-weight: 800; }
+.progress-rail .active { color: var(--ink); font-weight: 800; }
 .exercise-room :deep(.base-badge--warning) {
     color: color-mix(in srgb, var(--warn) 70%, var(--ink));
 }
@@ -1042,6 +1055,7 @@ onMounted(() => fetchSession());
     .room-header {
         align-items: stretch;
         flex-direction: column;
+        padding: var(--sp-4);
     }
     .room-layout {
         grid-template-columns: 1fr;
@@ -1057,6 +1071,7 @@ onMounted(() => fetchSession());
     .outcome-grid {
         grid-template-columns: 1fr;
     }
+    .situation,
     .composer,
     .result-section {
         padding: var(--sp-4);
