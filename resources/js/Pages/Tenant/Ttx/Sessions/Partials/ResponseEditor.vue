@@ -560,6 +560,15 @@ defineExpose({
     color: var(--muted);
     font-size: 0.875rem;
 }
+.waiting-copy,
+.state-copy,
+.attribution,
+.decision-review dt {
+    color: var(--ink);
+}
+.state-label {
+    color: color-mix(in srgb, var(--ok) 70%, var(--ink));
+}
 @media (max-width: 640px) {
     .response-actions {
         align-items: stretch;

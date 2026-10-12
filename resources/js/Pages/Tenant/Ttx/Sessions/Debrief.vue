@@ -179,7 +179,7 @@ onMounted(load);
 <template>
     <Head :title="complete ? 'Hasil Tabletop Exercise' : 'Debrief Tabletop Exercise'" />
     <AppLayout :title="complete ? 'Hasil Tabletop Exercise' : 'Debrief Tabletop Exercise'">
-        <div v-if="loading" class="space-y-6" aria-label="Memuat debrief">
+        <div v-if="loading" class="space-y-6" role="status" aria-live="polite" aria-label="Memuat debrief">
             <div class="skeleton h-36 rounded-2xl"></div>
             <div class="skeleton h-96 rounded-2xl"></div>
         </div>
@@ -390,13 +390,13 @@ onMounted(load);
 .debrief-page { display: flex; flex-direction: column; gap: var(--sp-6); min-width: 0; }
 .hero-card, .section-card, .finalize-card { padding: var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--surface); box-shadow: var(--shadow-sm); }
 .hero-card, .section-heading, .finalize-card, .timeline-title, .dimension-title { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
-.eyebrow { margin: 0 0 var(--sp-1); color: var(--muted); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.eyebrow { margin: 0 0 var(--sp-1); color: var(--ink); font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .hero-meta, .dimension-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
 .back-link { display: inline-flex; min-height: 44px; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-full); color: var(--muted); transition: color var(--dur-fast), background var(--dur-fast), transform var(--dur-fast); }
 .back-link:hover { color: var(--ink); background: var(--surface-2); }.back-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }.back-link:active { transform: translateY(1px); }
 .timeline-list, .action-list, .aar-grid { display: grid; gap: var(--sp-4); margin-top: var(--sp-5); }
 .timeline-item, .evaluation-card, .action-card { padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface-2); }
-.timeline-title { justify-content: flex-start; flex-wrap: wrap; }.timeline-title .date { margin-left: auto; color: var(--muted); font-size: .8rem; }.situation { color: var(--muted); white-space: pre-wrap; }
+.timeline-title { justify-content: flex-start; flex-wrap: wrap; }.timeline-title .date { margin-left: auto; color: var(--ink); font-size: .8rem; }.situation, .timeline-item .t-muted { color: var(--ink); white-space: pre-wrap; }
 .team-result-list { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); }
 .team-result-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
 .response-box { padding: var(--sp-3); border-left: 3px solid var(--brand); background: var(--surface); }.response-box span { color: var(--muted); font-size: .75rem; font-weight: 700; text-transform: uppercase; }.response-box p { margin: var(--sp-1) 0 0; white-space: pre-wrap; }
@@ -404,6 +404,8 @@ onMounted(load);
 .action-card { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); align-items: end; }.new-action { margin-top: var(--sp-6); padding-top: var(--sp-5); border-top: 1px solid var(--line); }.new-action h3 { margin-bottom: var(--sp-3); }
 .field-help { color: var(--muted); font-size: .85rem; margin: 0; }.report-fields { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }.report-fields dt, .report-fields h3 { font-weight: 700; margin-top: var(--sp-3); }.report-fields dd, .report-fields p { white-space: pre-wrap; margin: var(--sp-1) 0 0; }.action-report { grid-column: 1 / -1; }
 .aar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.finalize-card p { margin: var(--sp-1) 0 0; color: var(--muted); }.section-heading { align-items: flex-start; }
+.debrief-page .t-muted, .back-link, .response-box span { color: var(--ink); }
+.debrief-page :deep(.base-badge--danger) { color: color-mix(in srgb, var(--danger) 70%, var(--ink)); }
 @media (max-width: 1024px) { .action-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .hero-card, .section-heading, .finalize-card { align-items: stretch; flex-direction: column; }.hero-card, .section-card, .finalize-card { padding: var(--sp-4); }.evaluation-grid, .aar-grid, .action-card { grid-template-columns: minmax(0, 1fr); }.timeline-title .date { width: 100%; margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .back-link { transition: none; } }

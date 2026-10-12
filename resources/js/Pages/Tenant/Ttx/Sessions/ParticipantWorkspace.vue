@@ -224,7 +224,7 @@ onMounted(() => fetchSession());
 <template>
     <Head :title="props.resultMode ? 'Hasil Tabletop' : 'Exercise Room'" />
     <AppLayout :title="props.resultMode ? 'Hasil Tabletop' : 'Exercise Room'">
-        <div v-if="loading" class="space-y-6" aria-label="Memuat Exercise Room">
+        <div v-if="loading" class="space-y-6" role="status" aria-live="polite" aria-label="Memuat Exercise Room">
             <div class="skeleton h-28 rounded-xl"></div>
             <div class="grid gap-6 lg:grid-cols-3">
                 <div class="skeleton h-96 lg:col-span-2"></div>
@@ -1023,6 +1023,20 @@ onMounted(() => fetchSession());
 }
 .skeleton {
     background: var(--surface-2);
+}
+.brief-list span,
+.team-notes,
+.ownership-list dt {
+    color: color-mix(in srgb, var(--muted) 70%, var(--ink));
+}
+.progress-rail li { color: var(--ink); }
+.progress-rail .current { color: var(--ink); font-weight: 800; }
+.exercise-room :deep(.base-badge--warning) {
+    color: color-mix(in srgb, var(--warn) 70%, var(--ink));
+}
+.exercise-room :deep(.base-badge--danger),
+.exercise-room :deep(.base-alert--danger) {
+    color: var(--ink);
 }
 @media (max-width: 768px) {
     .room-header {

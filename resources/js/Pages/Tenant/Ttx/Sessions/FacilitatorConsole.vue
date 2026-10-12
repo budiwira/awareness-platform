@@ -89,6 +89,10 @@ const isCompleted = computed(() => session.value?.status === "completed");
 const canCancel = computed(() =>
     ["ready", "in_progress", "paused"].includes(session.value?.status),
 );
+const cancellationCompleted = () =>
+    window.location.assign(
+        route("tenant.ttx.sessions.debrief", props.sessionId),
+    );
 
 const activeInject = computed(() => {
     if (!session.value?.injects) return null;
@@ -998,7 +1002,7 @@ onMounted(() => fetchSession());
             :show="showCancellation"
             :session-id="sessionId"
             @close="showCancellation = false"
-            @cancelled="window.location.assign(route('tenant.ttx.sessions.debrief', sessionId))"
+            @cancelled="cancellationCompleted"
         />
     </AppLayout>
 </template>
