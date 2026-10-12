@@ -230,7 +230,7 @@ const logout = () => router.post(route('logout'));
             <div class="flex items-center gap-3 px-6 h-16 border-b b-line">
                 <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
                 <div>
-                    <div class="font-display font-semibold leading-tight t-ink">Awareness</div>
+                    <div class="font-display font-semibold leading-tight t-ink">SecurAware</div>
                     <div class="text-[11px] t-muted">Security Platform</div>
                 </div>
             </div>
@@ -268,7 +268,7 @@ const logout = () => router.post(route('logout'));
             <div class="absolute inset-0" style="background: var(--backdrop)" aria-hidden="true" @click="closeMobileNav()"></div>
             <aside id="mobile-navigation" ref="mobileNavPanel" class="absolute inset-y-0 left-0 flex w-72 flex-col" style="background: var(--shell-sidebar-bg)" role="dialog" aria-modal="true" aria-labelledby="mobile-navigation-title">
                 <div class="flex items-center justify-between px-6 h-16 border-b b-line">
-                    <div id="mobile-navigation-title" class="font-display font-semibold t-ink">Awareness</div>
+                    <div id="mobile-navigation-title" class="font-display font-semibold t-ink">SecurAware</div>
                     <button ref="mobileNavClose" type="button" class="min-h-[44px] min-w-[44px] rounded-lg p-2 t-muted transition-colors hover:bg-surface2 hover:t-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" aria-label="Tutup menu navigasi" @click="closeMobileNav()">
                         <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />

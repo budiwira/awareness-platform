@@ -27,13 +27,13 @@ const quickLinks = [
 </script>
 
 <template>
-    <Head title="Ikhtisar Platform" />
-    <AppLayout title="Ikhtisar Platform">
+    <Head title="Dashboard SecurAware" />
+    <AppLayout title="Dashboard SecurAware">
         <section class="hero-brand relative mb-8 overflow-hidden rounded-2xl p-6 shadow-lg sm:p-8 fade-in" aria-labelledby="dashboard-heading">
             <div class="relative z-10 max-w-3xl">
-                <p class="mb-3 text-xs font-semibold uppercase tracking-[0.16em] t-on-hero-muted">Pusat kendali platform</p>
+                <p class="mb-3 text-xs font-semibold uppercase tracking-[0.16em] t-on-hero-muted">PUSAT KENDALI SECURAWARE</p>
                 <h1 id="dashboard-heading" class="font-display text-3xl font-bold t-on-hero sm:text-4xl">Kesiapan siber seluruh organisasi, dalam satu pandangan</h1>
-                <p class="mt-3 max-w-2xl text-sm leading-6 t-on-hero-muted">Pantau skala platform, kenali area yang membutuhkan perhatian, lalu lanjutkan ke ruang kerja operasional yang tepat.</p>
+                <p class="mt-3 max-w-2xl text-sm leading-6 t-on-hero-muted">Pantau kesiapan organisasi, identifikasi area yang membutuhkan perhatian, dan lanjutkan ke tindakan yang tepat.</p>
             </div>
             <svg class="pointer-events-none absolute -bottom-10 -right-8 h-56 w-56 opacity-20" aria-hidden="true" viewBox="0 0 200 200" fill="none">
                 <circle cx="100" cy="100" r="72" stroke="currentColor" stroke-width="2" /><circle cx="100" cy="100" r="48" stroke="currentColor" stroke-width="2" /><path d="M100 28v144M28 100h144" stroke="currentColor" stroke-width="2" />
@@ -42,7 +42,7 @@ const quickLinks = [
 
         <section class="mb-8 fade-in" aria-labelledby="kpi-heading">
             <div class="mb-4 flex items-end justify-between gap-4">
-                <div><h2 id="kpi-heading" class="font-display text-xl font-bold t-ink">Ringkasan platform</h2><p class="mt-1 text-sm t-muted">Indikator utama berdasarkan data operasional saat ini.</p></div>
+                <div><h2 id="kpi-heading" class="font-display text-xl font-bold t-ink">Ringkasan SecurAware</h2><p class="mt-1 text-sm t-muted">Indikator utama berdasarkan data operasional saat ini.</p></div>
                 <Link :href="route('platform.reports')" class="dashboard-link hidden sm:inline-flex">Lihat laporan</Link>
             </div>
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

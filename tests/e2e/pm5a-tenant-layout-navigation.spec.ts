@@ -31,7 +31,7 @@ test('mobile drawer traps focus, closes with Escape, and restores focus', async 
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await trigger.click();
 
-  const dialog = page.getByRole('dialog', { name: 'Awareness' });
+  const dialog = page.getByRole('dialog', { name: 'SecurAware' });
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(dialog).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tutup menu navigasi' })).toBeFocused();
@@ -54,15 +54,15 @@ test('drawer link closes without stale focus and breakpoint resize synchronizes 
   await page.goto('/platform/dashboard');
   const trigger = page.getByRole('button', { name: 'Buka menu navigasi' });
   await trigger.click();
-  await page.getByRole('dialog', { name: 'Awareness' }).getByRole('link', { name: 'Reports', exact: true }).click();
+  await page.getByRole('dialog', { name: 'SecurAware' }).getByRole('link', { name: 'Reports', exact: true }).click();
   await expect(page).toHaveURL(/\/platform\/reports$/);
-  await expect(page.getByRole('dialog', { name: 'Awareness' })).not.toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'SecurAware' })).not.toBeVisible();
   await expect(trigger).not.toBeFocused();
 
   await page.goto('/platform/dashboard');
   await trigger.click();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByRole('dialog', { name: 'Awareness' })).not.toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'SecurAware' })).not.toBeVisible();
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
   await expect(page.locator('aside').first()).toBeVisible();
 
@@ -78,7 +78,7 @@ test('active navigation exposes aria-current in desktop and mobile layouts', asy
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Buka menu navigasi' }).click();
-  await expect(page.getByRole('dialog', { name: 'Awareness' }).getByRole('link', { name: 'Reports', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('dialog', { name: 'SecurAware' }).getByRole('link', { name: 'Reports', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('AppLayout remains responsive and accessible for every role', async ({ page }) => {
@@ -102,7 +102,7 @@ test('AppLayout remains responsive and accessible for every role', async ({ page
         if (width < 1024) {
           const trigger = page.getByRole('button', { name: 'Buka menu navigasi' });
           await trigger.click();
-          const dialog = page.getByRole('dialog', { name: 'Awareness' });
+          const dialog = page.getByRole('dialog', { name: 'SecurAware' });
           for (const label of role.labels) await expect(dialog.getByRole('link', { name: label, exact: true })).toBeVisible();
           await page.keyboard.press('Escape');
         }

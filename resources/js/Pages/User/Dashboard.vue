@@ -21,7 +21,7 @@ const barColor = (v) => (v >= 70 ? 'var(--brand)' : v >= 40 ? 'var(--warn)' : 'v
                 style="background: linear-gradient(140deg, var(--brand) 0%, var(--brand-mid) 55%, var(--brand-strong) 100%)"
             >
                 <div>
-                    <div class="text-sm mb-2 t-on-hero-muted">{{ tenant_name ?? 'Awareness Platform' }}</div>
+                    <div class="text-sm mb-2 t-on-hero-muted">{{ tenant_name ?? 'SecurAware' }}</div>
                     <h2 class="font-display text-3xl font-bold leading-tight mb-3 t-on-hero">Halo, {{ userName }}.</h2>
                     <p class="max-w-lg t-on-hero-muted">
                         Tingkatkan kesadaran keamanan Anda melalui Course, case study, dan CTF.

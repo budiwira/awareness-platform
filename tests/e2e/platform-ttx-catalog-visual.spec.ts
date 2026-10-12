@@ -91,9 +91,9 @@ test('platform catalog follows the approved palette across responsive themes', a
   await page.setViewportSize(viewports[0]);
   const mobileNavigation = page.getByRole('button', { name: 'Buka menu navigasi' });
   await mobileNavigation.click();
-  await expect(page.getByRole('dialog', { name: 'Awareness' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'SecurAware' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Awareness' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'SecurAware' })).toHaveCount(0);
   await expect(mobileNavigation).toBeFocused();
 
   for (const theme of ['light', 'dark'] as const) {

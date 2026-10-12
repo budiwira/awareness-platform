@@ -76,10 +76,39 @@ test.describe('Responsif (tanpa overflow horizontal)', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/platform/dashboard');
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth
-      );
-      expect(overflow).toBe(false);
+      for (const theme of ['light', 'dark'] as const) {
+        const themeButton = page.locator('button[aria-label="Ganti tema"]');
+        if (await page.locator('html').getAttribute('data-theme') !== theme) await themeButton.click();
+
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(page).toHaveTitle(/Dashboard SecurAware/);
+        await expect(page.getByRole('heading', { level: 1, name: 'Kesiapan siber seluruh organisasi, dalam satu pandangan' })).toBeVisible();
+        await expect(page.getByText('PUSAT KENDALI SECURAWARE', { exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 2, name: 'Ringkasan SecurAware' })).toBeVisible();
+        await expect(page.getByText('Pantau kesiapan organisasi, identifikasi area yang membutuhkan perhatian, dan lanjutkan ke tindakan yang tepat.', { exact: true })).toBeVisible();
+        await expect.poll(() => page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth
+        )).toBe(true);
+
+        const headingFitsViewport = await page.locator('#dashboard-heading').evaluate(element => {
+          const bounds = element.getBoundingClientRect();
+          return bounds.left >= 0 && bounds.right <= window.innerWidth;
+        });
+        expect(headingFitsViewport).toBe(true);
+
+        if (width >= 1024) {
+          const brand = page.locator('aside').first().getByText('SecurAware', { exact: true });
+          await expect(brand).toBeVisible();
+          expect(await brand.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        } else {
+          await page.getByRole('button', { name: 'Buka menu navigasi' }).click();
+          const navigation = page.getByRole('dialog', { name: 'SecurAware' });
+          await expect(navigation).toBeVisible();
+          const brand = navigation.getByText('SecurAware', { exact: true });
+          expect(await brand.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+          await page.keyboard.press('Escape');
+        }
+      }
     });
   }
 });
