@@ -14,8 +14,8 @@ use App\Models\TtxSessionResponse;
 use App\Models\TtxSessionTeam;
 use App\Models\User;
 use App\Services\TtxSessionService;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 function cancellationFixture(TtxSessionStatus $status = TtxSessionStatus::InProgress): array
