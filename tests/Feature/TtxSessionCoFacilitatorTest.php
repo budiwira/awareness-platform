@@ -50,7 +50,7 @@ test('creator adds and removes an eligible cofacilitator with atomic audit evide
     $membership = TtxSessionFacilitator::query()->sole();
     expect($membership->tenant_id)->toBe($fixture['tenant']->id)
         ->and($membership->assigned_by)->toBe($fixture['creator']->id)
-        ->and(AuditLog::query()->where('action', 'ttx.cofacilitator_added')->count())->toBe(1);
+        ->and(AuditLog::query()->where('action', 'ttx.cofacilitator_added')->where('subject_id', (string) $membership->id)->count())->toBe(1);
 
     $fixture['session']->update(['status' => TtxSessionStatus::Ready]);
     $this->deleteJson(route('tenant.ttx.sessions.facilitators.destroy', [$fixture['session'], $fixture['coFacilitator']->id]))
@@ -58,7 +58,7 @@ test('creator adds and removes an eligible cofacilitator with atomic audit evide
         ->assertJsonCount(0, 'co_facilitators');
 
     expect(TtxSessionFacilitator::query()->count())->toBe(0)
-        ->and(AuditLog::query()->where('action', 'ttx.cofacilitator_removed')->count())->toBe(1);
+        ->and(AuditLog::query()->where('action', 'ttx.cofacilitator_removed')->where('subject_id', (string) $membership->id)->count())->toBe(1);
 });
 
 test('candidate validation rejects creator learner foreign inactive deleted and duplicate users', function () {
