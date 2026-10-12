@@ -17,6 +17,7 @@ use App\Services\TtxSessionService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 function cancellationFixture(TtxSessionStatus $status = TtxSessionStatus::InProgress): array
 {
@@ -124,15 +125,13 @@ test('completed and already cancelled sessions reject cancellation without a suc
     $completed = cancellationFixture(TtxSessionStatus::Completed);
     $this->actingAs($completed['facilitator'])
         ->postJson(route('tenant.ttx.sessions.cancel', $completed['session']), ['cancellation_reason' => 'Tidak boleh'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('session');
+        ->assertConflict();
 
     $active = cancellationFixture();
     $this->actingAs($active['facilitator']);
     $this->postJson(route('tenant.ttx.sessions.cancel', $active['session']), ['cancellation_reason' => 'Pembatalan pertama'])->assertOk();
     $this->postJson(route('tenant.ttx.sessions.cancel', $active['session']), ['cancellation_reason' => 'Pembatalan kedua'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('session');
+        ->assertConflict();
 
     expect(AuditLog::query()->where('action', 'ttx.session_cancelled')->count())->toBe(1);
 });
@@ -222,15 +221,17 @@ test('cancelled session rejects every later lifecycle command', function () {
     $cancelled = $fixture['session']->fresh();
     $service = app(TtxSessionService::class);
 
+    expect(fn () => $service->markReady($fixture['facilitator'], $cancelled))
+        ->toThrow(ValidationException::class);
+
     foreach ([
-        fn () => $service->markReady($fixture['facilitator'], $cancelled),
         fn () => $service->start($fixture['facilitator'], $cancelled),
         fn () => $service->pause($fixture['facilitator'], $cancelled),
         fn () => $service->resume($fixture['facilitator'], $cancelled),
         fn () => $service->advanceInject($cancelled, $fixture['facilitator'], true),
         fn () => $service->complete($fixture['facilitator'], $cancelled),
     ] as $command) {
-        expect($command)->toThrow(ValidationException::class);
+        expect($command)->toThrow(HttpException::class);
     }
 
     expect($cancelled->fresh()->status)->toBe(TtxSessionStatus::Cancelled)

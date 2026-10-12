@@ -238,7 +238,65 @@ test('start activates the first inject and final advance enters debrief', functi
     $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.debrief_started']);
     $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.response_locked']);
     expect(fn () => $service->advanceInject($session->fresh(), $admin))
-        ->toThrow(ValidationException::class);
+        ->toThrow(HttpException::class);
+});
+
+test('stale advance and lost-response replay cannot progress the next active inject', function () {
+    [, $creator, $participant, $exercise] = ttxRuntimeFixture();
+    TtxInject::create([
+        'tenant_id' => $exercise->tenant_id,
+        'exercise_id' => $exercise->id,
+        'order' => 2,
+        'title' => 'Second inject',
+        'description' => 'Must remain active after stale replay',
+    ]);
+    $coFacilitator = User::factory()->tenantAdmin()->create(['tenant_id' => $exercise->tenant_id]);
+    $service = app(TtxSessionService::class);
+    $session = $service->create($creator, $exercise, 'Replay-safe runtime');
+    assignRuntimeLearner($service, $creator, $session, $participant);
+    $service->addCoFacilitator($creator, $session, $coFacilitator->id);
+    $service->markReady($creator, $session);
+    $service->start($creator, $session);
+    $first = $session->injects()->where('status', TtxSessionInjectStatus::Active)->sole();
+
+    $this->actingAs($creator)->postJson(route('tenant.ttx.sessions.advance', $session), [
+        'expected_active_inject_id' => $first->id,
+        'confirm_incomplete' => true,
+    ])->assertOk();
+
+    $second = $session->injects()->where('status', TtxSessionInjectStatus::Active)->sole();
+    $auditCount = DB::table('audit_logs')
+        ->where('subject_id', (string) $session->id)
+        ->whereIn('action', ['ttx.inject_locked', 'ttx.inject_released'])
+        ->count();
+
+    $this->actingAs($coFacilitator)->postJson(route('tenant.ttx.sessions.advance', $session), [
+        'expected_active_inject_id' => $first->id,
+        'confirm_incomplete' => true,
+    ])->assertConflict();
+
+    expect($session->fresh()->status)->toBe(TtxSessionStatus::InProgress)
+        ->and($first->fresh()->status)->toBe(TtxSessionInjectStatus::Locked)
+        ->and($second->fresh()->status)->toBe(TtxSessionInjectStatus::Active)
+        ->and($second->fresh()->locked_at)->toBeNull()
+        ->and(DB::table('audit_logs')
+            ->where('subject_id', (string) $session->id)
+            ->whereIn('action', ['ttx.inject_locked', 'ttx.inject_released'])
+            ->count())->toBe($auditCount);
+});
+
+test('advance request requires the observed active inject id', function () {
+    [, $admin, $participant, $exercise] = ttxRuntimeFixture();
+    $service = app(TtxSessionService::class);
+    $session = $service->create($admin, $exercise, 'Advance validation');
+    assignRuntimeLearner($service, $admin, $session, $participant);
+    $service->markReady($admin, $session);
+    $service->start($admin, $session);
+
+    $this->actingAs($admin)
+        ->postJson(route('tenant.ttx.sessions.advance', $session), ['confirm_incomplete' => true])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('expected_active_inject_id');
 });
 
 test('participant read model cannot see pending inject contents while facilitator can', function () {
@@ -283,7 +341,7 @@ test('session cannot start before readiness', function () {
     $session = $service->create($admin, $exercise, 'Not ready');
 
     expect(fn () => $service->start($admin, $session))
-        ->toThrow(ValidationException::class);
+        ->toThrow(HttpException::class);
 });
 
 test('participant HTTP access is outside tenant admin middleware but runtime actions remain forbidden', function () {

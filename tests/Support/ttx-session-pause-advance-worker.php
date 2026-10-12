@@ -50,7 +50,7 @@ try {
 } catch (HttpException $exception) {
     echo json_encode([
         'operation' => $operation,
-        'status' => 'forbidden',
+        'status' => $exception->getStatusCode() === 409 ? 'conflict' : 'forbidden',
         'message' => $exception->getMessage(),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $exception) {

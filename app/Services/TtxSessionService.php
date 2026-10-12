@@ -667,11 +667,11 @@ class TtxSessionService
             $session = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
             $this->assertRuntimeActor($actor, $session);
             if ($session->status !== TtxSessionStatus::Ready) {
-                throw ValidationException::withMessages(['session' => 'Sesi belum siap dimulai.']);
+                abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
             }
             $injects = $session->injects()->lockForUpdate()->get();
             if ($injects->isEmpty() || ! $injects->every(fn ($inject) => $inject->status === TtxSessionInjectStatus::Pending)) {
-                throw ValidationException::withMessages(['inject' => 'Semua inject harus berstatus pending sebelum dimulai.']);
+                abort(409, 'Status Inject berubah. Segarkan data sebelum melanjutkan.');
             }
             $first = $injects->sortBy('order')->first();
             $now = now();
@@ -684,25 +684,38 @@ class TtxSessionService
         });
     }
 
-    public function advanceInject(TtxSession $session, User $actor, bool $confirmIncomplete = false): TtxSessionInject
-    {
+    public function advanceInject(
+        TtxSession $session,
+        User $actor,
+        bool $confirmIncomplete = false,
+        ?int $expectedActiveInjectId = null,
+    ): TtxSessionInject {
         $this->assertRuntimeActor($actor, $session);
         if ($session->status !== TtxSessionStatus::InProgress) {
-            throw ValidationException::withMessages(['session' => 'Inject hanya dapat dijalankan saat sesi berlangsung.']);
+            abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
         }
+        // HTTP callers must provide the observed inject ID. The fallback keeps
+        // trusted setup/internal callers deterministic while still capturing
+        // their observed active inject before the transactional lock boundary.
+        $expectedActiveInjectId ??= (int) $session->injects()
+            ->where('status', TtxSessionInjectStatus::Active)
+            ->value('id');
 
-        return DB::transaction(function () use ($session, $actor, $confirmIncomplete) {
+        return DB::transaction(function () use ($session, $actor, $expectedActiveInjectId, $confirmIncomplete) {
             // Lock order: Session → Current Inject → Current Response → Next Inject
             $session = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
             $this->assertRuntimeActor($actor, $session);
             if ($session->status !== TtxSessionStatus::InProgress) {
-                throw ValidationException::withMessages(['session' => 'Inject hanya dapat dijalankan saat sesi berlangsung.']);
+                abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
             }
 
             // Lock current ACTIVE inject
             $current = $session->injects()->where('status', TtxSessionInjectStatus::Active)->lockForUpdate()->first();
             if (! $current) {
-                throw ValidationException::withMessages(['inject' => 'Tidak ada inject aktif untuk diselesaikan.']);
+                abort(409, 'Inject aktif berubah. Segarkan data sebelum melanjutkan.');
+            }
+            if ($current->id !== $expectedActiveInjectId) {
+                abort(409, 'Inject aktif berubah. Segarkan data sebelum melanjutkan.');
             }
 
             $responses = TtxSessionResponse::query()
@@ -775,7 +788,7 @@ class TtxSessionService
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
             $this->assertRuntimeActor($actor, $lockedSession);
             if ($lockedSession->status !== TtxSessionStatus::InProgress) {
-                throw ValidationException::withMessages(['session' => 'Sesi hanya dapat dijeda saat sedang berlangsung.']);
+                abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
             }
 
             $normalizedReason = filled(trim((string) $reason)) ? trim((string) $reason) : null;
@@ -798,7 +811,7 @@ class TtxSessionService
             $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
             $this->assertRuntimeActor($actor, $lockedSession);
             if ($lockedSession->status !== TtxSessionStatus::Paused) {
-                throw ValidationException::withMessages(['session' => 'Sesi hanya dapat dilanjutkan dari status dijeda.']);
+                abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
             }
 
             $lockedSession->update(['status' => TtxSessionStatus::InProgress]);
@@ -827,9 +840,7 @@ class TtxSessionService
                 TtxSessionStatus::Paused,
                 TtxSessionStatus::Debrief,
             ], true)) {
-                throw ValidationException::withMessages([
-                    'session' => 'Session terminal tidak dapat dibatalkan.',
-                ]);
+                abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
             }
 
             $normalizedReason = trim($reason);
@@ -917,6 +928,9 @@ class TtxSessionService
                 ? (int) $session->started_at->diffInMinutes($session->completed_at ?? $session->cancelled_at ?? now())
                 : null,
             'actor_role' => $facilitator ? 'facilitator' : 'participant',
+            'permissions' => $facilitator ? [
+                'can_cancel' => Gate::forUser($user)->allows('cancel', $session),
+            ] : [],
             'scenario' => is_array($session->exercise_snapshot) ? ($session->exercise_snapshot['title'] ?? null) : null,
             'scenario_snapshot' => collect($session->exercise_snapshot ?? [])->only(['title', 'scenario', 'objectives', 'scope', 'capability_codes'])->all(),
             'capabilities' => $this->capabilitiesForSnapshot($session->exercise_snapshot),
@@ -1546,9 +1560,7 @@ class TtxSessionService
     {
         $this->assertDebriefActor($actor, $session);
         if ($session->status !== TtxSessionStatus::Debrief) {
-            throw ValidationException::withMessages([
-                'session' => 'Debrief hanya dapat diubah saat sesi berstatus debrief.',
-            ]);
+            abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
         }
     }
 

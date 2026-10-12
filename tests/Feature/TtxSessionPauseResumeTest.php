@@ -13,7 +13,7 @@ use App\Models\TtxSessionResponse;
 use App\Models\TtxSessionTeam;
 use App\Models\User;
 use App\Services\TtxSessionService;
-use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 function pauseResumeFixture(): array
 {
@@ -115,14 +115,13 @@ test('creator pauses and resumes while preserving all runtime evidence and times
         ->and($fixture['response']->fresh()->revision)->toBe(3);
 });
 
-test('invalid pause and resume sources return controlled validation failures without audits', function (string $command, TtxSessionStatus $status) {
+test('stale pause and resume sources return conflicts without audits', function (string $command, TtxSessionStatus $status) {
     $fixture = pauseResumeFixture();
     $fixture['session']->forceFill(['status' => $status])->save();
 
     $this->actingAs($fixture['facilitator'])
         ->postJson(route("tenant.ttx.sessions.{$command}", $fixture['session']))
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('session');
+        ->assertConflict();
 
     expect(AuditLog::query()->where('action', "ttx.session_{$command}d")->count())->toBe(0);
 })->with([
@@ -142,9 +141,9 @@ test('double pause and double resume are controlled and audit only the successfu
     $this->actingAs($fixture['facilitator']);
 
     $this->postJson(route('tenant.ttx.sessions.pause', $fixture['session']))->assertOk();
-    $this->postJson(route('tenant.ttx.sessions.pause', $fixture['session']))->assertUnprocessable();
+    $this->postJson(route('tenant.ttx.sessions.pause', $fixture['session']))->assertConflict();
     $this->postJson(route('tenant.ttx.sessions.resume', $fixture['session']))->assertOk();
-    $this->postJson(route('tenant.ttx.sessions.resume', $fixture['session']))->assertUnprocessable();
+    $this->postJson(route('tenant.ttx.sessions.resume', $fixture['session']))->assertConflict();
 
     expect(AuditLog::query()->where('action', 'ttx.session_paused')->count())->toBe(1)
         ->and(AuditLog::query()->where('action', 'ttx.session_resumed')->count())->toBe(1);
@@ -156,8 +155,8 @@ test('paused sessions reject advance and direct debrief or completion paths', fu
     $this->actingAs($fixture['facilitator']);
     $paused = $service->pause($fixture['facilitator'], $fixture['session']);
 
-    expect(fn () => $service->advanceInject($paused, $fixture['facilitator'], true))->toThrow(ValidationException::class)
-        ->and(fn () => $service->complete($fixture['facilitator'], $paused))->toThrow(ValidationException::class);
+    expect(fn () => $service->advanceInject($paused, $fixture['facilitator'], true))->toThrow(HttpException::class)
+        ->and(fn () => $service->complete($fixture['facilitator'], $paused))->toThrow(HttpException::class);
     $this->getJson(route('tenant.ttx.sessions.debrief', $paused))->assertStatus(409);
     expect($paused->fresh()->status)->toBe(TtxSessionStatus::Paused)
         ->and($fixture['injects']->first()->fresh()->status)->toBe(TtxSessionInjectStatus::Active);

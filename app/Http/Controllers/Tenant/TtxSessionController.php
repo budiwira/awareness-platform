@@ -240,12 +240,16 @@ class TtxSessionController extends Controller
     {
         Gate::authorize('advance', $session);
         $this->requireActiveTtxEntitlement($request);
-        $data = $request->validate(['confirm_incomplete' => ['sometimes', 'boolean']]);
+        $data = $request->validate([
+            'expected_active_inject_id' => ['required', 'integer', 'min:1'],
+            'confirm_incomplete' => ['sometimes', 'boolean'],
+        ]);
 
         return response()->json($service->advanceInject(
             $session,
             $request->user(),
-            (bool) ($data['confirm_incomplete'] ?? false)
+            (bool) ($data['confirm_incomplete'] ?? false),
+            (int) $data['expected_active_inject_id'],
         ));
     }
 

@@ -275,21 +275,21 @@ test('after-action summary is facilitator-owned and debrief mutations become imm
 
     $this->actingAs($fixture['facilitator'])
         ->putJson(route('tenant.ttx.sessions.aar.update', $fixture['session']), completeAarPayload())
-        ->assertUnprocessable();
+        ->assertConflict();
     $this->actingAs($fixture['facilitator'])
         ->putJson(route('tenant.ttx.sessions.evaluation.update', $fixture['session']), ['evaluations' => completeEvaluationPayload()])
-        ->assertUnprocessable();
+        ->assertConflict();
     $this->actingAs($fixture['facilitator'])
         ->postJson(route('tenant.ttx.sessions.action-items.store', $fixture['session']), [
             'title' => 'Tidak boleh', 'owner' => 'Owner', 'priority' => 'low', 'due_date' => null, 'status' => 'open',
-        ])->assertUnprocessable();
+        ])->assertConflict();
     $this->actingAs($fixture['facilitator'])
         ->putJson(route('tenant.ttx.sessions.action-items.update', [$fixture['session'], $actionId]), [
             ...$actionPayload, 'status' => 'completed',
-        ])->assertUnprocessable();
+        ])->assertConflict();
     $this->actingAs($fixture['facilitator'])
         ->postJson(route('tenant.ttx.sessions.complete', $fixture['session']))
-        ->assertUnprocessable();
+        ->assertConflict();
 });
 
 test('completion requires all six ratings and the complete after-action summary', function () {

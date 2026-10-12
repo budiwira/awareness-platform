@@ -119,7 +119,7 @@ final class TtxSessionPauseAdvanceConcurrencyTest extends TestCase
                 ->count();
 
             $this->assertSame(2, $blockedWorkers);
-            $this->assertSame(['ok', 'validation'], collect($results)->pluck('status')->sort()->values()->all());
+            $this->assertSame(['conflict', 'ok'], collect($results)->pluck('status')->sort()->values()->all());
             $this->assertContains($session->status, [TtxSessionStatus::Paused, TtxSessionStatus::Debrief]);
             $this->assertSame(1, $transitionAudits);
             if ($session->status === TtxSessionStatus::Paused) {
@@ -161,7 +161,7 @@ final class TtxSessionPauseAdvanceConcurrencyTest extends TestCase
         $this->assertSame(TtxSessionStatus::Cancelled, $session->status);
         $this->assertSame(1, $audits->filter(fn (string $action): bool => $action === 'ttx.session_cancelled')->count());
         $this->assertContains(collect($results)->pluck('status')->sort()->values()->all(), [
-            ['ok', 'validation'],
+            ['conflict', 'ok'],
             ['ok', 'ok'],
         ]);
         $this->assertSame(
@@ -205,7 +205,7 @@ final class TtxSessionPauseAdvanceConcurrencyTest extends TestCase
             ->count();
 
         $this->assertSame(2, $blockedWorkers);
-        $this->assertSame(['ok', 'validation'], collect($results)->pluck('status')->sort()->values()->all());
+        $this->assertSame(['conflict', 'ok'], collect($results)->pluck('status')->sort()->values()->all());
         $this->assertContains($session->status, [TtxSessionStatus::Cancelled, TtxSessionStatus::Completed]);
         $this->assertSame(1, $terminalAudits);
         $this->assertSame($session->status === TtxSessionStatus::Completed, $session->completed_at !== null);
