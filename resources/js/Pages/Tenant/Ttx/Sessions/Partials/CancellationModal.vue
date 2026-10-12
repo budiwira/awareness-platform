@@ -52,10 +52,10 @@ const submit = async () => {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.6 2.4 17.3A2 2 0 0 0 4.1 20h15.8a2 2 0 0 0 1.7-2.7L13.7 3.6a2 2 0 0 0-3.4 0Z" /></svg>
             </div>
             <h2 id="cancel-session-title" class="font-display mt-4 text-xl font-bold t-ink">Batalkan Session?</h2>
-            <p class="mt-2 text-sm leading-6 t-muted">Tindakan ini terminal dan tidak dapat dibuka kembali. Seluruh timeline, respons, dan bukti yang sudah tercatat tetap disimpan.</p>
+            <p class="cancel-copy mt-2 text-sm leading-6">Tindakan ini terminal dan tidak dapat dibuka kembali. Seluruh timeline, respons, dan bukti yang sudah tercatat tetap disimpan.</p>
             <label for="ttx-cancellation-reason" class="mt-6 block text-sm font-semibold t-ink">Alasan pembatalan</label>
             <textarea id="ttx-cancellation-reason" ref="textarea" v-model="reason" class="input mt-2 min-h-32 w-full resize-y" maxlength="2000" required :disabled="processing" :aria-invalid="Boolean(error)" :aria-describedby="error ? 'ttx-cancellation-error' : undefined" placeholder="Jelaskan alasan operasional pembatalan session." />
-            <p class="mt-1 text-right text-xs t-muted">{{ reason.length }} / 2000</p>
+            <p class="cancel-counter mt-1 text-right text-xs">{{ reason.length }} / 2000</p>
             <p v-if="error" id="ttx-cancellation-error" class="cancel-error mt-2 text-sm" role="alert">{{ error }}</p>
             <div class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 <button type="button" class="btn btn-secondary" :disabled="processing" @click="close">Kembali</button>
@@ -68,6 +68,7 @@ const submit = async () => {
 <style scoped>
 .danger-icon { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: var(--r-xl); background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .danger-icon svg { width: 1.5rem; height: 1.5rem; }
+.cancel-copy, .cancel-counter { color: color-mix(in srgb, var(--muted) 65%, var(--ink)); }
 .cancel-error { color: var(--danger); }
 .cancel-button { border: 1px solid var(--danger); background: var(--danger); color: var(--white); transition: filter 160ms ease, transform 160ms ease, box-shadow 160ms ease; }
 .cancel-button:hover { filter: brightness(.9); }
