@@ -36,6 +36,45 @@ async function assertNoHorizontalOverflow(page: import('@playwright/test').Page)
   ).toBeLessThanOrEqual(clientWidth + 2);
 }
 
+async function expectNoSeriousAxeViolations(page: import('@playwright/test').Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa'])
+    .analyze();
+  expect(results.violations.filter((violation) =>
+    violation.impact === 'critical' || violation.impact === 'serious',
+  )).toEqual([]);
+}
+
+function collectUnexpectedBrowserErrors(page: import('@playwright/test').Page) {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
+  });
+  page.on('requestfailed', (request) => errors.push(`requestfailed: ${request.method()} ${request.url()}`));
+  page.on('response', (response) => {
+    if (response.status() >= 500) errors.push(`response: ${response.status()} ${response.url()}`);
+  });
+  return errors;
+}
+
+async function loginParticipant(
+  browser: import('@playwright/test').Browser,
+  viewport?: { width: number; height: number },
+) {
+  const context = await browser.newContext({
+    baseURL: 'http://127.0.0.1:8001',
+    storageState: { cookies: [], origins: [] },
+    viewport,
+  });
+  const page = await context.newPage();
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(metadata.actors.participant);
+  await page.locator('input[type="password"]').fill('password');
+  await page.locator('button[type="submit"]').click();
+  await page.waitForURL('**/dashboard');
+  return { context, page };
+}
+
 // ===========================================================================
 // SCENARIO 1 - RESPONSIVE / THEME QUALITY
 // ===========================================================================
@@ -56,8 +95,14 @@ for (const vp of viewports) {
 
       // Verify key UI elements are visible
       await expect(page.locator('.console-header')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Segarkan' })).toBeVisible();
       await expect(page.getByText('Fasilitator', { exact: true })).toBeVisible();
+      await expect(page.locator('.console-header')).toHaveAttribute('data-status', 'ready');
+
+      const headerTargetHeights = await page.locator('.console-header a, .console-header button').evaluateAll(
+        (elements) => elements.map((element) => element.getBoundingClientRect().height),
+      );
+      expect(headerTargetHeights.every((height) => height >= 44)).toBe(true);
 
       // Timeline sidebar is visible
       await expect(page.locator('.inject-timeline')).toBeVisible();
@@ -73,6 +118,8 @@ for (const vp of viewports) {
       // Click on a timeline item
       const timelineBtn = page.locator('.timeline-btn').first();
       await expect(timelineBtn).toBeVisible();
+      await expect(timelineBtn).toHaveAttribute('data-status', /pending|active|locked/);
+      expect(await timelineBtn.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
       await timelineBtn.click();
 
       // Inject card should be visible
@@ -82,30 +129,19 @@ for (const vp of viewports) {
       await assertNoHorizontalOverflow(page);
     });
 
-    test(`unsaved-changes modal does not overflow at ${vp.width}x${vp.height}`, async ({ page }) => {
-      // Use the dirty session for unsaved-changes modal test
-      await page.goto(`/ttx/sessions/${metadata.dirtySessionId}/console`);
-      await waitForConsoleLoad(page);
-
-      // Modify the decision field to make it dirty
-      const decisionInput = page.getByLabel('Keputusan *');
-      await expect(decisionInput).toBeVisible();
-      await decisionInput.fill('Draft perubahan untuk test responsif');
-
-      // Click Refresh to trigger the unsaved-changes modal
-      await page.getByRole('button', { name: 'Refresh' }).click();
-      await expect(page.getByText('Perubahan belum disimpan')).toBeVisible();
-
-      // Both modal buttons should be visible and usable
-      await expect(page.getByRole('button', { name: 'Tetap di sini' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Buang perubahan' })).toBeVisible();
-
-      // No horizontal overflow in modal
-      await assertNoHorizontalOverflow(page);
-
-      // Dismiss modal
-      await page.getByRole('button', { name: 'Tetap di sini' }).click();
-      await expect(page.getByText('Perubahan belum disimpan')).not.toBeVisible();
+    test(`participant dirty-draft feedback does not overflow at ${vp.width}x${vp.height}`, async ({ browser }) => {
+      const participant = await loginParticipant(browser, { width: vp.width, height: vp.height });
+      try {
+        await participant.page.goto(`/ttx/sessions/${metadata.dirtySessionId}/workspace`);
+        const editButton = participant.page.getByRole('button', { name: 'Edit Keputusan Tim' });
+        if (await editButton.isVisible()) await editButton.click();
+        await participant.page.getByLabel('Keputusan Tim').fill('Draf perubahan untuk test responsif');
+        await participant.page.getByRole('button', { name: 'Segarkan' }).click();
+        await expect(participant.page.getByText('Simpan keputusan atau muat versi tim terbaru sebelum menyegarkan halaman.')).toBeVisible();
+        await assertNoHorizontalOverflow(participant.page);
+      } finally {
+        await participant.context.close();
+      }
     });
 
     test(`viewport adaptation does not require page refresh at ${vp.width}x${vp.height}`, async ({ page }) => {
@@ -122,7 +158,7 @@ for (const vp of viewports) {
 
       // Console should still be functional
       await expect(page.locator('.console-header')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Segarkan' })).toBeVisible();
 
       // No horizontal overflow after resize
       await assertNoHorizontalOverflow(page);
@@ -275,7 +311,7 @@ test.describe('Facilitator Console - Dark Theme + Responsive', () => {
     // Verify key elements are visible
     await expect(page.locator('.console-header')).toBeVisible();
     await expect(page.locator('.inject-timeline')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Segarkan' })).toBeVisible();
   });
 });
 
@@ -311,55 +347,25 @@ test.describe('Facilitator Console - Accessibility (axe WCAG 2.1 A/AA)', () => {
     ).toEqual([]);
   });
 
-  test('console with active response editor has zero critical/serious violations', async ({ page }) => {
-    // Use the conflict session which is in_progress with an active inject and an official response
-    await page.goto(`/ttx/sessions/${metadata.conflictSessionId}/console`);
-    await waitForConsoleLoad(page);
-
-    // The conflict session should have an active inject with ResponseEditor
-    await expect(page.getByRole('form', { name: 'Response Tim' })).toBeVisible();
-
-    const results = await new AxeBuilder({ page })
-      .include('.console-header')
-      .include('.response-editor')
-      .withTags(['wcag2a', 'wcag2aa'])
-      .analyze();
-
-    const violations = results.violations.filter(
-      (v) => v.impact === 'critical' || v.impact === 'serious',
-    );
-    expect(
-      violations,
-      `Axe violations found:\n${violations.map((v) => `  [${v.impact}] ${v.id}: ${v.description}\n    ${v.nodes.map((n) => n.html).join('\n    ')}`).join('\n')}`,
-    ).toEqual([]);
+  test('participant active response editor has zero critical/serious violations', async ({ browser }) => {
+    const participant = await loginParticipant(browser, { width: 1440, height: 900 });
+    try {
+      await participant.page.goto(`/ttx/sessions/${metadata.conflictSessionId}/workspace`);
+      const editButton = participant.page.getByRole('button', { name: 'Edit Keputusan Tim' });
+      if (await editButton.isVisible()) await editButton.click();
+      await expect(participant.page.getByRole('form', { name: 'Respons Tim' })).toBeVisible();
+      await expectNoSeriousAxeViolations(participant.page);
+    } finally {
+      await participant.context.close();
+    }
   });
 
-  test('unsaved-changes modal has zero critical/serious violations', async ({ page }) => {
-    // Use the conflict session which is in_progress with an active inject
-    await page.goto(`/ttx/sessions/${metadata.conflictSessionId}/console`);
+  test('cancellation modal has zero critical/serious violations', async ({ page }) => {
+    await page.goto(`/ttx/sessions/${metadata.readySessionId}/console`);
     await waitForConsoleLoad(page);
-
-    // Modify decision to make it dirty
-    const decisionInput = page.getByLabel('Keputusan *');
-    await expect(decisionInput).toBeVisible();
-    await decisionInput.fill('Draft untuk test a11y');
-
-    // Trigger unsaved modal
-    await page.getByRole('button', { name: 'Refresh' }).click();
-    await expect(page.getByText('Perubahan belum disimpan')).toBeVisible();
-
-    const results = await new AxeBuilder({ page })
-      .include('.unsaved-modal')
-      .withTags(['wcag2a', 'wcag2aa'])
-      .analyze();
-
-    const violations = results.violations.filter(
-      (v) => v.impact === 'critical' || v.impact === 'serious',
-    );
-    expect(
-      violations,
-      `Axe violations found:\n${violations.map((v) => `  [${v.impact}] ${v.id}: ${v.description}\n    ${v.nodes.map((n) => n.html).join('\n    ')}`).join('\n')}`,
-    ).toEqual([]);
+    await page.getByRole('button', { name: 'Batalkan Session' }).click();
+    await expect(page.getByRole('heading', { name: 'Batalkan Session?' })).toBeVisible();
+    await expectNoSeriousAxeViolations(page);
   });
 });
 
@@ -409,7 +415,7 @@ test.describe('Facilitator Console - Keyboard Navigation', () => {
     await tabUntilFocused(page, backLink);
     await expectKeyboardFocusVisible(backLink);
 
-    const refreshBtn = page.getByRole('button', { name: 'Refresh' });
+    const refreshBtn = page.getByRole('button', { name: 'Segarkan' });
 
     await tabUntilFocused(page, refreshBtn);
     await expectKeyboardFocusVisible(refreshBtn);
@@ -429,37 +435,16 @@ test.describe('Facilitator Console - Keyboard Navigation', () => {
     await expect(page.locator('.inject-card')).toBeVisible();
   });
 
-  test('unsaved-changes modal is keyboard-operable and traps focus', async ({ page }) => {
-    await page.goto(`/ttx/sessions/${metadata.dirtySessionId}/console`);
+  test('cancellation modal supports Escape and returns focus', async ({ page }) => {
+    await page.goto(`/ttx/sessions/${metadata.readySessionId}/console`);
     await waitForConsoleLoad(page);
-
-    const decisionInput = page.getByLabel('Keputusan *');
-
-    await expect(decisionInput).toBeVisible();
-    await decisionInput.fill('Keyboard modal test');
-
-    await page.getByRole('button', { name: 'Refresh' }).click();
-
-    await expect(
-      page.getByText('Perubahan belum disimpan'),
-    ).toBeVisible();
-
-    const stayBtn = page.getByRole('button', {
-      name: 'Tetap di sini',
-    });
-
-    const discardBtn = page.getByRole('button', {
-      name: 'Buang perubahan',
-    });
-
-    await expect(stayBtn).toBeVisible();
-    await expect(discardBtn).toBeVisible();
-
+    const cancelButton = page.getByRole('button', { name: 'Batalkan Session' });
+    await cancelButton.click();
+    await expect(page.getByRole('heading', { name: 'Batalkan Session?' })).toBeVisible();
+    await expect(page.getByLabel('Alasan pembatalan')).toBeFocused();
     await page.keyboard.press('Escape');
-
-    await expect(
-      page.getByText('Perubahan belum disimpan'),
-    ).not.toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Batalkan Session?' })).not.toBeVisible();
+    await expect(cancelButton).toBeFocused();
   });
 
   test('progression controls are keyboard-accessible without mutating session state', async ({ page }) => {
@@ -547,27 +532,8 @@ test.describe('Facilitator Console - Mutation 403 Access Denied', () => {
     await page.goto(`/ttx/sessions/${metadata.dirtySessionId}/console`);
     await waitForConsoleLoad(page);
 
-    // The advance endpoint requires an official saved response.
-    const decisionInput = page.getByLabel('Keputusan *');
-    await expect(decisionInput).toBeVisible();
-
-    const currentDecision = await decisionInput.inputValue();
-
-    await decisionInput.fill(
-      `${currentDecision} [advance-403]`,
-    );
-
-    const saveBtn = page.getByRole('button', {
-      name: /Simpan Response|Simpan Perubahan/,
-    });
-
-    await expect(saveBtn).toBeVisible();
-    await expect(saveBtn).toBeEnabled();
-
-    await saveBtn.click();
-
     const advanceBtn = page.getByRole('button', {
-      name: /Rilis Inject Berikutnya|Selesaikan Inject/,
+      name: /Lanjut ke Inject Berikutnya|Selesaikan Exercise/,
     });
 
     await expect(advanceBtn).toBeVisible();
@@ -591,6 +557,8 @@ test.describe('Facilitator Console - Mutation 403 Access Denied', () => {
     );
 
     await advanceBtn.click();
+    const confirmAdvance = page.getByRole('button', { name: 'Tetap Lanjutkan' });
+    if (await confirmAdvance.isVisible()) await confirmAdvance.click();
 
     await expect(
       page.getByText('Akses ditolak'),
@@ -608,85 +576,32 @@ test.describe('Facilitator Console - Mutation 403 Access Denied', () => {
       page.getByText('Gagal Memuat'),
     ).not.toBeVisible();
   });
-  test('response save 403 shows "Akses ditolak" in editor (not "Gagal")', async ({ page }) => {
-    await page.goto(`/ttx/sessions/${metadata.dirtySessionId}/console`);
-    await waitForConsoleLoad(page);
-
-    await expect(
-      page.getByRole('form', { name: 'Response Tim' }),
-    ).toBeVisible();
-
-    const decisionInput = page.getByLabel('Keputusan *');
-
-    await expect(decisionInput).toBeVisible();
-
-    await decisionInput.fill(
-      'Decision for 403 save test',
-    );
-
-    await page.route(
-      `**/ttx/sessions/${metadata.dirtySessionId}/responses**`,
-      (route) => {
-        const method = route.request().method();
-
-        if (
-          method === 'POST' ||
-          method === 'PUT' ||
-          method === 'PATCH'
-        ) {
-          return route.fulfill({
-            status: 403,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              message: 'Forbidden',
-            }),
-          });
+  test('participant response save 403 shows "Akses ditolak" in editor (not "Gagal")', async ({ browser }) => {
+    const participant = await loginParticipant(browser, { width: 1440, height: 900 });
+    try {
+      const page = participant.page;
+      await page.goto(`/ttx/sessions/${metadata.dirtySessionId}/workspace`);
+      const editButton = page.getByRole('button', { name: 'Edit Keputusan Tim' });
+      if (await editButton.isVisible()) await editButton.click();
+      await expect(page.getByRole('form', { name: 'Respons Tim' })).toBeVisible();
+      await page.getByLabel('Keputusan Tim').fill('Keputusan untuk uji 403');
+      await page.getByLabel('Alasan Keputusan').fill('Alasan uji 403');
+      await page.getByLabel('Tindakan Segera').fill('Tindakan uji 403');
+      await page.getByLabel('Koordinasi / Handoff').fill('Koordinasi uji 403');
+      await page.route(`**/ttx/sessions/${metadata.dirtySessionId}/responses**`, (route) => {
+        if (['POST', 'PUT', 'PATCH'].includes(route.request().method())) {
+          return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'Forbidden' }) });
         }
-
         return route.continue();
-      },
-    );
-
-    const saveBtn = page.getByRole('button', {
-      name: /Simpan Response|Simpan Perubahan/,
-    });
-
-    await expect(saveBtn).toBeVisible();
-    await expect(saveBtn).toBeEnabled();
-
-    await saveBtn.click();
-
-    const editor = page.locator('.response-editor');
-
-    await expect(
-      editor.getByText('Akses ditolak'),
-    ).toBeVisible({
-      timeout: 10_000,
-    });
-
-    await expect(
-      editor.getByText(
-        'Anda tidak memiliki izin untuk melakukan tindakan ini.',
-      ),
-    ).toBeVisible();
-
-    const editorAlerts = editor.locator('.base-alert');
-
-    const failedAlerts = editorAlerts.filter({
-      hasText: 'Gagal',
-    });
-
-    const accessDeniedAlerts = editorAlerts.filter({
-      hasText: 'Akses ditolak',
-    });
-
-    await expect(
-      accessDeniedAlerts.first(),
-    ).toBeVisible();
-
-    await expect(
-      failedAlerts,
-    ).toHaveCount(0);
+      });
+      await page.getByRole('button', { name: /Kirim Keputusan Tim|Perbarui Keputusan Tim/ }).click();
+      const editor = page.locator('.response-editor');
+      await expect(editor.getByText('Akses ditolak')).toBeVisible({ timeout: 10_000 });
+      await expect(editor.getByText('Anda tidak memiliki izin untuk mengubah keputusan ini.')).toBeVisible();
+      await expect(editor.locator('.base-alert').filter({ hasText: 'Gagal' })).toHaveCount(0);
+    } finally {
+      await participant.context.close();
+    }
   });
 });
 
@@ -726,3 +641,43 @@ test('paused console is responsive, theme-safe, keyboard reachable, and axe clea
   await page.getByRole('button', { name: /Lanjutkan Session/ }).click();
   await expect(page.locator('.console-header-meta').getByText('Berlangsung')).toBeVisible();
 });
+
+for (const viewport of viewports) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`participant active runtime is scoped, responsive, and axe clean at ${viewport.name} in ${theme}`, async ({ browser }) => {
+      const context = await browser.newContext({
+        storageState: { cookies: [], origins: [] },
+        viewport: { width: viewport.width, height: viewport.height },
+      });
+      await context.addInitScript((selectedTheme) => localStorage.setItem('theme', selectedTheme), theme);
+      const page = await context.newPage();
+      const errors = collectUnexpectedBrowserErrors(page);
+
+      await page.goto('/login');
+      await page.getByLabel('Email').fill(metadata.actors.participant);
+      await page.locator('input[type="password"]').fill('password');
+      await page.locator('button[type="submit"]').click();
+      await page.waitForURL('**/dashboard');
+      await page.goto(`/ttx/sessions/${metadata.pauseSessionId}/workspace`);
+
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('.room-header')).toHaveAttribute('data-status', 'in_progress');
+      await expect(page.locator('.situation')).toBeVisible();
+      await expect(page.locator('.composer')).toBeVisible();
+      await expect(page.getByText('Pending', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('Alasan pembatalan', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('Evaluasi Fasilitator', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Batalkan Session' })).toHaveCount(0);
+
+      const editButton = page.getByRole('button', { name: 'Edit Keputusan Tim' });
+      if (await editButton.isVisible()) await editButton.click();
+      await expect(page.getByLabel('Keputusan Tim')).toBeEnabled();
+      expect(await page.getByLabel('Keputusan Tim').evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+
+      await assertNoHorizontalOverflow(page);
+      await expectNoSeriousAxeViolations(page);
+      expect(errors).toEqual([]);
+      await context.close();
+    });
+  }
+}
