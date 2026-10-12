@@ -7,7 +7,7 @@ import ScoreRing from '@/Components/ScoreRing.vue';
 defineProps({ tenant_name: String, score: Object, pending: Number, in_progress: Number, course_stats: Object });
 
 const userName = computed(() => usePage().props.auth?.user?.name ?? '');
-const barColor = (v) => (v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(--danger)');
+const barColor = (v) => (v >= 70 ? 'var(--brand)' : v >= 40 ? 'var(--warn)' : 'var(--danger)');
 </script>
 
 <template>

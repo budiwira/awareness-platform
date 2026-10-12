@@ -186,7 +186,7 @@ const statusConfig = {
 }
 
 .session-card[data-status="paused"]::before { background: var(--warn); }
-.session-card[data-status="completed"]::before { background: var(--ok); }
+.session-card[data-status="completed"]::before { background: var(--status-completed-fg); }
 .session-card[data-status="cancelled"]::before { background: var(--danger); }
 
 .session-content {

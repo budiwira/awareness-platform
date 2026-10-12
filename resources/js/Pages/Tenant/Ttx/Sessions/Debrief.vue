@@ -204,7 +204,7 @@ onMounted(load);
                     <p class="eyebrow">{{ complete ? 'Hasil Final' : cancelled ? 'Riwayat Session' : 'Debrief & Evaluasi' }}</p>
                     <h1 class="font-display text-2xl font-bold t-ink sm:text-3xl">{{ data.session.title }}</h1>
                     <div class="hero-meta">
-                        <BaseBadge :variant="complete ? 'success' : cancelled ? 'danger' : 'brand'">{{ complete ? 'Selesai' : cancelled ? 'Dibatalkan' : 'Debrief' }}</BaseBadge>
+                        <BaseBadge :variant="complete ? 'completed' : cancelled ? 'danger' : 'debrief'">{{ complete ? 'Selesai' : cancelled ? 'Dibatalkan' : 'Debrief' }}</BaseBadge>
                         <span class="t-muted text-sm">{{ data.session.injects.length }} injeksi dirilis</span>
                         <span v-if="data.session.duration_minutes !== null" class="t-muted text-sm">Durasi {{ data.session.duration_minutes }} menit</span>
                     </div>

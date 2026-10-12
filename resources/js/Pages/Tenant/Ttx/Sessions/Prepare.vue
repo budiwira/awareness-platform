@@ -1074,7 +1074,7 @@ const cancellationCompleted = () =>
     font-weight: 800;
 }
 .check-ok span {
-    color: var(--ok);
+    color: var(--status-ready-fg);
 }
 .check-missing span {
     color: var(--warn);

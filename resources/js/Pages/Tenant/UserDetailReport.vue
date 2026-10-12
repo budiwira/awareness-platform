@@ -17,7 +17,7 @@ const getTierLabel = (tier) => {
 };
 
 const getTierColor = (tier) => {
-    if (tier === 'baik') return 'var(--ok)';
+    if (tier === 'baik') return 'var(--brand-contrast)';
     if (tier === 'cukup') return 'var(--warn)';
     if (tier === 'perlu_perbaikan') return 'var(--danger)';
     return 'var(--muted)';

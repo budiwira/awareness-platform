@@ -128,7 +128,7 @@ const formatDate = (value) => value
                 <div
                     v-if="stats.tier_baik > 0"
                     class="transition-all"
-                    style="background: var(--ok)"
+                    style="background: var(--brand)"
                     :style="{ width: tierPercent(stats.tier_baik) + '%' }"
                     :title="`Baik: ${stats.tier_baik}`"
                 ></div>
@@ -156,7 +156,7 @@ const formatDate = (value) => value
             </div>
             <div class="flex items-center gap-6 mt-4 text-xs flex-wrap">
                 <div class="flex items-center gap-2">
-                    <div class="w-3 h-3 rounded" style="background: var(--ok)"></div>
+                    <div class="w-3 h-3 rounded" style="background: var(--brand)"></div>
                     <span class="text-xs t-muted">Baik ({{ stats.tier_baik }})</span>
                 </div>
                 <div class="flex items-center gap-2">

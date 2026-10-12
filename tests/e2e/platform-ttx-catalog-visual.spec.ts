@@ -68,12 +68,12 @@ test('platform catalog follows the approved palette across responsive themes', a
   const published = page.locator('article').filter({ hasText: 'Visual QA Published' }).filter({ hasNotText: 'With Draft' });
   const publishedWithDraft = page.locator('article').filter({ hasText: 'Visual QA Published With Draft' });
   const archived = page.locator('article').filter({ hasText: 'Visual QA Archived' });
-  await expect(draft.locator('.badge')).toHaveCSS('background-color', 'rgb(255, 225, 127)');
-  await expect(draft.locator('.badge')).toHaveCSS('color', 'rgb(89, 89, 89)');
-  await expect(published.locator('.badge')).toHaveCSS('background-color', 'rgb(20, 174, 92)');
-  await expect(published.locator('.badge')).toHaveCSS('color', 'rgb(17, 24, 39)');
-  await expect(archived.locator('.badge')).toHaveCSS('background-color', 'rgb(191, 191, 191)');
-  await expect(archived.locator('.badge')).toHaveCSS('color', 'rgb(17, 24, 39)');
+  await expect(draft.locator('.badge')).toHaveCSS('background-color', 'rgb(230, 240, 255)');
+  await expect(draft.locator('.badge')).toHaveCSS('color', 'rgb(6, 77, 191)');
+  await expect(published.locator('.badge')).toHaveCSS('background-color', 'rgb(191, 215, 255)');
+  await expect(published.locator('.badge')).toHaveCSS('color', 'rgb(6, 59, 140)');
+  await expect(archived.locator('.badge')).toHaveCSS('background-color', 'rgb(209, 213, 219)');
+  await expect(archived.locator('.badge')).toHaveCSS('color', 'rgb(55, 65, 81)');
   await expect(draft).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(draft).toHaveCSS('border-radius', '24px');
   await expect(page.getByRole('link', { name: 'Buat Skenario' })).toHaveCSS('min-height', '44px');
@@ -101,6 +101,23 @@ test('platform catalog follows the approved palette across responsive themes', a
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await page.waitForTimeout(250);
     if (theme === 'dark') await expect(shell).not.toHaveCSS('background-color', 'rgb(230, 240, 255)');
+    const expectedStatusColors = theme === 'light'
+      ? {
+          draft: ['rgb(230, 240, 255)', 'rgb(6, 77, 191)'],
+          published: ['rgb(191, 215, 255)', 'rgb(6, 59, 140)'],
+          archived: ['rgb(209, 213, 219)', 'rgb(55, 65, 81)'],
+        }
+      : {
+          draft: ['rgb(23, 36, 58)', 'rgb(197, 216, 255)'],
+          published: ['rgb(36, 75, 132)', 'rgb(230, 240, 255)'],
+          archived: ['rgb(55, 65, 81)', 'rgb(243, 244, 246)'],
+        };
+    await expect(draft.locator('.badge')).toHaveCSS('background-color', expectedStatusColors.draft[0]);
+    await expect(draft.locator('.badge')).toHaveCSS('color', expectedStatusColors.draft[1]);
+    await expect(published.locator('.badge')).toHaveCSS('background-color', expectedStatusColors.published[0]);
+    await expect(published.locator('.badge')).toHaveCSS('color', expectedStatusColors.published[1]);
+    await expect(archived.locator('.badge')).toHaveCSS('background-color', expectedStatusColors.archived[0]);
+    await expect(archived.locator('.badge')).toHaveCSS('color', expectedStatusColors.archived[1]);
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       await expectNoOverflow(page);

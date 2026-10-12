@@ -12,8 +12,8 @@ const emit = defineEmits(['select']);
 
 const statusConfig = {
     pending: { variant: 'neutral', label: 'Pending' },
-    active: { variant: 'warning', label: 'Aktif' },
-    locked: { variant: 'success', label: 'Selesai' },
+    active: { variant: 'active', label: 'Aktif' },
+    locked: { variant: 'completed', label: 'Selesai' },
 };
 
 const isSelected = (inject) => inject.id === props.selectedId;
@@ -105,9 +105,9 @@ const isCurrent = (inject) => inject.order === props.currentInjectOrder;
 }
 
 .timeline-btn--active {
-    border-left: 4px solid var(--warn);
+    border-left: 4px solid var(--status-active-bg);
     background: var(--surface-2);
-    box-shadow: 0 6px 20px color-mix(in srgb, var(--warn) 10%, transparent);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--status-active-bg) 10%, transparent);
 }
 
 .timeline-btn[data-status="pending"]:not(.timeline-btn--selected) {
@@ -132,8 +132,8 @@ const isCurrent = (inject) => inject.order === props.currentInjectOrder;
 }
 
 .timeline-btn--active .timeline-order {
-    background: var(--warn);
-    color: var(--ink);
+    background: var(--status-active-bg);
+    color: var(--status-active-fg);
 }
 
 .timeline-btn--active .timeline-title {

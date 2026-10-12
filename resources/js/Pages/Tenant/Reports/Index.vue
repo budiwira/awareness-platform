@@ -38,7 +38,7 @@ const tierVariant = (tier) => ({
 }[tier] ?? 'neutral');
 
 const progressBarColor = (score) => {
-    if (score >= 80) return 'var(--ok)';
+    if (score >= 80) return 'var(--brand-contrast)';
     if (score >= 60) return 'var(--warn)';
     if (score > 0) return 'var(--danger)';
     return 'var(--muted)';
@@ -126,7 +126,7 @@ const phishingPath = computed(() => getChartPath(props.trend.phishing_click_tren
                 <path :d="completionPath" stroke="var(--brand)" stroke-width="2" fill="none" />
                 
                 <!-- Quiz score trend -->
-                <path :d="quizScorePath" stroke="var(--ok)" stroke-width="2" fill="none" />
+                <path :d="quizScorePath" stroke="var(--brand)" stroke-width="2" fill="none" />
                 
                 <!-- Phishing click trend -->
                 <path :d="phishingPath" stroke="var(--danger)" stroke-width="2" fill="none" />
@@ -143,7 +143,7 @@ const phishingPath = computed(() => getChartPath(props.trend.phishing_click_tren
                     <span class="t-muted">Penyelesaian</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <div class="w-4 h-1 rounded" style="background: var(--ok)"></div>
+                    <div class="w-4 h-1 rounded" style="background: var(--brand)"></div>
                     <span class="t-muted">Nilai kuis</span>
                 </div>
                 <div class="flex items-center gap-2">
@@ -157,7 +157,7 @@ const phishingPath = computed(() => getChartPath(props.trend.phishing_click_tren
         <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
             <div class="card p-6">
                 <div class="text-xs mb-2 t-muted">Baik</div>
-                <div class="font-display text-3xl font-bold" style="color: var(--ok)">{{ risk_tiers.baik }}</div>
+                <div class="font-display text-3xl font-bold" style="color: var(--brand-contrast)">{{ risk_tiers.baik }}</div>
             </div>
             <div class="card p-6">
                 <div class="text-xs mb-2 t-muted">Cukup</div>

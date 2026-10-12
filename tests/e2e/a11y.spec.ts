@@ -58,12 +58,17 @@ test.describe('Responsif (tanpa overflow horizontal)', () => {
     await page.goto('/platform/dashboard');
 
     const themeButton = page.locator('button[aria-label="Ganti tema"]');
-    const initialTheme = await page.locator('html').getAttribute('data-theme');
-    await themeButton.click();
-    await expect(page.locator('html')).not.toHaveAttribute('data-theme', initialTheme ?? '');
-    await expect.poll(() => page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth
-    )).toBe(true);
+    for (const theme of ['light', 'dark'] as const) {
+      if (await page.locator('html').getAttribute('data-theme') !== theme) await themeButton.click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect.poll(() => page.evaluate(
+        () => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()
+      )).toBe('#3985FF');
+      await expect(page.locator('.metric-icon').nth(1)).toHaveCSS('color', 'rgb(57, 133, 255)');
+      await expect.poll(() => page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth
+      )).toBe(true);
+    }
   });
 
   for (const width of [390, 768, 1440]) {

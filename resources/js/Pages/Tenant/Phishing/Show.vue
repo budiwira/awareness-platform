@@ -74,7 +74,7 @@ const formatDate = (iso) => {
         </div>
         <div class="card p-6 space-y-2">
           <div class="text-sm t-muted">Click Rate</div>
-          <div class="text-3xl font-display font-bold" :style="{ color: stats.click_rate > 30 ? 'var(--danger)' : stats.click_rate > 10 ? 'var(--warn)' : 'var(--ok)' }">
+          <div class="text-3xl font-display font-bold" :style="{ color: stats.click_rate > 30 ? 'var(--danger)' : stats.click_rate > 10 ? 'var(--warn)' : 'var(--brand-contrast)' }">
             {{ stats.click_rate }}%
           </div>
         </div>

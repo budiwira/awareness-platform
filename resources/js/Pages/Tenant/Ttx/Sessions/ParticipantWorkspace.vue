@@ -60,11 +60,11 @@ const statusLabel = computed(
 const statusVariant = computed(
     () =>
         ({
-            ready: "info",
-            in_progress: "warning",
-            paused: "neutral",
-            debrief: "brand",
-            completed: "success",
+            ready: "ready",
+            in_progress: "active",
+            paused: "paused",
+            debrief: "debrief",
+            completed: "completed",
             cancelled: "danger",
         })[session.value?.status] ?? "neutral",
 );
@@ -528,8 +528,8 @@ onMounted(() => fetchSession());
                                 <BaseBadge
                                     :variant="
                                         selectedInject.status === 'active'
-                                            ? 'warning'
-                                            : 'success'
+                                            ? 'active'
+                                            : 'completed'
                                     "
                                     >{{
                                         selectedInject.status === "active"
@@ -710,8 +710,11 @@ onMounted(() => fetchSession());
     background: var(--surface);
     box-shadow: var(--shadow-sm);
 }
-.room-header[data-status="paused"] { border-left-color: var(--warn); }
-.room-header[data-status="completed"] { border-left-color: var(--ok); }
+.room-header[data-status="ready"] { border-left-color: var(--status-ready-fg); }
+.room-header[data-status="in_progress"] { border-left-color: var(--status-active-bg); }
+.room-header[data-status="paused"] { border-left-color: var(--status-paused-fg); }
+.room-header[data-status="debrief"] { border-left-color: var(--status-debrief-fg); }
+.room-header[data-status="completed"] { border-left-color: var(--status-completed-fg); }
 .room-header[data-status="cancelled"] { border-left-color: var(--danger); }
 .eyebrow {
     margin: 0 0 var(--sp-1);
@@ -904,7 +907,7 @@ onMounted(() => fetchSession());
     line-height: 1.65;
 }
 .editable {
-    color: var(--ok);
+    color: var(--brand-contrast);
     font-size: 0.75rem;
     font-weight: 700;
 }

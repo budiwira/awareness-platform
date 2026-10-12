@@ -45,7 +45,7 @@ const difficultyBadge = (difficulty) => ({ beginner: 'success', intermediate: 'w
                     {{ challenge.category }} · {{ challenge.points }} poin
                     <div v-if="challenge.hint" class="mt-2"><BaseBadge variant="warning">Hint: {{ challenge.hint }}</BaseBadge></div>
                 </div>
-                <div v-if="challenge.solved" class="flex items-center gap-2 text-sm font-medium" style="color: var(--ok)">
+                <div v-if="challenge.solved" class="flex items-center gap-2 text-sm font-medium" style="color: var(--status-completed-fg)">
                     <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6" /></svg>
                     Selesai · +{{ challenge.solved_points }} poin
                 </div>

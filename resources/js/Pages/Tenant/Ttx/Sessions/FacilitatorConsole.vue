@@ -68,12 +68,12 @@ const statusLabel = computed(() => {
 
 const statusVariant = computed(() => {
     const map = {
-        draft: "neutral",
-        ready: "info",
-        in_progress: "warning",
-        paused: "neutral",
-        debrief: "brand",
-        completed: "success",
+        draft: "draft",
+        ready: "ready",
+        in_progress: "active",
+        paused: "paused",
+        debrief: "debrief",
+        completed: "completed",
         cancelled: "danger",
     };
     return map[session.value?.status] ?? "neutral";
@@ -704,9 +704,9 @@ onMounted(() => fetchSession());
                                 <BaseBadge
                                     :variant="
                                         selectedInject.status === 'active'
-                                            ? 'warning'
+                                            ? 'active'
                                             : selectedInject.status === 'locked'
-                                              ? 'success'
+                                              ? 'completed'
                                               : 'neutral'
                                     "
                                 >
@@ -784,7 +784,9 @@ onMounted(() => fetchSession());
                                                 <BaseBadge
                                                     :variant="
                                                         entry.response
-                                                            ? 'success'
+                                                            ? selectedInject.status === 'locked'
+                                                                ? 'completed'
+                                                                : 'active'
                                                             : 'neutral'
                                                     "
                                                 >
@@ -1023,8 +1025,11 @@ onMounted(() => fetchSession());
     box-shadow: var(--shadow-sm);
     flex-wrap: wrap;
 }
-.console-header[data-status="paused"] { border-left-color: var(--warn); }
-.console-header[data-status="completed"] { border-left-color: var(--ok); }
+.console-header[data-status="ready"] { border-left-color: var(--status-ready-fg); }
+.console-header[data-status="in_progress"] { border-left-color: var(--status-active-bg); }
+.console-header[data-status="paused"] { border-left-color: var(--status-paused-fg); }
+.console-header[data-status="debrief"] { border-left-color: var(--status-debrief-fg); }
+.console-header[data-status="completed"] { border-left-color: var(--status-completed-fg); }
 .console-header[data-status="cancelled"] { border-left-color: var(--danger); }
 .console-header-actions {
     display: flex;
@@ -1116,8 +1121,8 @@ onMounted(() => fetchSession());
     min-width: 0;
 }
 .inject-card[data-inject-status="active"] {
-    border-color: var(--warn);
-    box-shadow: 0 8px 28px color-mix(in srgb, var(--warn) 10%, transparent);
+    border-color: var(--status-active-bg);
+    box-shadow: 0 8px 28px color-mix(in srgb, var(--status-active-bg) 10%, transparent);
 }
 .inject-card[data-inject-status="locked"] { box-shadow: none; }
 

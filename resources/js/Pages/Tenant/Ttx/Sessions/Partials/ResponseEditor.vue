@@ -524,12 +524,12 @@ defineExpose({
 }
 .submitted-state {
     padding: var(--sp-5);
-    border-left: 3px solid var(--ok);
+    border-left: 3px solid var(--status-active-bg);
     background: var(--surface-2);
 }
 .state-label {
     margin: 0;
-    color: var(--ok);
+    color: var(--brand-contrast);
     font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -583,7 +583,7 @@ defineExpose({
     color: var(--ink);
 }
 .state-label {
-    color: color-mix(in srgb, var(--ok) 70%, var(--ink));
+    color: color-mix(in srgb, var(--brand-contrast) 70%, var(--ink));
 }
 @media (max-width: 640px) {
     .response-actions {

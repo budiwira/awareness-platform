@@ -23,8 +23,8 @@ defineProps({ runbook: Object });
                 <div>
                     <h1 class="font-display text-2xl font-bold t-ink">{{ runbook.title }}</h1>
                     <div class="flex items-center gap-3 mt-2">
-                        <span class="badge badge-ok badge-ok border border-emerald-200">Runbook</span>
-                        <span v-if="runbook.is_active" class="badge badge-ok badge-ok border border-emerald-200">Aktif</span>
+                        <span class="badge chip-brand border">Runbook</span>
+                        <span v-if="runbook.is_active" class="badge status-active border">Aktif</span>
                     </div>
                 </div>
             </div>

@@ -33,17 +33,17 @@
     --bg: #0A0A0E;
     --surface: #131320;
     --surface-2: #181826;
-    --line: rgba(139,92,246,.16);
+    --line: rgba(57,133,255,.18);
     --ink: #FFFFFF;
     --muted: #A7A3C0;
-    --brand: #7C3AED;
-    --brand-mid: #8B5CF6;
-    --brand-contrast: #A78BFA;
-    --brand-chip-text: #C4B5FD;
-    --brand-strong: #6D28D9;
-    --brand-soft: rgba(124,58,237,.15);
-    --brand-dark-1: #170722;
-    --brand-dark-2: #0A0A0E;
+    --brand: #3985FF;
+    --brand-mid: #6AA2FF;
+    --brand-contrast: #C5D8FF;
+    --brand-chip-text: #C5D8FF;
+    --brand-strong: #2F76E6;
+    --brand-soft: rgba(57,133,255,.18);
+    --brand-dark-1: #0A3478;
+    --brand-dark-2: #061A3A;
     --ok: #34D399;
     --ok-bg: rgba(52,211,153,.12);
     --warn: #FBBF24;
@@ -51,12 +51,12 @@
     --danger: #FB7185;
     --danger-bg: rgba(251,113,133,.12);
     --on-danger: #0A0A0E;
-    --on-hero: #EDE9FE;
-    --on-hero-muted: #C4B5FD;
+    --on-hero: #FFFFFF;
+    --on-hero-muted: #D9E8FF;
     --sidebar: #0D0D14;
     --header: rgba(10,10,14,.85);
     --r-card: 24px;
-    --glow: 0 0 24px -6px rgba(124,58,237,.45);
+    --glow: 0 0 24px -6px rgba(57,133,255,.45);
     --input-bg: #101018;
     --input-border: var(--line);
     --track: var(--surface-2);
@@ -65,28 +65,38 @@
     --skeleton-base: #181826;
     --skeleton-shine: #1f1f2e;
     --white: #FFFFFF;
-    --beam-glow: rgba(139,92,246,.5);
-    --card-hover: rgba(139,92,246,.3);
+    --beam-glow: rgba(57,133,255,.5);
+    --card-hover: rgba(57,133,255,.3);
     --hero-overlay-1: rgba(255,255,255,.15);
     --hero-overlay-2: rgba(255,255,255,.08);
     --workspace-bg: var(--bg);
     --shell-sidebar-bg: var(--sidebar);
     --shell-topbar-bg: var(--header);
     --action-primary: var(--brand);
-    --action-primary-hover: var(--brand-strong);
-    --action-primary-text: var(--white);
+    --action-primary-hover: #6AA2FF;
+    --action-primary-text: #111827;
     --nav-text: var(--muted);
     --nav-hover-bg: var(--surface);
     --nav-hover-text: var(--ink);
     --nav-active-bg: var(--brand-soft);
     --nav-active-text: var(--ink);
     --nav-active-shadow: var(--glow);
-    --status-draft-bg: var(--warn-bg);
-    --status-draft-fg: var(--warn);
-    --status-published-bg: var(--ok-bg);
-    --status-published-fg: var(--ok);
-    --status-archived-bg: var(--danger-bg);
-    --status-archived-fg: var(--danger);
+    --status-draft-bg: #17243A;
+    --status-draft-fg: #C5D8FF;
+    --status-ready-bg: #1B3154;
+    --status-ready-fg: #D9E8FF;
+    --status-active-bg: #3985FF;
+    --status-active-fg: #111827;
+    --status-paused-bg: #243550;
+    --status-paused-fg: #D5E3FA;
+    --status-debrief-bg: #123D79;
+    --status-debrief-fg: #E6F0FF;
+    --status-completed-bg: #0A3478;
+    --status-completed-fg: #E6F0FF;
+    --status-published-bg: #244B84;
+    --status-published-fg: #E6F0FF;
+    --status-archived-bg: #374151;
+    --status-archived-fg: #F3F4F6;
     --secondary-text: var(--muted);
     --tertiary-text: var(--muted);
 }
@@ -122,14 +132,14 @@
     --line: #e2e8f0;
     --ink: #111827;
     --muted: #6b7280;
-    --brand: #0f766e;
-    --brand-mid: #14b8a6;
-    --brand-contrast: #0f766e;
-    --brand-chip-text: #115e59;
-    --brand-strong: #115e59;
-    --brand-soft: #ccfbf1;
-    --brand-dark-1: #0f766e;
-    --brand-dark-2: #115e59;
+    --brand: #3985FF;
+    --brand-mid: #6AA2FF;
+    --brand-contrast: #064DBF;
+    --brand-chip-text: #064DBF;
+    --brand-strong: #064DBF;
+    --brand-soft: #E6F0FF;
+    --brand-dark-1: #064DBF;
+    --brand-dark-2: #063B8C;
     --ok: #047857;
     --ok-bg: #ecfdf5;
     --warn: #b45309;
@@ -141,7 +151,7 @@
     --on-hero-muted: rgba(255,255,255,.85);
     --sidebar: #ffffff;
     --header: rgba(255,255,255,.95);
-    --glow: 0 0 24px -6px rgba(15,118,110,.35);
+    --glow: 0 0 24px -6px rgba(57,133,255,.35);
     --input-bg: #FFFFFF;
     --input-border: var(--line);
     --track: #E5E7EB;
@@ -150,10 +160,26 @@
     --skeleton-base: #e5e7eb;
     --skeleton-shine: #f3f4f6;
     --white: #FFFFFF;
-    --beam-glow: rgba(15,118,110,.5);
-    --card-hover: rgba(15,118,110,.3);
+    --beam-glow: rgba(57,133,255,.5);
+    --card-hover: rgba(57,133,255,.3);
     --hero-overlay-1: rgba(255,255,255,.15);
     --hero-overlay-2: rgba(255,255,255,.08);
+    --status-draft-bg: #E6F0FF;
+    --status-draft-fg: #064DBF;
+    --status-ready-bg: #D9E8FF;
+    --status-ready-fg: #064DBF;
+    --status-active-bg: #3985FF;
+    --status-active-fg: #111827;
+    --status-paused-bg: #D5E3FA;
+    --status-paused-fg: #244B84;
+    --status-debrief-bg: #C9DFFF;
+    --status-debrief-fg: #123D79;
+    --status-completed-bg: #B8D3FF;
+    --status-completed-fg: #0A3478;
+    --status-published-bg: #BFD7FF;
+    --status-published-fg: #063B8C;
+    --status-archived-bg: #D1D5DB;
+    --status-archived-fg: #374151;
 }
 
 [data-theme="light"] [data-surface="platform"] {
@@ -161,7 +187,7 @@
     --shell-sidebar-bg: #FFFFFF;
     --shell-topbar-bg: #FFFFFF;
     --action-primary: #3985FF;
-    --action-primary-hover: #2F76E6;
+    --action-primary-hover: #6AA2FF;
     --action-primary-text: #111827;
     --nav-text: #595959;
     --nav-hover-bg: #F0F6FF;
@@ -169,12 +195,22 @@
     --nav-active-bg: #064DBF;
     --nav-active-text: #FFFFFF;
     --nav-active-shadow: none;
-    --status-draft-bg: #FFE17F;
-    --status-draft-fg: #595959;
-    --status-published-bg: #14AE5C;
-    --status-published-fg: #111827;
-    --status-archived-bg: #BFBFBF;
-    --status-archived-fg: #111827;
+    --status-draft-bg: #E6F0FF;
+    --status-draft-fg: #064DBF;
+    --status-ready-bg: #D9E8FF;
+    --status-ready-fg: #064DBF;
+    --status-active-bg: #3985FF;
+    --status-active-fg: #111827;
+    --status-paused-bg: #D5E3FA;
+    --status-paused-fg: #244B84;
+    --status-debrief-bg: #C9DFFF;
+    --status-debrief-fg: #123D79;
+    --status-completed-bg: #B8D3FF;
+    --status-completed-fg: #0A3478;
+    --status-published-bg: #BFD7FF;
+    --status-published-fg: #063B8C;
+    --status-archived-bg: #D1D5DB;
+    --status-archived-fg: #374151;
     --secondary-text: #595959;
     --tertiary-text: #7F7F7F;
     --muted: var(--secondary-text);
@@ -190,12 +226,22 @@
     --nav-active-bg: #20365E;
     --nav-active-text: #C5D8FF;
     --nav-active-shadow: none;
-    --status-draft-bg: #FFE17F;
-    --status-draft-fg: #595959;
-    --status-published-bg: #14AE5C;
-    --status-published-fg: #111827;
-    --status-archived-bg: #BFBFBF;
-    --status-archived-fg: #111827;
+    --status-draft-bg: #17243A;
+    --status-draft-fg: #C5D8FF;
+    --status-ready-bg: #1B3154;
+    --status-ready-fg: #D9E8FF;
+    --status-active-bg: #3985FF;
+    --status-active-fg: #111827;
+    --status-paused-bg: #243550;
+    --status-paused-fg: #D5E3FA;
+    --status-debrief-bg: #123D79;
+    --status-debrief-fg: #E6F0FF;
+    --status-completed-bg: #0A3478;
+    --status-completed-fg: #E6F0FF;
+    --status-published-bg: #244B84;
+    --status-published-fg: #E6F0FF;
+    --status-archived-bg: #374151;
+    --status-archived-fg: #F3F4F6;
 }
 
 body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); background: var(--bg); transition: background-color .2s, color .2s; }
@@ -213,10 +259,15 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); backgroun
 .t-on-hero-muted { color: var(--on-hero-muted); }
 .b-line { border-color: var(--line); }
 .chip-brand { background: var(--brand-soft); color: var(--brand-chip-text); border-color: var(--line); }
-.badge-ok { background: var(--ok-bg); color: var(--ok); }
+.badge-ok { background: var(--status-completed-bg); color: var(--status-completed-fg); }
 .badge-warn { background: var(--warn-bg); color: var(--warn); }
 .badge-danger { background: var(--danger-bg); color: var(--danger); }
 .status-draft { background: var(--status-draft-bg); color: var(--status-draft-fg); }
+.status-ready { background: var(--status-ready-bg); color: var(--status-ready-fg); }
+.status-active { background: var(--status-active-bg); color: var(--status-active-fg); }
+.status-paused { background: var(--status-paused-bg); color: var(--status-paused-fg); }
+.status-debrief { background: var(--status-debrief-bg); color: var(--status-debrief-fg); }
+.status-completed { background: var(--status-completed-bg); color: var(--status-completed-fg); }
 .status-published { background: var(--status-published-bg); color: var(--status-published-fg); }
 .status-archived { background: var(--status-archived-bg); color: var(--status-archived-fg); }
 .hero-brand { background: linear-gradient(135deg, var(--brand) 0%, var(--brand-strong) 100%); }
@@ -229,8 +280,8 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); backgroun
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; font-weight: 600; font-size: .875rem; border-radius: 9999px; padding: .55rem 1.1rem; transition: all .15s ease; cursor: pointer; border: 1px solid transparent; }
 .btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--brand); color: var(--white); }
-.btn-primary:hover { background: var(--brand-strong); box-shadow: var(--glow); }
+.btn-primary { background: var(--action-primary); color: var(--action-primary-text); }
+.btn-primary:hover { background: var(--action-primary-hover); box-shadow: var(--glow); }
 .btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
 .btn-secondary:hover { background: var(--surface-2); }
 .btn-ghost { background: transparent; color: var(--muted); }
@@ -264,7 +315,7 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); backgroun
 
 .chip { display: inline-flex; align-items: center; border-radius: .5rem; padding: .35rem .75rem; font-size: .75rem; font-weight: 500; border: 1px solid var(--line); background: var(--surface); color: var(--muted); transition: all .15s ease; cursor: pointer; }
 .chip:hover { background: var(--surface-2); border-color: var(--brand); color: var(--ink); }
-.chip-active { background: var(--brand); color: var(--white); border-color: var(--brand); }
+.chip-active { background: var(--action-primary); color: var(--action-primary-text); border-color: var(--action-primary); }
 .chip-active:hover { background: var(--brand-strong); }
 
 /* === Motion & States (modern / dinamis / profesional) === */

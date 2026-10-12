@@ -107,7 +107,7 @@ const hasAar = computed(() => {
                     
                     <!-- Lingkaran -->
                     <div class="w-10 h-10 rounded-full flex items-center justify-center font-semibold text-sm relative z-10"
-                        :style="exercise.phase === 'completed' ? 'background: var(--brand); color: var(--white);' : (i < currentIndex ? 'background: var(--brand); color: var(--white);' : (i === currentIndex ? 'background: var(--white); border: 2px solid rgb(251 191 36); color: rgb(251 191 36);' : 'background: var(--white); border: 1px solid var(--line); color: var(--muted);'))">
+                        :style="exercise.phase === 'completed' ? 'background: var(--status-completed-bg); color: var(--status-completed-fg);' : (i < currentIndex ? 'background: var(--status-active-bg); color: var(--status-active-fg);' : (i === currentIndex ? 'background: var(--status-ready-bg); border: 2px solid var(--status-ready-fg); color: var(--status-ready-fg);' : 'background: var(--surface); border: 1px solid var(--line); color: var(--muted);'))">
                         <template v-if="exercise.phase === 'completed' || i < currentIndex">✓</template>
                         <template v-else>{{ i + 1 }}</template>
                     </div>

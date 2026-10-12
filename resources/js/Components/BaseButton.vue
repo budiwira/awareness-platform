@@ -41,8 +41,8 @@ const classes = computed(() => [
 }
 .base-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .base-btn:active:not(:disabled) { transform: translateY(1px); }
-.base-btn--primary { background: var(--brand); color: var(--white); }
-.base-btn--primary:hover:not(:disabled) { background: var(--brand-strong); box-shadow: var(--glow); }
+.base-btn--primary { background: var(--action-primary); color: var(--action-primary-text); }
+.base-btn--primary:hover:not(:disabled) { background: var(--action-primary-hover); box-shadow: var(--glow); }
 .base-btn--secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
 .base-btn--secondary:hover:not(:disabled) { background: var(--surface-2); border-color: var(--brand); }
 .base-btn--ghost { background: transparent; color: var(--muted); }

@@ -17,12 +17,12 @@ const showCreate = ref(false);
 const form = useForm({ exercise_id: '', playbook_id: '', title: '', scheduled_at: '' });
 const isEmpty = computed(() => props.sessions.length === 0);
 const statuses = {
-    draft: { label: 'Draft', variant: 'neutral' },
-    ready: { label: 'Siap', variant: 'info' },
-    in_progress: { label: 'Berlangsung', variant: 'warning' },
-    paused: { label: 'Dijeda', variant: 'neutral' },
-    debrief: { label: 'Debrief', variant: 'brand' },
-    completed: { label: 'Selesai', variant: 'success' },
+    draft: { label: 'Draft', variant: 'draft' },
+    ready: { label: 'Siap', variant: 'ready' },
+    in_progress: { label: 'Berlangsung', variant: 'active' },
+    paused: { label: 'Dijeda', variant: 'paused' },
+    debrief: { label: 'Debrief', variant: 'debrief' },
+    completed: { label: 'Selesai', variant: 'completed' },
     cancelled: { label: 'Dibatalkan', variant: 'danger' },
 };
 
@@ -105,9 +105,11 @@ watch(() => form.exercise_id, (exerciseId) => {
 .form-actions{display:flex;align-items:center;justify-content:flex-end;gap:.75rem;border-top:1px solid var(--line);padding-top:1.25rem}
 .runtime-session-card{position:relative;overflow:hidden;transition:border-color 160ms ease,box-shadow 160ms ease,transform 160ms ease}
 .runtime-session-card::before{position:absolute;inset:0 auto 0 0;width:3px;background:var(--line);content:""}
-.runtime-session-card[data-status="ready"]::before,.runtime-session-card[data-status="in_progress"]::before{background:var(--brand)}
-.runtime-session-card[data-status="paused"]::before{background:var(--warn)}
-.runtime-session-card[data-status="completed"]::before{background:var(--ok)}
+.runtime-session-card[data-status="ready"]::before{background:var(--status-ready-fg)}
+.runtime-session-card[data-status="in_progress"]::before{background:var(--status-active-bg)}
+.runtime-session-card[data-status="paused"]::before{background:var(--status-paused-fg)}
+.runtime-session-card[data-status="debrief"]::before{background:var(--status-debrief-fg)}
+.runtime-session-card[data-status="completed"]::before{background:var(--status-completed-fg)}
 .runtime-session-card[data-status="cancelled"]::before{background:var(--danger)}
 .runtime-session-card:hover{border-color:var(--brand);box-shadow:0 8px 24px color-mix(in srgb,var(--brand) 10%,transparent);transform:translateY(-1px)}
 .session-facts{border-top:1px solid var(--line);padding-top:1rem}

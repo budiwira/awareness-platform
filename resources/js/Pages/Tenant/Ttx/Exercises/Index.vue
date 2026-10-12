@@ -18,10 +18,10 @@ const submit = () => {
 
 const phaseBadge = (p) => ({
     planning: 'bg-surface2 t-ink',
-    preparation: 'bg-blue-100 text-blue-700',
-    execution: 'bg-yellow-100 text-yellow-700',
-    evaluation: 'bg-purple-100 text-purple-700',
-    completed: 'badge-ok',
+    preparation: 'status-ready',
+    execution: 'status-active',
+    evaluation: 'status-debrief',
+    completed: 'status-completed',
 }[p] ?? 'bg-surface2 t-ink');
 </script>
 

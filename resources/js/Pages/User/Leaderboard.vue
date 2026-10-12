@@ -12,7 +12,7 @@ const props = defineProps({
 });
 
 const getTierColor = (score) => {
-  if (score >= 90) return 'var(--ok)';
+  if (score >= 90) return 'var(--brand-contrast)';
   if (score >= 70) return 'var(--warn)';
   return 'var(--danger)';
 };

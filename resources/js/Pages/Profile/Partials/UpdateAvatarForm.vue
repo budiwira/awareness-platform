@@ -63,7 +63,7 @@ const initials = (user?.name ?? '?')
                 <div 
                     v-else
                     class="w-24 h-24 rounded-full text-2xl font-bold flex items-center justify-center ring-4"
-                    style="background: var(--brand); color: var(--white); ring-color: var(--brand)"
+                    style="background: var(--action-primary); color: var(--action-primary-text); ring-color: var(--brand)"
                 >
                     {{ initials }}
                 </div>
