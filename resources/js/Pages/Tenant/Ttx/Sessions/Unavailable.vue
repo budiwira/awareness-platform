@@ -49,7 +49,7 @@ const formatDate = (value) => value
 .access-copy { color: var(--ink); }
 .access-eyebrow { color: var(--ink); }
 .access-preservation { border-color: var(--line); background: var(--surface-2); color: var(--ink); }
-.access-unavailable :deep(.base-badge--warning) { color: color-mix(in srgb, var(--warning) 62%, var(--ink)); }
+.access-unavailable :deep(.base-badge--warning) { color: color-mix(in srgb, var(--warn) 62%, var(--ink)); }
 .access-unavailable.fade-in { animation-name: access-unavailable-enter; }
 
 @keyframes access-unavailable-enter {

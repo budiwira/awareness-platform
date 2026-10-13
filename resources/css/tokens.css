@@ -19,6 +19,7 @@
 
   /* Tipografi (perluas font-display yang ada) */
   --font-sans:  'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono:  'JetBrains Mono', ui-monospace, monospace;
 
   /* Spacing (skala 4px, konsisten) */
@@ -27,7 +28,8 @@
   --sp-8: 32px;  --sp-10: 40px; --sp-12: 48px;
 
   /* Radius */
-  --r-sm: 4px; --r-md: 8px; --r-lg: 12px; --r-full: 9999px;
+  --r-sm: 4px; --r-md: 8px; --r-lg: 12px;
+  --r-xl: 16px; --r-2xl: 24px; --r-full: 9999px;
 
   /* Shadow */
   --shadow-sm: 0 1px 2px rgba(0,0,0,.25);

@@ -246,7 +246,7 @@
 
 body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); background: var(--bg); transition: background-color .2s, color .2s; }
 
-.font-display { font-family: 'Inter', sans-serif; font-weight: 700; letter-spacing: -0.02em; }
+.font-display { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; }
 
 /* Semantic color classes */
 .bg-app { background: var(--bg); }
