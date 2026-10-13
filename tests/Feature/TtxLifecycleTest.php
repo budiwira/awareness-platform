@@ -10,6 +10,32 @@ use App\Models\TtxTeamMember;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia;
 
+function makeTtxLifecycleFixture(): array
+{
+    $tenant = Tenant::factory()->create();
+    $package = Package::create([
+        'name' => 'Lif-'.uniqid(),
+        'slug' => 'lif-'.uniqid(),
+        'price_monthly' => 100,
+        'max_users' => 100,
+        'features' => ['ttx'],
+        'includes_all_modules' => false,
+        'is_active' => true,
+    ]);
+    Subscription::create([
+        'tenant_id' => $tenant->id,
+        'package_id' => $package->id,
+        'status' => 'active',
+        'started_at' => now(),
+    ]);
+
+    return [
+        $tenant,
+        User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]),
+        User::factory()->create(['tenant_id' => $tenant->id]),
+    ];
+}
+
 test('legacy lifecycle mutations are read only and preserve historical exercise data', function () {
     $tenant = Tenant::factory()->create();
     $Package = Package::create(['name' => 'Lif-'.uniqid(), 'slug' => 'lif-'.uniqid(), 'price_monthly' => 100, 'max_users' => 100, 'features' => ['ttx'], 'includes_all_modules' => false, 'is_active' => true]);
@@ -55,7 +81,7 @@ test('legacy lifecycle mutations are read only and preserve historical exercise 
 });
 
 test('legacy evaluation reads historical scores while writes remain rejected', function () {
-    [$tenant, $admin, $member] = makeTtxFixture();
+    [$tenant, $admin, $member] = makeTtxLifecycleFixture();
     $exercise = TtxExercise::create([
         'tenant_id' => $tenant->id,
         'title' => 'Historical evaluation',
