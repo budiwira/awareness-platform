@@ -48,8 +48,9 @@ test('Course-first journey preserves explicit legacy compatibility', async ({ pa
 
   await page.goto('/platform/dashboard');
   const platformNav = page.locator('aside').first();
-  await expect(platformNav.getByRole('link', { name: 'Kelola Course', exact: true })).toBeVisible();
-  await expect(platformNav.getByRole('link', { name: /Modul Training|Kelola Modul/ })).toHaveCount(0);
+  await platformNav.getByRole('button', { name: 'Content', exact: true }).click();
+  await expect(platformNav.getByRole('link', { name: 'Courses', exact: true })).toBeVisible();
+  await expect(platformNav.getByRole('link', { name: 'Training Modules', exact: true })).toBeVisible();
   await verifyThemesAndWidths(page);
 
   await page.goto('/platform/courses');

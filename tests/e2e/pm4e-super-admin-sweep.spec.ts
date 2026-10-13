@@ -13,13 +13,16 @@ async function inertiaResponse(page: Page, path: string, label: string, transfor
     transform(data.props);
     await route.fulfill({ response, json: data });
   });
-  await page.getByRole('link', { name: label, exact: true }).click();
+  const target = page.getByRole('link', { name: label, exact: true });
+  if (!await target.isVisible()) await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await target.click();
 }
 
 test('shared super-admin navigation has accessible controls in light and dark mode', async ({ page }) => {
   await page.goto('/platform/modules');
-  await expect(page.getByRole('link', { name: 'Kelola Course', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Modul Training', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('link', { name: 'Courses', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Training Modules', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('button', { name: 'Ganti tema' })).toHaveCSS('min-height', '44px');
   await expect(page.getByRole('link', { name: 'Buka notifikasi' })).toHaveCSS('min-width', '44px');
 

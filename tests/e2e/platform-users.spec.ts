@@ -22,7 +22,7 @@ async function usersResponse(page, transform) {
   // Use a real Inertia navigation so fixtures do not rewrite the HTML bootstrap.
   const navigation = page.getByRole('button', { name: 'Buka menu navigasi' });
   if (await navigation.isVisible()) await navigation.click();
-  await page.getByRole('link', { name: 'Users', exact: true }).click();
+  await page.getByRole('link', { name: 'Platform Users', exact: true }).click();
 }
 test('platform users supports search, tenant filtering, themes, and responsive resize', async ({ page }) => {
   const errors: string[] = [];
@@ -100,11 +100,13 @@ test('delete modal traps focus, closes with Escape, and exposes real processing 
 });
 
 test('server validation is visible and platform users has no WCAG AA violations', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await usersResponse(page, props => { props.errors = { user_id: 'Pengguna tidak dapat dihapus.' }; });
   await expect(page.getByRole('alert')).toContainText('Pengguna tidak dapat dihapus.');
 
   for (const theme of ['light', 'dark']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const results = await new AxeBuilder({ page }).include('.platform-users-page').withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(results.violations).toEqual([]);
   }

@@ -34,6 +34,7 @@ async function scenarioResponse(page: Page, transform: (props: Record<string, an
   });
   const navigation = page.getByRole('button', { name: 'Buka menu navigasi' });
   if (await navigation.isVisible()) await navigation.click();
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
   await page.getByRole('link', { name: 'Tabletop Scenarios', exact: true }).click();
 }
 
@@ -60,7 +61,7 @@ test('platform catalog follows the approved palette across responsive themes', a
   await expect(shell).toHaveCSS('background-color', 'rgb(230, 240, 255)');
   await expect(page.locator('.app-shell > aside')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.locator('.app-shell > div > header')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await expect(page.getByRole('link', { name: 'Tabletop Scenarios', exact: true })).toHaveCSS('background-color', 'rgb(6, 77, 191)');
+  await expect(page.getByRole('link', { name: 'Tabletop Scenarios', exact: true })).toHaveCSS('background-color', 'rgb(230, 240, 255)');
   await expect(page.getByRole('link', { name: 'Buat Skenario' })).toHaveCSS('background-color', 'rgb(57, 133, 255)');
   await expect(page.getByRole('link', { name: 'Buat Skenario' })).toHaveCSS('color', 'rgb(17, 24, 39)');
 

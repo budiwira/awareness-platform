@@ -26,9 +26,11 @@ async function mockInertiaNavigation(
     transform(data.props);
     await route.fulfill({ response, json: data });
   }, { times: 1 });
+  const target = page.getByRole('link', { name: linkName, exact: true });
+  if (!await target.isVisible()) await page.getByRole('button', { name: 'Content', exact: true }).click();
   await Promise.all([
     page.waitForResponse(response => response.url().endsWith(targetPath) && response.request().headers()['x-inertia'] === 'true'),
-    page.getByRole('link', { name: linkName, exact: true }).click(),
+    target.click(),
   ]);
 }
 
@@ -65,7 +67,7 @@ test('Platform Course and content catalogs expose lifecycle-blue and archived-gr
   test.skip(isMobile, 'The responsive matrix is controlled explicitly.');
   test.setTimeout(240_000);
 
-  await mockInertiaNavigation(page, '/platform/dashboard', '/platform/courses', 'Kelola Course', props => {
+  await mockInertiaNavigation(page, '/platform/dashboard', '/platform/courses', 'Courses', props => {
     props.courses = [
       { id: 99001, code: 'STATUS-DRAFT', title: 'Status Draft', retired: false, draft: { id: 1, version_number: 1 }, published: null, module_count: 0, learning_item_count: 0, updated_at: '2026-10-13T00:00:00Z' },
       { id: 99002, code: 'STATUS-PUBLISHED', title: 'Status Published', retired: false, draft: null, published: { id: 2, version_number: 1 }, module_count: 1, learning_item_count: 1, updated_at: '2026-10-13T00:00:00Z' },

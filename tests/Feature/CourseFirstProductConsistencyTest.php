@@ -6,7 +6,8 @@ test('primary authenticated navigation is Course first with explicit legacy comp
     $layout = file_get_contents(resource_path('js/Layouts/AppLayout.vue'));
 
     expect($layout)
-        ->toContain("{ label: 'Kelola Course', route: 'platform.courses.index' }")
+        ->toContain("label: 'Courses', route: 'platform.courses.index'")
+        ->toContain("label: 'Training Modules', route: 'platform.modules.index'")
         ->toContain("{ label: 'Penugasan Course', route: 'tenant.course-assignments.index' }")
         ->toContain("{ label: 'Course Saya', route: 'user.courses.index' }")
         ->toContain("{ section: 'Kompatibilitas', items: [")
