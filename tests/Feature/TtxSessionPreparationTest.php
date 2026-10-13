@@ -360,6 +360,18 @@ test('preparation payload is a minimal allowlisted shape without snapshots or fu
         });
 });
 
+test('preparation can be refreshed as the same authoritative JSON projection', function () {
+    [, $admin, , $session] = ttxPreparationFixture();
+
+    $this->actingAs($admin)
+        ->getJson(route('tenant.ttx.sessions.prepare', $session))
+        ->assertOk()
+        ->assertJsonPath('session.id', $session->id)
+        ->assertJsonPath('session.status', 'draft')
+        ->assertJsonPath('permissions.can_manage_roster', true)
+        ->assertJsonMissingPath('session.exercise_snapshot');
+});
+
 test('creator tenant admin can open the facilitator console automatically', function () {
     [$tenant, $admin, , $session] = ttxPreparationFixture();
 

@@ -29,6 +29,8 @@ const busy = ref(false);
 const error = ref("");
 const notice = ref("");
 const showCancellation = ref(false);
+const accessLost = ref(false);
+const reconcileRequired = ref(false);
 const teamForm = ref({ name: "", description: "" });
 const participantForm = ref({ user_id: "", team_id: "" });
 const facilitatorForm = ref({ user_id: "" });
@@ -37,11 +39,19 @@ const responsibilityDrafts = ref(
         props.teams.map((team) => [team.id, team.responsibilities ?? ""]),
     ),
 );
+const hasUnsavedResponsibilities = computed(() =>
+    (state.value?.teams ?? []).some(
+        (team) =>
+            responsibilityDrafts.value[team.id] !==
+            (team.responsibilities ?? ""),
+    ),
+);
 
 const canEdit = computed(
     () =>
-        state.value.session.status === "draft" &&
-        state.value.permissions.can_manage_roster,
+        state.value?.session.status === "draft" &&
+        state.value.permissions.can_manage_roster &&
+        !reconcileRequired.value,
 );
 const relevantPhases = computed(() => {
     const keys = new Set(state.value.relevant_playbook_phase_keys ?? []);
@@ -98,7 +108,7 @@ const readinessChecks = computed(() => [
     },
 ]);
 
-function sync(payload) {
+function sync(payload, preserveLocalDrafts = true) {
     const previousTeams = state.value.teams;
     const previousDrafts = responsibilityDrafts.value;
     state.value = payload;
@@ -106,6 +116,7 @@ function sync(payload) {
         payload.teams.map((team) => {
             const previous = previousTeams.find((item) => item.id === team.id);
             const hasLocalChanges =
+                preserveLocalDrafts &&
                 previous &&
                 previousDrafts[team.id] !== (previous.responsibilities ?? "");
             return [
@@ -117,6 +128,11 @@ function sync(payload) {
         }),
     );
 }
+function leaveOperationalView() {
+    accessLost.value = true;
+    state.value = null;
+    window.location.assign(route("tenant.ttx.sessions.index"));
+}
 function failureMessage(failure) {
     const errors = failure.response?.data?.errors;
     return errors
@@ -124,13 +140,72 @@ function failureMessage(failure) {
         : (failure.response?.data?.message ??
               "Perubahan tidak dapat disimpan.");
 }
+async function refreshPreparation({
+    preserveDrafts = false,
+    skipConfirmation = false,
+} = {}) {
+    if (busy.value || !state.value) return false;
+    if (
+        !skipConfirmation &&
+        hasUnsavedResponsibilities.value &&
+        !window.confirm(
+            "Perubahan catatan persiapan yang belum disimpan akan dibuang. Tetap segarkan?",
+        )
+    ) {
+        return false;
+    }
+    busy.value = true;
+    error.value = "";
+    try {
+        const response = await axios.get(
+            route("tenant.ttx.sessions.prepare", state.value.session.id),
+            { headers: { Accept: "application/json" } },
+        );
+        sync(response.data, preserveDrafts);
+        reconcileRequired.value = false;
+        notice.value = preserveDrafts
+            ? "Kondisi Session berubah. Data server dimuat dan draf lokal yang aman dipertahankan."
+            : "Data persiapan telah dicocokkan dengan server.";
+        return true;
+    } catch (failure) {
+        if ([401, 403, 404, 419].includes(failure.response?.status)) {
+            leaveOperationalView();
+            return false;
+        }
+        error.value = failureMessage(failure);
+        return false;
+    } finally {
+        busy.value = false;
+    }
+}
+async function recoverFailure(failure) {
+    const status = failure.response?.status;
+    if ([401, 403, 404, 419].includes(status)) {
+        leaveOperationalView();
+        return;
+    }
+    if (status === 409) {
+        await refreshPreparation({
+            preserveDrafts: true,
+            skipConfirmation: true,
+        });
+        return;
+    }
+    if (!status || status >= 500) {
+        reconcileRequired.value = true;
+        error.value =
+            "Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.";
+        return;
+    }
+    error.value = failureMessage(failure);
+}
 async function mutate(
     method,
     url,
     data = {},
     success = "Perubahan tersimpan.",
 ) {
-    if (busy.value) return false;
+    if (busy.value || reconcileRequired.value) return false;
     busy.value = true;
     error.value = "";
     notice.value = "";
@@ -145,7 +220,7 @@ async function mutate(
         notice.value = success;
         return true;
     } catch (failure) {
-        error.value = failureMessage(failure);
+        await recoverFailure(failure);
         return false;
     } finally {
         busy.value = false;
@@ -194,7 +269,7 @@ function isSupport(phaseKey, teamId) {
     );
 }
 async function setPrimary(phaseKey, rawTeamId) {
-    if (!canEdit.value || busy.value) return;
+    if (!canEdit.value || busy.value || reconcileRequired.value) return;
     const teamId = Number(rawTeamId) || null;
     const current = assignmentsFor(phaseKey).find(
         (assignment) => assignment.role === "primary",
@@ -225,13 +300,13 @@ async function setPrimary(phaseKey, rawTeamId) {
         }
         notice.value = "Primary owner diperbarui.";
     } catch (failure) {
-        error.value = failureMessage(failure);
+        await recoverFailure(failure);
     } finally {
         busy.value = false;
     }
 }
 async function toggleSupport(phaseKey, teamId, checked) {
-    if (!canEdit.value || busy.value) return;
+    if (!canEdit.value || busy.value || reconcileRequired.value) return;
     const existing = assignmentsFor(phaseKey).find(
         (assignment) =>
             assignment.team_id === teamId && assignment.role === "support",
@@ -250,7 +325,7 @@ async function toggleSupport(phaseKey, teamId, checked) {
             await assignmentRequest("delete", existing.id);
         notice.value = "Support owner diperbarui.";
     } catch (failure) {
-        error.value = failureMessage(failure);
+        await recoverFailure(failure);
     } finally {
         busy.value = false;
     }
@@ -343,12 +418,36 @@ const cancellationCompleted = () =>
     window.location.assign(
         route("tenant.ttx.sessions.debrief", state.value.session.id),
     );
+const handleCancellationConflict = () => {
+    showCancellation.value = false;
+    refreshPreparation({ preserveDrafts: true, skipConfirmation: true });
+};
+const handleCancellationUnknown = () => {
+    showCancellation.value = false;
+    reconcileRequired.value = true;
+    error.value =
+        "Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.";
+};
+const requestCancellation = () => {
+    if (
+        hasUnsavedResponsibilities.value &&
+        !window.confirm(
+            "Catatan persiapan yang belum disimpan akan ditinggalkan jika Session dibatalkan. Lanjutkan?",
+        )
+    ) {
+        return;
+    }
+    showCancellation.value = true;
+};
 </script>
 
 <template>
-    <Head :title="`Persiapan - ${state.session.title}`" />
+    <Head :title="`Persiapan - ${state?.session?.title ?? 'Session'}`" />
     <AppLayout title="Persiapan Tabletop">
-        <div class="prepare-page fade-in">
+        <p v-if="accessLost" class="message message-error" role="alert">
+            Akses ke Session ini tidak lagi tersedia. Anda diarahkan ke daftar Session.
+        </p>
+        <div v-else-if="state" class="prepare-page fade-in">
             <Link
                 :href="route('tenant.ttx.sessions.index')"
                 class="back-link text-sm"
@@ -363,6 +462,14 @@ const cancellationCompleted = () =>
                     {{ formatDate(state.session.scheduled_at) }} · Fasilitator
                     {{ state.facilitator?.name }}
                 </p>
+                <button
+                    type="button"
+                    class="btn btn-secondary mt-4"
+                    :disabled="busy"
+                    @click="refreshPreparation()"
+                >
+                    {{ busy ? "Memproses..." : "Segarkan" }}
+                </button>
             </header>
             <p v-if="error" class="message message-error" role="alert">
                 {{ error }}
@@ -374,6 +481,22 @@ const cancellationCompleted = () =>
                 aria-live="polite"
             >
                 {{ notice }}
+            </p>
+            <p
+                v-if="reconcileRequired"
+                class="message"
+                role="status"
+                aria-live="polite"
+            >
+                Segarkan dan cocokkan kondisi Session sebelum melanjutkan.
+                <button
+                    type="button"
+                    class="btn btn-secondary mt-3"
+                    :disabled="busy"
+                    @click="refreshPreparation({ preserveDrafts: true, skipConfirmation: true })"
+                >
+                    Segarkan dan cocokkan
+                </button>
             </p>
 
             <section class="prepare-section" aria-labelledby="context-heading">
@@ -810,19 +933,19 @@ const cancellationCompleted = () =>
                     v-if="state.session.status === 'draft' && state.permissions.can_cancel"
                     type="button"
                     class="btn btn-secondary"
-                    :disabled="busy"
-                    @click="showCancellation = true"
+                    :disabled="busy || reconcileRequired"
+                    @click="requestCancellation"
                 >
                     Batalkan Session</button
                 ><button
                     v-if="state.session.status === 'draft'"
                     class="btn btn-primary"
-                    :disabled="busy || !state.permissions.can_mark_ready"
+                    :disabled="busy || reconcileRequired || !state.permissions.can_mark_ready"
                     @click="markReady"
                 >
                     {{ busy ? "Memproses..." : "Tandai Siap" }}</button
                 ><Link
-                    v-else-if="state.can_open_console"
+                    v-else-if="state.can_open_console && !reconcileRequired"
                     :href="
                         route('tenant.ttx.sessions.console', state.session.id)
                     "
@@ -835,6 +958,9 @@ const cancellationCompleted = () =>
                 :session-id="state.session.id"
                 @close="showCancellation = false"
                 @cancelled="cancellationCompleted"
+                @conflict="handleCancellationConflict"
+                @unknown-outcome="handleCancellationUnknown"
+                @access-lost="leaveOperationalView"
             />
         </div>
     </AppLayout>

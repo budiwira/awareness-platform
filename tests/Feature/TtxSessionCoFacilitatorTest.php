@@ -86,7 +86,9 @@ test('only creator manages membership while cofacilitator receives operational a
 
     $this->actingAs($fixture['coFacilitator'])
         ->get(route('tenant.ttx.sessions.index'))->assertOk()->assertSee('Scoped facilitator session');
-    $this->getJson(route('tenant.ttx.sessions.show', $fixture['session']))->assertOk();
+    $this->getJson(route('tenant.ttx.sessions.show', $fixture['session']))
+        ->assertOk()
+        ->assertJsonPath('permissions.can_cancel', false);
     $this->get(route('tenant.ttx.sessions.prepare', $fixture['session']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -96,6 +98,11 @@ test('only creator manages membership while cofacilitator receives operational a
 
     $this->postJson(route('tenant.ttx.sessions.facilitators.store', $fixture['session']), ['user_id' => $fixture['otherAdmin']->id])->assertForbidden();
     $this->postJson(route('tenant.ttx.sessions.cancel', $fixture['session']), ['cancellation_reason' => 'Forged terminal action'])->assertForbidden();
+
+    $this->actingAs($fixture['creator'])
+        ->getJson(route('tenant.ttx.sessions.show', $fixture['session']))
+        ->assertOk()
+        ->assertJsonPath('permissions.can_cancel', true);
 
     foreach ([$fixture['otherAdmin'], $fixture['learner']] as $actor) {
         $this->actingAs($actor)

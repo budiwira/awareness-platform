@@ -4,7 +4,14 @@ import axios from "axios";
 import Modal from "@/Components/Modal.vue";
 
 const props = defineProps({ show: Boolean, sessionId: [Number, String] });
-const emit = defineEmits(["close", "cancelled"]);
+const emit = defineEmits([
+    "close",
+    "cancelled",
+    "conflict",
+    "unknown-outcome",
+    "access-lost",
+    "processing-change",
+]);
 const reason = ref("");
 const error = ref("");
 const processing = ref(false);
@@ -27,6 +34,7 @@ const close = () => {
 const submit = async () => {
     if (processing.value || !reason.value.trim()) return;
     processing.value = true;
+    emit("processing-change", true);
     error.value = "";
     try {
         await axios.post(route("tenant.ttx.sessions.cancel", props.sessionId), {
@@ -34,6 +42,19 @@ const submit = async () => {
         });
         emit("cancelled");
     } catch (failure) {
+        const status = failure.response?.status;
+        if ([401, 403, 404, 419].includes(status)) {
+            emit("access-lost");
+            return;
+        }
+        if (status === 409) {
+            emit("conflict");
+            return;
+        }
+        if (!status || status >= 500) {
+            emit("unknown-outcome");
+            return;
+        }
         error.value =
             failure.response?.data?.errors?.cancellation_reason?.[0] ??
             failure.response?.data?.errors?.session?.[0] ??
@@ -41,6 +62,7 @@ const submit = async () => {
             "Session tidak dapat dibatalkan.";
     } finally {
         processing.value = false;
+        emit("processing-change", false);
     }
 };
 </script>

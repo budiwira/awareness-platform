@@ -27,6 +27,7 @@ const starting = ref(false);
 const advancing = ref(false);
 const pausing = ref(false);
 const resuming = ref(false);
+const cancelling = ref(false);
 const error = ref(null);
 const accessDeniedError = ref(null);
 const selectedInjectId = ref(null);
@@ -34,6 +35,9 @@ const showAdvanceWarning = ref(false);
 const showPauseModal = ref(false);
 const showCancellation = ref(false);
 const pauseReason = ref("");
+const reconcileRequired = ref(false);
+const recoveryNotice = ref("");
+const lastRefreshedAt = ref(null);
 
 // --- Computed ---
 const sortedInjects = computed(() => {
@@ -87,7 +91,19 @@ const isPaused = computed(() => session.value?.status === "paused");
 const isDebrief = computed(() => session.value?.status === "debrief");
 const isCompleted = computed(() => session.value?.status === "completed");
 const canCancel = computed(() =>
+    Boolean(session.value?.permissions?.can_cancel) &&
     ["ready", "in_progress", "paused"].includes(session.value?.status),
+);
+const commandPending = computed(
+    () =>
+        starting.value ||
+        advancing.value ||
+        pausing.value ||
+        resuming.value ||
+        cancelling.value,
+);
+const commandBlocked = computed(
+    () => commandPending.value || refreshing.value || reconcileRequired.value,
 );
 const cancellationCompleted = () =>
     window.location.assign(
@@ -108,15 +124,62 @@ const isFinalInject = computed(() => {
 });
 
 // --- Start exercise ---
+const leaveOperationalView = () => {
+    session.value = null;
+    accessDeniedError.value =
+        "Akses ke Session ini tidak lagi tersedia. Anda diarahkan ke daftar Session.";
+    window.location.assign(route("tenant.ttx.sessions.index"));
+};
+
+const routeTerminalState = (status) => {
+    if (status === "completed") {
+        window.location.assign(
+            route("tenant.ttx.sessions.result", props.sessionId),
+        );
+        return true;
+    }
+    if (status === "debrief" || status === "cancelled") {
+        window.location.assign(
+            route("tenant.ttx.sessions.debrief", props.sessionId),
+        );
+        return true;
+    }
+    return false;
+};
+
+const handleCommandFailure = async (err, fallback) => {
+    const status = err.response?.status;
+    const message = err.response?.data?.message ?? fallback;
+    if ([401, 403, 404, 419].includes(status)) {
+        leaveOperationalView();
+        return;
+    }
+    if (status === 409) {
+        recoveryNotice.value =
+            "Kondisi Session berubah di tempat lain. Data terbaru telah dimuat.";
+        await fetchSession(true, true);
+        return;
+    }
+    if (status === 422) {
+        toast.error(message);
+        return;
+    }
+
+    reconcileRequired.value = true;
+    recoveryNotice.value =
+        "Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.";
+    toast.error(message);
+};
+
 const handleStart = async () => {
-    if (starting.value || refreshing.value || !isReady.value) return;
+    if (commandBlocked.value || !isReady.value) return;
     starting.value = true;
     error.value = null;
 
     try {
         await axios.post(route("tenant.ttx.sessions.start", props.sessionId));
         toast.success("Exercise berhasil dimulai.");
-        await fetchSession(true);
+        await fetchSession(true, true);
         // Select the new ACTIVE inject
         nextTick(() => {
             if (activeInject.value) {
@@ -124,18 +187,7 @@ const handleStart = async () => {
             }
         });
     } catch (err) {
-        const status = err.response?.status;
-        const msg = err.response?.data?.message ?? "Gagal memulai exercise.";
-        if (status === 403) {
-            accessDeniedError.value =
-                "Anda tidak memiliki izin untuk melakukan tindakan ini.";
-        } else if (status === 409 || status === 422) {
-            // State conflict or validation: refresh to get authoritative state
-            toast.error(msg);
-            await fetchSession(true);
-        } else {
-            toast.error(msg);
-        }
+        await handleCommandFailure(err, "Gagal memulai exercise.");
     } finally {
         starting.value = false;
     }
@@ -145,8 +197,7 @@ const handleStart = async () => {
 const canAdvance = computed(() => {
     if (!isInProgress.value) return false;
     if (!activeInject.value) return false;
-    if (advancing.value) return false;
-    if (refreshing.value) return false;
+    if (commandBlocked.value) return false;
     return true;
 });
 
@@ -198,11 +249,12 @@ const performAdvance = async () => {
         await axios.post(
             route("tenant.ttx.sessions.advance", props.sessionId),
             {
+                expected_active_inject_id: activeInject.value.id,
                 confirm_incomplete: missingTeamCount.value > 0,
             },
         );
         toast.success("Inject berhasil dilanjutkan.");
-        await fetchSession(true);
+        await fetchSession(true, true);
         // Select new active inject, or most recent locked if debrief
         nextTick(() => {
             if (activeInject.value) {
@@ -218,17 +270,7 @@ const performAdvance = async () => {
             }
         });
     } catch (err) {
-        const status = err.response?.status;
-        const msg = err.response?.data?.message ?? "Gagal melanjutkan inject.";
-        if (status === 403) {
-            accessDeniedError.value =
-                "Anda tidak memiliki izin untuk melakukan tindakan ini.";
-        } else if (status === 409 || status === 422) {
-            toast.error(msg);
-            await fetchSession(true);
-        } else {
-            toast.error(msg);
-        }
+        await handleCommandFailure(err, "Gagal melanjutkan inject.");
     } finally {
         advancing.value = false;
     }
@@ -244,7 +286,7 @@ const handleAdvance = () => {
 };
 
 const performPause = async () => {
-    if (pausing.value || refreshing.value || !isInProgress.value) return;
+    if (commandBlocked.value || !isInProgress.value) return;
     pausing.value = true;
     try {
         await axios.post(route("tenant.ttx.sessions.pause", props.sessionId), {
@@ -253,46 +295,30 @@ const performPause = async () => {
         showPauseModal.value = false;
         pauseReason.value = "";
         toast.success("Session berhasil dijeda.");
-        await fetchSession(true);
+        await fetchSession(true, true);
     } catch (err) {
-        const status = err.response?.status;
-        const msg = err.response?.data?.message ?? "Gagal menjeda session.";
-        if (status === 403) {
-            accessDeniedError.value =
-                "Anda tidak memiliki izin untuk melakukan tindakan ini.";
-        } else {
-            toast.error(msg);
-        }
-        if (status === 409 || status === 422) await fetchSession(true);
+        await handleCommandFailure(err, "Gagal menjeda session.");
     } finally {
         pausing.value = false;
     }
 };
 
 const performResume = async () => {
-    if (resuming.value || refreshing.value || !isPaused.value) return;
+    if (commandBlocked.value || !isPaused.value) return;
     resuming.value = true;
     try {
         await axios.post(route("tenant.ttx.sessions.resume", props.sessionId));
         toast.success("Session berhasil dilanjutkan.");
-        await fetchSession(true);
+        await fetchSession(true, true);
     } catch (err) {
-        const status = err.response?.status;
-        const msg = err.response?.data?.message ?? "Gagal melanjutkan session.";
-        if (status === 403) {
-            accessDeniedError.value =
-                "Anda tidak memiliki izin untuk melakukan tindakan ini.";
-        } else {
-            toast.error(msg);
-        }
-        if (status === 409 || status === 422) await fetchSession(true);
+        await handleCommandFailure(err, "Gagal melanjutkan session.");
     } finally {
         resuming.value = false;
     }
 };
 
 // --- Data Fetching ---
-const fetchSession = async (isRefresh = false) => {
+const fetchSession = async (isRefresh = false, navigateTerminal = false) => {
     if (isRefresh) {
         refreshing.value = true;
     } else {
@@ -305,23 +331,66 @@ const fetchSession = async (isRefresh = false) => {
         const { data } = await axios.get(
             route("tenant.ttx.sessions.show", props.sessionId),
         );
+        const previousSelectedWasActive = session.value?.injects?.some(
+            (inject) =>
+                inject.id === selectedInjectId.value &&
+                inject.status === "active",
+        );
         session.value = data;
+        lastRefreshedAt.value = new Date();
+        reconcileRequired.value = false;
 
-        // Auto-select: prefer current active inject, else first inject
-        if (selectedInjectId.value === null) {
-            const active = data.injects?.find((i) => i.status === "active");
-            selectedInjectId.value =
-                active?.id ?? data.injects?.[0]?.id ?? null;
+        const injects = data.injects ?? [];
+        const selectionStillExists = injects.some(
+            (inject) => inject.id === selectedInjectId.value,
+        );
+        const active = injects.find((inject) => inject.status === "active");
+        const selectedRemainsActive = injects.some(
+            (inject) =>
+                inject.id === selectedInjectId.value &&
+                inject.status === "active",
+        );
+        if (
+            !selectionStillExists ||
+            (previousSelectedWasActive && !selectedRemainsActive)
+        ) {
+            selectedInjectId.value = active?.id ?? null;
         }
+        if (navigateTerminal) routeTerminalState(data.status);
     } catch (err) {
-        error.value = err.response?.data?.message ?? "Gagal memuat data sesi.";
+        if ([401, 403, 404, 419].includes(err.response?.status)) {
+            leaveOperationalView();
+        } else {
+            error.value =
+                err.response?.data?.message ?? "Gagal memuat data sesi.";
+        }
     } finally {
         loading.value = false;
         refreshing.value = false;
     }
 };
 
-const handleRefresh = () => fetchSession(true);
+const handleRefresh = async () => {
+    recoveryNotice.value = "";
+    await fetchSession(true, true);
+    if (!error.value && session.value) {
+        recoveryNotice.value = "Data Session telah dicocokkan dengan server.";
+    }
+};
+
+const handleCancellationConflict = async () => {
+    showCancellation.value = false;
+    recoveryNotice.value =
+        "Kondisi Session berubah di tempat lain. Data terbaru telah dimuat.";
+    await fetchSession(true, true);
+};
+
+const handleCancellationUnknown = () => {
+    showCancellation.value = false;
+    reconcileRequired.value = true;
+    recoveryNotice.value =
+        "Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.";
+};
 
 const handleSelect = (injectId) => {
     if (injectId === selectedInjectId.value) return;
@@ -362,6 +431,14 @@ const formatDate = (iso) => {
         return iso;
     }
 };
+const formatRefreshTime = computed(() =>
+    lastRefreshedAt.value
+        ? lastRefreshedAt.value.toLocaleTimeString("id-ID", {
+              hour: "2-digit",
+              minute: "2-digit",
+          })
+        : null,
+);
 
 // --- Lifecycle ---
 onMounted(() => fetchSession());
@@ -435,6 +512,9 @@ onMounted(() => fetchSession());
                             Inject {{ session.progress?.current ?? "-" }} dari
                             {{ session.progress?.total ?? "-" }}
                         </span>
+                        <span v-if="formatRefreshTime" class="t-muted text-sm">
+                            Diperbarui pukul {{ formatRefreshTime }}
+                        </span>
                         <BaseBadge variant="brand">Fasilitator</BaseBadge>
                     </div>
                 </div>
@@ -443,7 +523,7 @@ onMounted(() => fetchSession());
                         v-if="isInProgress"
                         variant="ghost"
                         size="sm"
-                        :disabled="pausing || refreshing"
+                        :disabled="commandBlocked"
                         @click="showPauseModal = true"
                     >
                         Jeda Session
@@ -453,7 +533,7 @@ onMounted(() => fetchSession());
                         variant="primary"
                         size="sm"
                         :loading="resuming"
-                        :disabled="resuming || refreshing"
+                        :disabled="commandBlocked"
                         @click="performResume"
                     >
                         {{ resuming ? "Melanjutkan..." : "Lanjutkan Session" }}
@@ -462,6 +542,7 @@ onMounted(() => fetchSession());
                         variant="secondary"
                         size="sm"
                         :loading="refreshing"
+                        :disabled="commandPending || refreshing"
                         @click="handleRefresh"
                     >
                     <svg
@@ -484,11 +565,33 @@ onMounted(() => fetchSession());
                         v-if="canCancel"
                         variant="danger"
                         size="sm"
-                        :disabled="refreshing"
+                        :disabled="commandBlocked"
                         @click="showCancellation = true"
                     >Batalkan Session</BaseButton>
                 </div>
             </div>
+
+            <BaseAlert
+                v-if="recoveryNotice"
+                variant="info"
+                title="Kondisi Session perlu dicocokkan"
+                class="mb-6"
+                role="status"
+                aria-live="polite"
+            >
+                <p>{{ recoveryNotice }}</p>
+                <BaseButton
+                    v-if="reconcileRequired"
+                    variant="secondary"
+                    size="sm"
+                    class="mt-3"
+                    :loading="refreshing"
+                    :disabled="commandPending || refreshing"
+                    @click="handleRefresh"
+                >
+                    Segarkan dan cocokkan
+                </BaseButton>
+            </BaseAlert>
 
             <!-- Access denied state (mutation 403) -->
             <BaseAlert
@@ -537,7 +640,7 @@ onMounted(() => fetchSession());
                     variant="primary"
                     class="mt-3"
                     :loading="starting"
-                    :disabled="starting"
+                    :disabled="commandBlocked"
                     @click="handleStart"
                 >
                     Mulai Exercise
@@ -941,14 +1044,14 @@ onMounted(() => fetchSession());
                 <div class="advance-modal-actions">
                     <BaseButton
                         variant="secondary"
-                        :disabled="advancing"
+                        :disabled="commandBlocked"
                         @click="showAdvanceWarning = false"
                         >Batal</BaseButton
                     >
                     <BaseButton
                         variant="primary"
                         :loading="advancing"
-                        :disabled="advancing"
+                        :disabled="commandBlocked"
                         @click="performAdvance"
                     >
                         Tetap Lanjutkan
@@ -978,13 +1081,13 @@ onMounted(() => fetchSession());
                     class="input pause-reason"
                     maxlength="1000"
                     rows="4"
-                    :disabled="pausing"
+                    :disabled="commandBlocked"
                 ></textarea>
                 <div class="advance-modal-actions">
                     <BaseButton
                         type="button"
                         variant="secondary"
-                        :disabled="pausing"
+                        :disabled="commandBlocked"
                         @click="showPauseModal = false"
                     >
                         Batal
@@ -993,7 +1096,7 @@ onMounted(() => fetchSession());
                         type="submit"
                         variant="primary"
                         :loading="pausing"
-                        :disabled="pausing"
+                        :disabled="commandBlocked"
                     >
                         {{ pausing ? "Menjeda..." : "Jeda Session" }}
                     </BaseButton>
@@ -1005,6 +1108,10 @@ onMounted(() => fetchSession());
             :session-id="sessionId"
             @close="showCancellation = false"
             @cancelled="cancellationCompleted"
+            @conflict="handleCancellationConflict"
+            @unknown-outcome="handleCancellationUnknown"
+            @access-lost="leaveOperationalView"
+            @processing-change="cancelling = $event"
         />
     </AppLayout>
 </template>

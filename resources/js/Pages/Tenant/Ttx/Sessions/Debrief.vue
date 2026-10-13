@@ -28,6 +28,10 @@ const finalizing = ref(false);
 const notice = ref('');
 const showCancellation = ref(false);
 const showFinalizeConfirmation = ref(false);
+const accessLost = ref(false);
+const reconcileRequired = ref(false);
+const recoveryNotice = ref('');
+const pendingAuthoritative = ref(null);
 const evaluation = ref([]);
 const actionItems = ref([]);
 const aar = reactive({ overall_summary: '', strengths: '', improvement_areas: '', key_lessons: '' });
@@ -56,6 +60,7 @@ const unsaved = computed(() => data.value && (
     || JSON.stringify(newAction) !== JSON.stringify(emptyAction())
 ));
 const busy = computed(() => savingEvaluation.value || savingAar.value || savingAction.value !== null || finalizing.value);
+const interactionBlocked = computed(() => busy.value || reconcileRequired.value);
 
 const hydrate = (payload) => {
     data.value = payload;
@@ -66,19 +71,80 @@ const hydrate = (payload) => {
     });
 };
 
-const load = async () => {
+const leaveOperationalView = () => {
+    accessLost.value = true;
+    data.value = null;
+    window.location.assign(route('tenant.ttx.sessions.index'));
+};
+
+const applyAuthoritative = (payload) => {
+    hydrate(payload);
+    reconcileRequired.value = false;
+    pendingAuthoritative.value = null;
+    if (payload.session.status === 'completed') {
+        window.location.assign(route('tenant.ttx.sessions.result', props.sessionId));
+    }
+};
+
+const fetchAuthoritative = async ({ preserveDrafts = false } = {}) => {
+    const response = await axios.get(route('tenant.ttx.sessions.debrief', props.sessionId), {
+        headers: { Accept: 'application/json' },
+    });
+    if (preserveDrafts && unsaved.value) {
+        pendingAuthoritative.value = response.data;
+        reconcileRequired.value = true;
+        recoveryNotice.value = response.data.session.status === 'debrief'
+            ? 'Kondisi debrief berubah. Draf lokal dipertahankan sampai Anda memilih untuk memuat data server.'
+            : 'Session menjadi terminal di tempat lain. Draf lokal dipertahankan sampai Anda mengakui perubahan.';
+        return;
+    }
+    applyAuthoritative(response.data);
+};
+
+const load = async ({ confirmDiscard = false } = {}) => {
+    if (busy.value) return;
+    if (confirmDiscard && unsaved.value && !window.confirm('Perubahan debrief yang belum disimpan akan dibuang. Tetap segarkan?')) return;
     loading.value = true;
     error.value = '';
     try {
-        const response = await axios.get(route('tenant.ttx.sessions.debrief', props.sessionId), {
-            headers: { Accept: 'application/json' },
-        });
-        hydrate(response.data);
+        await fetchAuthoritative();
+        recoveryNotice.value = confirmDiscard ? 'Data debrief telah dicocokkan dengan server.' : '';
     } catch (err) {
-        error.value = err.response?.data?.message ?? 'Data debrief tidak dapat dimuat.';
+        if ([401, 403, 404, 419].includes(err.response?.status)) leaveOperationalView();
+        else error.value = err.response?.data?.message ?? 'Data debrief tidak dapat dimuat.';
     } finally {
         loading.value = false;
     }
+};
+
+const acceptAuthoritative = () => {
+    if (!pendingAuthoritative.value) return;
+    applyAuthoritative(pendingAuthoritative.value);
+};
+
+const handleMutationFailure = async (err, fallback) => {
+    const status = err.response?.status;
+    if ([401, 403, 404, 419].includes(status)) {
+        leaveOperationalView();
+        return;
+    }
+    if (status === 409) {
+        try {
+            await fetchAuthoritative({ preserveDrafts: true });
+            if (!reconcileRequired.value) recoveryNotice.value = 'Kondisi Session berubah. Data terbaru telah dimuat.';
+        } catch (fetchError) {
+            if ([401, 403, 404, 419].includes(fetchError.response?.status)) leaveOperationalView();
+            else error.value = requestError(fetchError, 'Kondisi Session tidak dapat dicocokkan.');
+        }
+        return;
+    }
+    if (status === 422) {
+        error.value = requestError(err, fallback);
+        return;
+    }
+    reconcileRequired.value = true;
+    recoveryNotice.value = 'Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.';
+    error.value = requestError(err, fallback);
 };
 
 const requestError = (err, fallback) => {
@@ -88,6 +154,7 @@ const requestError = (err, fallback) => {
 };
 
 const saveEvaluation = async () => {
+    if (interactionBlocked.value) return;
     savingEvaluation.value = true;
     error.value = '';
     try {
@@ -100,13 +167,14 @@ const saveEvaluation = async () => {
         evaluation.value = normalizeEvaluation(response.data.dimensions);
         notice.value = 'Evaluasi kualitatif disimpan.';
     } catch (err) {
-        error.value = requestError(err, 'Evaluasi tidak dapat disimpan.');
+        await handleMutationFailure(err, 'Evaluasi tidak dapat disimpan.');
     } finally {
         savingEvaluation.value = false;
     }
 };
 
 const saveAar = async () => {
+    if (interactionBlocked.value) return;
     savingAar.value = true;
     error.value = '';
     try {
@@ -115,13 +183,14 @@ const saveAar = async () => {
         Object.assign(aar, response.data.after_action_summary);
         notice.value = 'After-Action Summary disimpan.';
     } catch (err) {
-        error.value = requestError(err, 'After-Action Summary tidak dapat disimpan.');
+        await handleMutationFailure(err, 'After-Action Summary tidak dapat disimpan.');
     } finally {
         savingAar.value = false;
     }
 };
 
 const addAction = async () => {
+    if (interactionBlocked.value) return;
     savingAction.value = 'new';
     error.value = '';
     try {
@@ -131,13 +200,14 @@ const addAction = async () => {
         Object.assign(newAction, emptyAction());
         notice.value = 'Action item ditambahkan.';
     } catch (err) {
-        error.value = requestError(err, 'Action item tidak dapat ditambahkan.');
+        await handleMutationFailure(err, 'Action item tidak dapat ditambahkan.');
     } finally {
         savingAction.value = null;
     }
 };
 
 const saveAction = async (item) => {
+    if (interactionBlocked.value) return;
     savingAction.value = item.id;
     error.value = '';
     try {
@@ -146,14 +216,14 @@ const saveAction = async (item) => {
         actionItems.value = actionItems.value.map((entry) => entry.id === item.id ? normalizeAction(response.data) : entry);
         notice.value = 'Action item diperbarui.';
     } catch (err) {
-        error.value = requestError(err, 'Action item tidak dapat diperbarui.');
+        await handleMutationFailure(err, 'Action item tidak dapat diperbarui.');
     } finally {
         savingAction.value = null;
     }
 };
 
 const requestFinalize = () => {
-    if (unsaved.value || busy.value) {
+    if (unsaved.value || interactionBlocked.value) {
         error.value = 'Simpan seluruh perubahan atau kosongkan draf action item baru sebelum finalisasi.';
         return;
     }
@@ -162,7 +232,7 @@ const requestFinalize = () => {
 };
 
 const finalize = async () => {
-    if (unsaved.value || busy.value) return;
+    if (unsaved.value || interactionBlocked.value) return;
 
     showFinalizeConfirmation.value = false;
     finalizing.value = true;
@@ -172,7 +242,7 @@ const finalize = async () => {
         hydrate(response.data);
         router.visit(route('tenant.ttx.sessions.result', props.sessionId));
     } catch (err) {
-        error.value = requestError(err, 'Sesi belum dapat diselesaikan.');
+        await handleMutationFailure(err, 'Sesi belum dapat diselesaikan.');
     } finally {
         finalizing.value = false;
     }
@@ -182,13 +252,31 @@ const formatDateTime = (value) => value
     ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
     : '-';
 
+const handleCancellationConflict = async () => {
+    showCancellation.value = false;
+    await fetchAuthoritative({ preserveDrafts: true });
+};
+const handleCancellationUnknown = () => {
+    showCancellation.value = false;
+    reconcileRequired.value = true;
+    recoveryNotice.value = 'Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.';
+};
+const requestCancellation = () => {
+    if (unsaved.value && !window.confirm('Perubahan debrief yang belum disimpan akan ditinggalkan jika Session dibatalkan. Lanjutkan?')) return;
+    showCancellation.value = true;
+};
+
 onMounted(load);
 </script>
 
 <template>
     <Head :title="complete ? 'Hasil Tabletop Exercise' : 'Debrief Tabletop Exercise'" />
     <AppLayout :title="complete ? 'Hasil Tabletop Exercise' : 'Debrief Tabletop Exercise'">
-        <div v-if="loading" class="space-y-6" role="status" aria-live="polite" aria-label="Memuat debrief">
+        <BaseAlert v-if="accessLost" variant="danger" title="Akses tidak tersedia" role="alert">
+            Akses ke Session ini tidak lagi tersedia. Anda diarahkan ke daftar Session.
+        </BaseAlert>
+
+        <div v-else-if="loading" class="space-y-6" role="status" aria-live="polite" aria-label="Memuat debrief">
             <div class="skeleton h-36 rounded-2xl"></div>
             <div class="skeleton h-96 rounded-2xl"></div>
         </div>
@@ -213,7 +301,20 @@ onMounted(load);
                     <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
                     Kembali ke Sessions
                 </Link>
+                <BaseButton variant="secondary" size="sm" :disabled="busy" @click="load({ confirmDiscard: true })">
+                    Segarkan
+                </BaseButton>
             </header>
+
+            <BaseAlert v-if="recoveryNotice" variant="info" title="Kondisi Session berubah" role="status" aria-live="polite">
+                <p>{{ recoveryNotice }}</p>
+                <BaseButton v-if="pendingAuthoritative" class="mt-3" variant="secondary" size="sm" @click="acceptAuthoritative">
+                    Muat kondisi terbaru
+                </BaseButton>
+                <BaseButton v-else-if="reconcileRequired" class="mt-3" variant="secondary" size="sm" :disabled="busy" @click="load({ confirmDiscard: true })">
+                    Segarkan dan cocokkan
+                </BaseButton>
+            </BaseAlert>
 
             <BaseAlert v-if="cancelled" variant="danger" title="Session telah dibatalkan">
                 <p>Session dihentikan secara terminal pada {{ formatDateTime(data.session.cancelled_at) }} oleh {{ data.session.cancelled_by_name }}.</p>
@@ -303,7 +404,7 @@ onMounted(load);
             <section class="section-card">
                 <div class="section-heading">
                     <div><p class="eyebrow">Capability Review</p><h2 class="font-display text-xl font-bold t-ink">Evaluasi Kualitatif</h2><p class="t-muted">{{ requiredCount }} dimensi wajib sesuai snapshot sesi. Evaluasi lain tetap ditampilkan sebagai konteks historis.</p></div>
-                    <BaseButton v-if="editable" :loading="savingEvaluation" :disabled="savingEvaluation" @click="saveEvaluation">
+                    <BaseButton v-if="editable" :loading="savingEvaluation" :disabled="interactionBlocked" @click="saveEvaluation">
                         {{ savingEvaluation ? 'Menyimpan...' : 'Simpan Evaluasi' }}
                     </BaseButton>
                 </div>
@@ -343,7 +444,7 @@ onMounted(load);
                         <BaseSelect v-model="item.category" label="Kategori (opsional)"><option value="">Tidak ditautkan</option><option v-for="option in categoryOptions" :key="option.value" :value="option.value">{{ option.label }}</option></BaseSelect>
                         <BaseSelect v-model="item.capability_code" label="Capability (opsional)"><option value="">Tidak ditautkan</option><option v-if="item.capability_code && !capabilityOptions.some((option) => option.code === item.capability_code)" :value="item.capability_code" disabled>{{ item.capability_code }} — historis, pilih tautan yang relevan</option><option v-for="option in capabilityOptions" :key="option.code" :value="option.code">{{ option.code }} — {{ option.label }}</option></BaseSelect>
                         <BaseSelect v-model="item.playbook_phase_key" label="Fase Playbook (opsional)"><option value="">Tidak ditautkan</option><option v-for="phase in phases" :key="phase.key" :value="phase.key">{{ phase.title }}</option></BaseSelect>
-                        <BaseButton v-if="editable" variant="secondary" :loading="savingAction === item.id" :disabled="savingAction !== null" @click="saveAction(item)">Simpan</BaseButton>
+                        <BaseButton v-if="editable" variant="secondary" :loading="savingAction === item.id" :disabled="interactionBlocked" @click="saveAction(item)">Simpan</BaseButton>
                         </template>
                         <dl v-else class="report-fields action-report">
                             <dt>Action</dt><dd>{{ item.title }}</dd><dt>Pemilik</dt><dd>{{ item.owner }}</dd>
@@ -366,7 +467,7 @@ onMounted(load);
                         <BaseSelect v-model="newAction.category" label="Kategori (opsional)"><option value="">Tidak ditautkan</option><option v-for="option in categoryOptions" :key="option.value" :value="option.value">{{ option.label }}</option></BaseSelect>
                         <BaseSelect v-model="newAction.capability_code" label="Capability (opsional)"><option value="">Tidak ditautkan</option><option v-for="option in capabilityOptions" :key="option.code" :value="option.code">{{ option.code }} — {{ option.label }}</option></BaseSelect>
                         <BaseSelect v-model="newAction.playbook_phase_key" label="Fase Playbook (opsional)"><option value="">Tidak ditautkan</option><option v-for="phase in phases" :key="phase.key" :value="phase.key">{{ phase.title }}</option></BaseSelect>
-                        <BaseButton type="submit" :loading="savingAction === 'new'" :disabled="savingAction !== null">{{ savingAction === 'new' ? 'Menambahkan...' : 'Tambah' }}</BaseButton>
+                        <BaseButton type="submit" :loading="savingAction === 'new'" :disabled="interactionBlocked">{{ savingAction === 'new' ? 'Menambahkan...' : 'Tambah' }}</BaseButton>
                     </div>
                 </form>
             </section>
@@ -374,7 +475,7 @@ onMounted(load);
             <section class="section-card">
                 <div class="section-heading">
                     <div><p class="eyebrow">Dokumentasi Akhir</p><h2 class="font-display text-xl font-bold t-ink">After-Action Summary</h2></div>
-                    <BaseButton v-if="editable" :loading="savingAar" :disabled="savingAar" @click="saveAar">{{ savingAar ? 'Menyimpan...' : 'Simpan Ringkasan' }}</BaseButton>
+                    <BaseButton v-if="editable" :loading="savingAar" :disabled="interactionBlocked" @click="saveAar">{{ savingAar ? 'Menyimpan...' : 'Simpan Ringkasan' }}</BaseButton>
                 </div>
                 <div class="aar-grid">
                     <template v-for="field in aarFields" :key="field.key">
@@ -387,8 +488,8 @@ onMounted(load);
 
             <section v-if="editable" class="finalize-card">
                 <div><h2 class="font-display text-lg font-bold t-ink">Finalisasi Sesi</h2><p>Pastikan {{ requiredCount }} rating wajib{{ data.session.response_contract_version >= 2 ? ', Evidence, dan Finding yang bermakna' : '' }} serta seluruh ringkasan telah disimpan. Action Item opsional. Tindakan ini tidak dapat dibatalkan.</p><p v-if="unsaved" role="status">Masih ada perubahan belum disimpan.</p></div>
-                <BaseButton :loading="finalizing" :disabled="busy || unsaved" aria-haspopup="dialog" @click="requestFinalize">{{ finalizing ? 'Menyelesaikan...' : 'Selesaikan Sesi' }}</BaseButton>
-                <BaseButton variant="secondary" :disabled="busy" @click="showCancellation = true">Batalkan Session</BaseButton>
+                <BaseButton :loading="finalizing" :disabled="interactionBlocked || unsaved" aria-haspopup="dialog" @click="requestFinalize">{{ finalizing ? 'Menyelesaikan...' : 'Selesaikan Sesi' }}</BaseButton>
+                <BaseButton v-if="data.session.permissions?.can_cancel" variant="secondary" :disabled="interactionBlocked" @click="requestCancellation">Batalkan Session</BaseButton>
             </section>
             <Modal :show="showFinalizeConfirmation" max-width="lg" :closeable="!finalizing" @close="showFinalizeConfirmation = false">
                 <section class="finalize-modal" aria-labelledby="finalize-session-title">
@@ -408,7 +509,7 @@ onMounted(load);
                     </div>
                 </section>
             </Modal>
-            <CancellationModal :show="showCancellation" :session-id="sessionId" @close="showCancellation = false" @cancelled="showCancellation = false; load()" />
+            <CancellationModal :show="showCancellation" :session-id="sessionId" @close="showCancellation = false" @cancelled="showCancellation = false; load()" @conflict="handleCancellationConflict" @unknown-outcome="handleCancellationUnknown" @access-lost="leaveOperationalView" />
         </div>
     </AppLayout>
 </template>

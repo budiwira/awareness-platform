@@ -92,10 +92,15 @@ class TtxSessionController extends Controller
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
+        $payload = $service->preparationReadModel($request->user(), $session);
+
+        if ($request->expectsJson()) {
+            return response()->json($payload);
+        }
 
         return Inertia::render(
             'Tenant/Ttx/Sessions/Prepare',
-            $service->preparationReadModel($request->user(), $session)
+            $payload
         );
     }
 
