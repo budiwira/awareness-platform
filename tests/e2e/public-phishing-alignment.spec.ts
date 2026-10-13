@@ -131,11 +131,15 @@ test('tenant phishing list, create, and detail retain cohesive responsive lifecy
   const campaignLink = page.getByRole('link', { name: /Simulasi Draft/ });
   await campaignLink.focus();
   await expect(campaignLink).toBeFocused();
-  for (const viewport of viewports) {
-    await page.setViewportSize(viewport);
-    await expectNoOverflow(page);
+  for (const theme of ['light', 'dark'] as const) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await expectNoOverflow(page);
+    }
+    await expectNoSeriousAxeViolations(page);
   }
-  await expectNoSeriousAxeViolations(page);
 
   await page.getByRole('link', { name: 'Buat Kampanye' }).click();
   await expect(page).toHaveURL(/\/tenant\/phishing\/create$/);
