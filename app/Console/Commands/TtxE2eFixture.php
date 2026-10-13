@@ -330,6 +330,84 @@ class TtxE2eFixture extends Command
         ]);
         $this->info("Pause session created: id={$pauseSession->id}, active={$pauseActiveInject->id}");
 
+        // Dedicated TTX-4D recovery fixtures. Each scenario owns its Session so
+        // concurrent browser actors never depend on mutations from another spec.
+        $recoverySession = $service->create($facilitator, $exercise, 'E2E Runtime Recovery');
+        $service->addCoFacilitator($facilitator, $recoverySession, $admin->id);
+        $recoveryTeam = $service->createTeam($facilitator, $recoverySession, 'Recovery Team');
+        $service->updateTeamResponsibilities($facilitator, $recoverySession, $recoveryTeam->id, 'Reconcile facilitator runtime state.');
+        $service->assignParticipant($facilitator, $recoverySession, $participant, $recoveryTeam);
+        $recoverySession = $service->start($facilitator, $service->markReady($facilitator, $recoverySession));
+        $recoveryActiveInject = $recoverySession->injects()->where('status', TtxSessionInjectStatus::Active)->firstOrFail();
+        $service->storeResponse($participant, $recoverySession, $recoveryActiveInject->id, [
+            'decision' => 'Advance only the inject observed by the facilitator.',
+            'rationale' => 'An old command must not advance the next inject.',
+            'immediate_actions' => 'Reconcile after a conflict.',
+            'coordination_handoff' => 'Creator and co-facilitator compare state.',
+        ]);
+
+        $recoveryPauseSession = $service->create($facilitator, $exercise, 'E2E Pause Recovery');
+        $service->addCoFacilitator($facilitator, $recoveryPauseSession, $admin->id);
+        $recoveryPauseTeam = $service->createTeam($facilitator, $recoveryPauseSession, 'Pause Recovery Team');
+        $service->updateTeamResponsibilities($facilitator, $recoveryPauseSession, $recoveryPauseTeam->id, 'Recover stale pause and resume commands.');
+        $service->assignParticipant($facilitator, $recoveryPauseSession, $participant, $recoveryPauseTeam);
+        $recoveryPauseSession = $service->start($facilitator, $service->markReady($facilitator, $recoveryPauseSession));
+
+        $recoveryUnknownSession = $service->create($facilitator, $exercise, 'E2E Unknown Outcome Recovery');
+        $recoveryUnknownTeam = $service->createTeam($facilitator, $recoveryUnknownSession, 'Unknown Outcome Team');
+        $service->updateTeamResponsibilities($facilitator, $recoveryUnknownSession, $recoveryUnknownTeam->id, 'Reconcile an interrupted command.');
+        $service->assignParticipant($facilitator, $recoveryUnknownSession, $participant, $recoveryUnknownTeam);
+        $recoveryUnknownSession = $service->start($facilitator, $service->markReady($facilitator, $recoveryUnknownSession));
+
+        $recoveryGateSession = $service->create($facilitator, $exercise, 'E2E Command Gate Recovery');
+        $recoveryGateTeam = $service->createTeam($facilitator, $recoveryGateSession, 'Command Gate Team');
+        $service->updateTeamResponsibilities($facilitator, $recoveryGateSession, $recoveryGateTeam->id, 'Block cross-command submission.');
+        $service->assignParticipant($facilitator, $recoveryGateSession, $participant, $recoveryGateTeam);
+        $recoveryGateSession = $service->start($facilitator, $service->markReady($facilitator, $recoveryGateSession));
+
+        $recoveryPreparationSession = $service->create($facilitator, $exercise, 'E2E Preparation Recovery');
+        $service->addCoFacilitator($facilitator, $recoveryPreparationSession, $admin->id);
+        $recoveryPreparationTeam = $service->createTeam($facilitator, $recoveryPreparationSession, 'Preparation Recovery Team');
+        $service->updateTeamResponsibilities($facilitator, $recoveryPreparationSession, $recoveryPreparationTeam->id, 'Preserve this server baseline.');
+
+        $recoveryDebriefSession = $service->create($facilitator, $exercise, 'E2E Debrief Recovery');
+        $service->addCoFacilitator($facilitator, $recoveryDebriefSession, $admin->id);
+        $recoveryDebriefTeam = $service->createTeam($facilitator, $recoveryDebriefSession, 'Debrief Recovery Team');
+        $service->updateTeamResponsibilities($facilitator, $recoveryDebriefSession, $recoveryDebriefTeam->id, 'Protect unsaved debrief drafts.');
+        $recoveryDebriefSession->forceFill([
+            'status' => 'debrief',
+            'started_at' => now()->subHour(),
+            'debrief_started_at' => now()->subMinutes(10),
+        ])->save();
+
+        $recoveryCompleteSession = $service->create($facilitator, $exercise, 'E2E Completion Recovery');
+        $service->addCoFacilitator($facilitator, $recoveryCompleteSession, $admin->id);
+        $recoveryCompleteSession->forceFill([
+            'status' => 'debrief',
+            'started_at' => now()->subHour(),
+            'debrief_started_at' => now()->subMinutes(10),
+        ])->save();
+        foreach (array_keys(TtxSessionService::EVALUATION_DIMENSIONS) as $dimension) {
+            TtxSessionEvaluation::forceCreate([
+                'tenant_id' => $tenant->id,
+                'session_id' => $recoveryCompleteSession->id,
+                'dimension' => $dimension,
+                'rating' => 'effective',
+                'evidence' => "Recovery evidence {$dimension}",
+                'finding' => "Recovery finding {$dimension}",
+                'updated_by' => $facilitator->id,
+            ]);
+        }
+        TtxAfterActionSummary::forceCreate([
+            'tenant_id' => $tenant->id,
+            'session_id' => $recoveryCompleteSession->id,
+            'overall_summary' => 'Completion recovery summary.',
+            'strengths' => 'Authoritative completion.',
+            'improvement_areas' => 'Reconcile stale clients.',
+            'key_lessons' => 'Never replay terminal commands.',
+            'updated_by' => $facilitator->id,
+        ]);
+
         // Dedicated cancellation fixtures; never reuse progression/security fixtures.
         $cancelSession = $service->create($facilitator, $exercise, 'E2E Cancellation In Progress');
         $cancelTeam = $service->createTeam($facilitator, $cancelSession, 'Cancellation Team');
@@ -471,6 +549,15 @@ class TtxE2eFixture extends Command
             'dirtySessionId' => (int) $dirtySession->id,
             'pauseSessionId' => (int) $pauseSession->id,
             'pauseActiveInjectId' => (int) $pauseActiveInject->id,
+            'recoverySessionId' => (int) $recoverySession->id,
+            'recoveryActiveInjectId' => (int) $recoveryActiveInject->id,
+            'recoveryPauseSessionId' => (int) $recoveryPauseSession->id,
+            'recoveryUnknownSessionId' => (int) $recoveryUnknownSession->id,
+            'recoveryGateSessionId' => (int) $recoveryGateSession->id,
+            'recoveryPreparationSessionId' => (int) $recoveryPreparationSession->id,
+            'recoveryPreparationTeamId' => (int) $recoveryPreparationTeam->id,
+            'recoveryDebriefSessionId' => (int) $recoveryDebriefSession->id,
+            'recoveryCompleteSessionId' => (int) $recoveryCompleteSession->id,
             'securitySessionId' => (int) $securitySession->id,
             'completedSessionId' => (int) $completedSession->id,
             'cancelledHistorySessionId' => (int) $cancelledHistorySession->id,

@@ -155,6 +155,9 @@ const handleCommandFailure = async (err, fallback) => {
         return;
     }
     if (status === 409) {
+        showAdvanceWarning.value = false;
+        showPauseModal.value = false;
+        showCancellation.value = false;
         recoveryNotice.value =
             "Kondisi Session berubah di tempat lain. Data terbaru telah dimuat.";
         await fetchSession(true, true);
@@ -166,6 +169,9 @@ const handleCommandFailure = async (err, fallback) => {
     }
 
     reconcileRequired.value = true;
+    showAdvanceWarning.value = false;
+    showPauseModal.value = false;
+    showCancellation.value = false;
     recoveryNotice.value =
         "Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.";
     toast.error(message);

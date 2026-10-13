@@ -49,7 +49,7 @@ async function globalSetup(config: FullConfig) {
   const metadata = JSON.parse(
     readFileSync(resolve(__dirname, '.fixtures/ttx.json'), 'utf-8'),
   );
-  if (!metadata.readySessionId || !metadata.conflictSessionId || !metadata.dirtySessionId || !metadata.pauseSessionId || !metadata.securitySessionId || !metadata.completedSessionId || !metadata.cancelSessionId || !metadata.cancelPausedSessionId || !metadata.cancelDebriefSessionId || !metadata.legacyExerciseId || !metadata.actors) {
+  if (!metadata.readySessionId || !metadata.conflictSessionId || !metadata.dirtySessionId || !metadata.pauseSessionId || !metadata.recoverySessionId || !metadata.recoveryPauseSessionId || !metadata.recoveryUnknownSessionId || !metadata.recoveryGateSessionId || !metadata.recoveryPreparationSessionId || !metadata.recoveryDebriefSessionId || !metadata.recoveryCompleteSessionId || !metadata.securitySessionId || !metadata.completedSessionId || !metadata.cancelSessionId || !metadata.cancelPausedSessionId || !metadata.cancelDebriefSessionId || !metadata.legacyExerciseId || !metadata.actors) {
     throw new Error('Fixture metadata missing required session IDs after repeatability run.');
   }
   console.log(`[global-setup] Repeatability verified. Ready=${metadata.readySessionId} Conflict=${metadata.conflictSessionId} Dirty=${metadata.dirtySessionId}`);

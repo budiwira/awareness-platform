@@ -81,7 +81,7 @@ const applyAuthoritative = (payload) => {
     hydrate(payload);
     reconcileRequired.value = false;
     pendingAuthoritative.value = null;
-    if (payload.session.status === 'completed') {
+    if (!props.resultMode && payload.session.status === 'completed') {
         window.location.assign(route('tenant.ttx.sessions.result', props.sessionId));
     }
 };
