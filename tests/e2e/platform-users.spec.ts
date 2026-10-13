@@ -59,6 +59,42 @@ test('platform users supports search, tenant filtering, themes, and responsive r
   expect(errors).toEqual([]);
 });
 
+test('table overflow is named, keyboard reachable, and focusable only when needed', async ({ page }) => {
+  await page.goto('/platform/users');
+  const scrollRegion = page.locator('.users-table .base-table-scroll');
+
+  for (const theme of ['light', 'dark']) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) {
+      await page.getByRole('button', { name: 'Ganti tema' }).click();
+    }
+
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(scrollRegion).toBeVisible();
+
+      const overflowState = await scrollRegion.evaluate(element => ({
+        overflowing: element.scrollWidth > element.clientWidth + 1,
+        tabindex: element.getAttribute('tabindex'),
+        role: element.getAttribute('role'),
+        label: element.getAttribute('aria-label'),
+      }));
+
+      expect(overflowState.tabindex).toBe(overflowState.overflowing ? '0' : null);
+      expect(overflowState.role).toBe(overflowState.overflowing ? 'region' : null);
+      expect(overflowState.label).toBe(overflowState.overflowing ? 'Daftar pengguna platform' : null);
+
+      if (overflowState.overflowing) {
+        await page.getByRole('button', { name: 'Reset', exact: true }).focus();
+        await page.keyboard.press('Tab');
+        await expect(scrollRegion).toBeFocused();
+        expect(await scrollRegion.evaluate(element => getComputedStyle(element).outlineStyle)).not.toBe('none');
+      }
+
+      await noOverflow(page);
+    }
+  }
+});
+
 test('platform users renders empty and no-result states', async ({ page }) => {
   await usersResponse(page, props => { props.users = []; });
   await expect(page.getByText('Belum ada pengguna', { exact: true })).toBeVisible();
