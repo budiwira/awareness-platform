@@ -91,6 +91,26 @@ test('profile uses the role-aware shell for platform, tenant, and learner actors
   }
 });
 
+test('profile stays responsive and accessible in light and dark themes', async ({ page }) => {
+  test.setTimeout(60_000);
+  for (const viewport of viewports) {
+    for (const theme of ['light', 'dark']) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto('/profile');
+      await page.evaluate(value => {
+        localStorage.setItem('theme', value);
+        document.documentElement.dataset.theme = value;
+      }, theme);
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Simpan perubahan' })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectNoSeriousAxe(page);
+    }
+  }
+});
+
 test('profile invalid password and delete confirmation remain safe and keyboard reachable', async ({ page }) => {
   await page.goto('/profile');
   await page.getByLabel('Kata sandi saat ini').fill('salah-total');
