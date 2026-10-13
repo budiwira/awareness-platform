@@ -9,9 +9,9 @@ defineProps({
 });
 
 const statusVariant = (status) => ({
-  draft: 'neutral',
-  running: 'info',
-  completed: 'success',
+  draft: 'draft',
+  running: 'active',
+  completed: 'completed',
 }[status] ?? 'neutral');
 </script>
 

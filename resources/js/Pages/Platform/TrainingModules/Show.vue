@@ -25,9 +25,9 @@ const archive = () => {
 
 const statusBadge = computed(() => {
     const map = {
-        draft: 'neutral',
-        published: 'success',
-        archived: 'warning',
+        draft: 'draft',
+        published: 'published',
+        archived: 'archived',
     };
     return map[props.module.status] || 'neutral';
 });

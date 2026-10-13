@@ -59,9 +59,9 @@ const destroy = (id) => {
 
 const statusVariant = (status) => {
     const map = {
-        draft: 'neutral',
-        published: 'success',
-        archived: 'warning',
+        draft: 'draft',
+        published: 'published',
+        archived: 'archived',
     };
     return map[status] || 'neutral';
 };

@@ -164,10 +164,10 @@ const statusLabel = (status) => ({
                         <td class="px-6 py-3">
                             <span class="px-2 py-0.5 rounded-full text-xs font-medium" 
                                   :class="{
-                                      'badge-warn': assignment.status === 'assigned',
-                                      'chip-brand': assignment.status === 'in_progress',
-                                      'badge-ok': assignment.status === 'completed',
-                                      'badge-neutral': assignment.status === 'cancelled'
+                                      'status-draft': assignment.status === 'assigned',
+                                      'status-active': assignment.status === 'in_progress',
+                                      'status-completed': assignment.status === 'completed',
+                                      'badge-danger': assignment.status === 'cancelled'
                                   }">
                                 {{ statusLabel(assignment.status) }}
                             </span>

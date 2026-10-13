@@ -23,6 +23,8 @@ async function noSeriousAxe(page: Page) {
 }
 
 async function verifyThemesAndWidths(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
   for (const theme of ['light', 'dark']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) {
       await page.getByRole('button', { name: 'Ganti tema' }).click();

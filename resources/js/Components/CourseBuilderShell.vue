@@ -23,9 +23,9 @@ const tabs = computed(() => [
             <div class="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
-                        <BaseBadge v-if="course.draft" variant="warning">Draft v{{ course.draft.version_number }}</BaseBadge>
-                        <BaseBadge v-if="course.published" variant="success">Published v{{ course.published.version_number }}</BaseBadge>
-                        <BaseBadge v-if="course.retired_at" variant="danger">Retired</BaseBadge>
+                        <BaseBadge v-if="course.draft" variant="draft">Draft v{{ course.draft.version_number }}</BaseBadge>
+                        <BaseBadge v-if="course.published" variant="published">Published v{{ course.published.version_number }}</BaseBadge>
+                        <BaseBadge v-if="course.retired_at" variant="archived">Retired</BaseBadge>
                     </div>
                     <h2 class="font-display mt-3 break-words text-2xl t-ink sm:text-3xl">{{ displayVersion?.title ?? 'Course' }}</h2>
                     <p class="mt-1 font-mono text-sm t-muted">{{ course.code }}</p>

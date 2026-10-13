@@ -11,12 +11,12 @@ defineProps({
 });
 
 const statusConfig = {
-    draft: { label: "Draft", variant: "neutral" },
-    ready: { label: "Siap", variant: "info" },
-    in_progress: { label: "Berlangsung", variant: "warning" },
-    paused: { label: "Dijeda", variant: "neutral" },
-    debrief: { label: "Debrief", variant: "brand" },
-    completed: { label: "Selesai", variant: "success" },
+    draft: { label: "Draft", variant: "draft" },
+    ready: { label: "Siap", variant: "ready" },
+    in_progress: { label: "Berlangsung", variant: "active" },
+    paused: { label: "Dijeda", variant: "paused" },
+    debrief: { label: "Debrief", variant: "debrief" },
+    completed: { label: "Selesai", variant: "completed" },
     cancelled: { label: "Dibatalkan", variant: "danger" },
 };
 </script>

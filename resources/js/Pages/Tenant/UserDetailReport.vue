@@ -28,9 +28,17 @@ const getAssignmentStatusLabel = (status) => {
         'completed': 'Selesai',
         'in_progress': 'Sedang Berjalan',
         'assigned': 'Ditugaskan',
+        'cancelled': 'Dibatalkan',
     };
     return labels[status] || status;
 };
+
+const getAssignmentStatusClass = (status) => ({
+    assigned: 'status-draft',
+    in_progress: 'status-active',
+    completed: 'status-completed',
+    cancelled: 'badge-danger',
+}[status] ?? 'badge-neutral');
 </script>
 
 <template>
@@ -106,8 +114,7 @@ const getAssignmentStatusLabel = (status) => {
                     <tr v-for="assignment in report.assignments" :key="assignment.id" class="border-b b-line">
                         <td class="px-6 py-3 font-medium t-ink">{{ assignment.module_title }}</td>
                         <td class="px-6 py-3">
-                            <span v-if="assignment.status === 'completed'" class="badge badge-ok">Selesai</span>
-                            <span v-else class="badge badge-warn">{{ getAssignmentStatusLabel(assignment.status) }}</span>
+                            <span class="badge" :class="getAssignmentStatusClass(assignment.status)">{{ getAssignmentStatusLabel(assignment.status) }}</span>
                         </td>
                         <td class="px-6 py-3 text-right font-semibold t-ink">{{ assignment.score ?? '-' }}</td>
                         <td class="px-6 py-3 t-muted">{{ assignment.completed_at ?? '-' }}</td>

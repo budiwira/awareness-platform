@@ -14,11 +14,11 @@ const statusLabel = (status) => ({
 }[status] || 'Ditugaskan');
 
 const statusVariant = (status) => ({
-    assigned: 'warning',
-    in_progress: 'info',
-    completed: 'success',
-    cancelled: 'neutral',
-}[status] || 'warning');
+    assigned: 'draft',
+    in_progress: 'active',
+    completed: 'completed',
+    cancelled: 'danger',
+}[status] || 'draft');
 
 const ctaLabel = (status) => status === 'cancelled' ? 'Lihat detail' : (status === 'completed' ? 'Buka modul' : (status === 'in_progress' ? 'Lanjutkan' : 'Mulai modul'));
 </script>

@@ -20,7 +20,7 @@ const status = ref(props.filters.status ?? '');
 const form = useForm({ learner_id: '', course_id: '' });
 const dateFormatter = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 const labels = { assigned: 'Ditugaskan', in_progress: 'Sedang Berjalan', needs_attention: 'Perlu Perhatian', completed: 'Selesai', cancelled: 'Dibatalkan' };
-const variants = { assigned: 'warning', in_progress: 'info', needs_attention: 'danger', completed: 'success', cancelled: 'neutral' };
+const variants = { assigned: 'draft', in_progress: 'active', needs_attention: 'warning', completed: 'completed', cancelled: 'danger' };
 const hasLearners = computed(() => props.options.learners.length > 0);
 const hasCourses = computed(() => props.options.courses.length > 0);
 const canAssign = computed(() => props.options.subscription_active && hasLearners.value && hasCourses.value);

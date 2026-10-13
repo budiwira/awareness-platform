@@ -28,7 +28,7 @@ const stateText = (course) => {
     if (course.draft) return `${retired}Draft v${course.draft.version_number}`;
     return `${retired}Belum memiliki versi`;
 };
-const stateVariant = (course) => course.retired ? 'danger' : course.draft ? 'warning' : course.published ? 'success' : 'neutral';
+const stateVariant = (course) => course.retired ? 'archived' : course.draft ? 'draft' : course.published ? 'published' : 'neutral';
 
 function visit(page = 1) {
     router.get(route('platform.courses.index'), { search: search.value || undefined, status: status.value || undefined, page }, {

@@ -336,7 +336,7 @@ onBeforeUnmount(() => {
                     <h1 class="font-display mt-2 text-2xl font-semibold t-ink">{{ runtime.course.title }}</h1>
                     <p v-if="runtime.course.description" class="mt-3 text-sm leading-6 t-muted">{{ runtime.course.description }}</p>
                 </div>
-                <BaseBadge :variant="runtime.required_complete ? 'success' : runtimeStatus === 'needs_attention' ? 'danger' : 'info'">{{ runtime.required_complete ? 'Course selesai' : runtimeStatus === 'needs_attention' ? 'Perlu perhatian' : 'Sedang dipelajari' }}</BaseBadge>
+                <BaseBadge :variant="runtime.required_complete ? 'completed' : runtimeStatus === 'needs_attention' ? 'warning' : 'active'">{{ runtime.required_complete ? 'Course selesai' : runtimeStatus === 'needs_attention' ? 'Perlu perhatian' : 'Sedang dipelajari' }}</BaseBadge>
             </div>
             <div class="mt-6 max-w-xl" aria-live="polite"><div class="flex items-center justify-between gap-3 text-sm"><span class="t-muted">Progres materi wajib</span><strong class="tabular-nums t-ink">{{ runtime.progress.percentage }}%</strong></div><div class="mt-2 h-2 overflow-hidden rounded-full" style="background: var(--surface-2)" role="progressbar" aria-label="Progres Course" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="runtime.progress.percentage"><div class="h-full rounded-full transition-[width] duration-200" style="background: var(--brand)" :style="{ width: `${runtime.progress.percentage}%` }" /></div><p class="mt-2 text-xs t-muted">{{ runtime.progress.required_completed }} / {{ runtime.progress.required_total }} wajib<span v-if="runtime.progress.optional_total"> · {{ runtime.progress.optional_completed }} / {{ runtime.progress.optional_total }} opsional</span></p></div>
             <button v-if="previewMode && runtime.continue_learning" type="button" class="btn btn-primary mt-6 transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="actionBusy" @click="openItem(runtime.continue_learning.item_id)">
@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
                 <article v-if="runtime.requested_item?.type === 'article'" class="card p-6 sm:p-8 fade-in">
                     <div class="flex flex-wrap items-start justify-between gap-3 border-b b-line pb-5">
                         <div><p class="text-xs font-semibold uppercase tracking-wide t-muted">Article</p><h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2><p v-if="runtime.requested_item.estimated_duration_seconds" class="mt-1 text-sm t-muted">Estimasi {{ formatDuration(runtime.requested_item.estimated_duration_seconds) }}</p></div>
-                        <BaseBadge :variant="runtime.requested_item.completed ? 'success' : 'neutral'">{{ runtime.requested_item.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
+                        <BaseBadge :variant="runtime.requested_item.completed ? 'completed' : 'neutral'">{{ runtime.requested_item.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
                     </div>
                     <CourseArticleContent class="mt-7" :html="runtime.requested_item.content_html" />
                     <form v-if="!runtime.requested_item.completed && runtimeStatus !== 'completed'" class="mt-8 border-t b-line pt-6" @submit.prevent="completeArticle">
@@ -409,7 +409,7 @@ onBeforeUnmount(() => {
                             <p class="text-xs font-semibold uppercase tracking-wide t-muted">Video</p>
                             <h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
                         </div>
-                        <BaseBadge :variant="progress?.completed ? 'success' : 'neutral'">{{ progress?.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
+                        <BaseBadge :variant="progress?.completed ? 'completed' : 'neutral'">{{ progress?.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
                     </div>
 
                     <div class="video-stage">

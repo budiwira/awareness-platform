@@ -17,9 +17,10 @@ const props = defineProps({
 const isCompleted = computed(() => props.assignment.status === 'completed');
 
 const statusBadgeClass = computed(() => {
-    if (isCompleted.value) return 'badge-ok';
-    if (props.assignment.status === 'cancelled') return 'badge-neutral';
-    return 'badge-warn';
+    if (isCompleted.value) return 'status-completed';
+    if (props.assignment.status === 'cancelled') return 'badge-danger';
+    if (props.assignment.status === 'in_progress') return 'status-active';
+    return 'status-draft';
 });
 
 const statusLabel = computed(() => {

@@ -19,7 +19,7 @@ const sendCampaign = () => {
   sendForm.post(route('tenant.phishing.send', props.campaign.id));
 };
 
-const campaignBadge = { draft: 'neutral', running: 'info', completed: 'success' };
+const campaignBadge = { draft: 'draft', running: 'active', completed: 'completed' };
 
 const formatDate = (iso) => {
   if (!iso) return '-';

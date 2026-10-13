@@ -13,7 +13,7 @@ const stopFinish = router.on('finish', () => { loading.value = false; });
 onBeforeUnmount(() => { stopStart(); stopFinish(); });
 
 const labels = { assigned: 'Ditugaskan', in_progress: 'Sedang dipelajari', needs_attention: 'Perlu perhatian', completed: 'Selesai', cancelled: 'Dibatalkan' };
-const variants = { assigned: 'warning', in_progress: 'info', needs_attention: 'danger', completed: 'success', cancelled: 'neutral' };
+const variants = { assigned: 'draft', in_progress: 'active', needs_attention: 'warning', completed: 'completed', cancelled: 'danger' };
 const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value)) : '—';
 </script>
 
