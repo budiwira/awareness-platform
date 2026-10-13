@@ -64,7 +64,7 @@ const submitRunbook = () => {
                 </div>
 
                 <div class="space-y-3">
-                    <Link v-for="pb in playbooks" :key="pb.id" :href="route('tenant.ttx.playbooks.show', pb.id)" class="card p-5 border-l-4 border-indigo-500 block hover:shadow-md transition">
+                    <Link v-for="pb in playbooks" :key="pb.id" :href="route('tenant.ttx.playbooks.show', pb.id)" class="card p-5 border-l-4 border-[var(--brand)] block hover:shadow-md transition">
                         <div class="flex items-center justify-between">
                             <h3 class="font-medium t-ink">{{ pb.title }}</h3>
                             <span class="px-2 py-0.5 rounded-full text-xs status-active">aktif</span>

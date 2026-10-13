@@ -23,7 +23,7 @@ defineProps({ playbook: Object });
                 <div>
                     <h1 class="font-display text-2xl font-bold t-ink">{{ playbook.title }}</h1>
                     <div class="flex items-center gap-3 mt-2">
-                        <span class="badge bg-indigo-50 text-indigo-700 border border-indigo-200">Playbook</span>
+                        <span class="badge chip-brand border">Playbook</span>
                         <span v-if="playbook.is_active" class="badge status-active border">Aktif</span>
                     </div>
                 </div>

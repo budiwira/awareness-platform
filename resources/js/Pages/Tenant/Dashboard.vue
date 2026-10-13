@@ -73,8 +73,7 @@ const formatDate = (value) => value
                 </div>
                 <Link
                     :href="route('tenant.billing.index')"
-                    class="inline-flex min-h-[44px] items-center justify-center rounded-full px-5 py-2 font-semibold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
-                    style="background: var(--brand)"
+                    class="action-primary inline-flex min-h-[44px] items-center justify-center rounded-full px-5 py-2 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
                 >
                     {{ isExpired ? 'Lihat paket & ajukan upgrade' : 'Lihat paket' }}
                 </Link>
