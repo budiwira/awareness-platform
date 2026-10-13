@@ -77,7 +77,7 @@ const resolvedCount = computed(() => props.requests.length - pendingCount.value)
                     <h2 id="billing-queue-heading" class="font-display text-lg t-ink">Antrean permintaan</h2>
                     <p class="mt-1 text-sm t-muted">{{ requests.length }} permintaan tercatat</p>
                 </div>
-                <BaseTableContainer v-if="requests.length">
+                <BaseTableContainer v-if="requests.length" labelled-by="billing-queue-heading">
                     <table class="w-full text-sm">
                         <thead>
                             <tr class="border-b b-line text-left text-xs uppercase tracking-wide t-muted">

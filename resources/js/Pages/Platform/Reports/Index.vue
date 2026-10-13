@@ -30,7 +30,7 @@ defineProps({ rows: { type: Array, default: () => [] }, platform_avg: Number });
                     <h2 id="tenant-report-heading" class="font-display text-lg t-ink">Performa per organisasi</h2>
                     <p class="text-sm t-muted">{{ rows.length }} organisasi terdata</p>
                 </div>
-                <BaseTableContainer v-if="rows.length">
+                <BaseTableContainer v-if="rows.length" labelled-by="tenant-report-heading">
                     <table class="w-full text-sm">
                         <thead>
                             <tr class="border-b b-line text-left text-xs uppercase tracking-wide t-muted">

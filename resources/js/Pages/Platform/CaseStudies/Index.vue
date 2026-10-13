@@ -133,7 +133,7 @@ const statusLabel = (status) => {
             </button>
         </div>
 
-        <BaseTableContainer>
+        <BaseTableContainer aria-label="Daftar studi kasus">
             <table class="w-full text-sm">
                 <thead>
                     <tr class="text-left t-muted border-b b-line">

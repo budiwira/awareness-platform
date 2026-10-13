@@ -106,7 +106,7 @@ const formatDate = (iso) => {
 
       <div class="card p-6 space-y-4">
         <h2 class="text-lg font-semibold t-ink">Target ({{ targets.length }})</h2>
-        <BaseTableContainer v-if="targets.length">
+        <BaseTableContainer v-if="targets.length" aria-label="Target kampanye phishing">
           <table class="w-full">
             <thead class="border-b border-divider">
               <tr class="text-left text-sm t-muted">

@@ -129,7 +129,7 @@ onBeforeUnmount(stopException);
                 <div v-if="refreshing" class="card p-5 space-y-4" role="status"><span class="sr-only">Memuat daftar organisasi</span><div v-for="n in 3" :key="n" class="skeleton h-16" /></div>
                 <EmptyState v-else-if="!tenants.length" class="card" title="Belum ada organisasi" message="Tambahkan organisasi pertama untuk mulai mengelola pelanggan." />
                 <EmptyState v-else-if="!filtered.length" class="card" title="Organisasi tidak ditemukan" message="Coba nama lain atau reset filter untuk melihat semua organisasi." />
-                <BaseTableContainer v-else class="tenant-table">
+                <BaseTableContainer v-else class="tenant-table" aria-label="Organisasi pelanggan">
                     <table class="w-full text-sm" aria-label="Organisasi pelanggan">
                         <thead><tr class="text-left border-b b-line"><th scope="col">Organisasi</th><th scope="col">Status</th><th scope="col">Paket dan periode</th><th scope="col" class="text-right">Pengguna</th><th scope="col">Tindakan</th></tr></thead>
                         <tbody><tr v-for="tenant in filtered" :key="tenant.id" class="border-b b-line" data-testid="tenant-row">

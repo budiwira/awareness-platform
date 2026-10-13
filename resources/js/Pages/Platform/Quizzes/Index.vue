@@ -106,7 +106,7 @@ const submit = () => {
                 </div>
 
                 <template v-if="quizzes.length">
-                    <BaseTableContainer class="hidden md:block">
+                    <BaseTableContainer class="hidden md:block" aria-label="Daftar Quiz">
                         <table class="w-full text-left text-sm">
                             <thead>
                                 <tr>

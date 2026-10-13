@@ -42,7 +42,7 @@ const resultMessage = computed(() => {
 
             <div v-if="learningGain !== null" class="card p-6">
                 <div class="text-sm font-medium mb-1 t-muted">Learning gain</div>
-                <div class="text-2xl font-bold" :style="{ color: learningGain >= 0 ? 'var(--success)' : 'var(--danger)' }">
+                <div class="text-2xl font-bold" :style="{ color: learningGain >= 0 ? 'var(--ok)' : 'var(--danger)' }">
                     {{ learningGain > 0 ? '+' : '' }}{{ learningGain }}%
                 </div>
                 <div class="text-sm mt-1 t-muted">

@@ -67,7 +67,7 @@ const quickLinks = [
 
         <div class="mb-8 grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(18rem,0.75fr)]">
             <section class="min-w-0 fade-in" aria-labelledby="risk-heading">
-                <BaseTableContainer>
+                <BaseTableContainer labelled-by="risk-heading">
                     <div class="flex flex-col gap-3 border-b px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6" style="border-color: var(--line)">
                         <div><h2 id="risk-heading" class="font-display text-lg font-bold t-ink">Organisasi berisiko tertinggi</h2><p class="mt-1 text-xs t-muted">Urutan berdasarkan skor risiko platform saat ini.</p></div>
                         <Link :href="route('platform.tenants.index')" class="dashboard-link">Lihat tenants</Link>

@@ -171,7 +171,7 @@ onUnmounted(() => {
 
     <AppLayout :title="'Quiz: ' + assignment.module_title">
         <div class="mb-8">
-            <Link :href="route('user.training.index')" class="inline-flex items-center gap-2 text-sm transition-colors" style="color: var(--t-muted);">
+            <Link :href="route('user.training.index')" class="inline-flex items-center gap-2 text-sm transition-colors" style="color: var(--muted);">
                 <span aria-hidden="true">‹</span>
                 Kembali ke Daftar Training
             </Link>
@@ -181,22 +181,22 @@ onUnmounted(() => {
         <div v-if="state === 'start'" class="card p-8">
             <div class="flex items-start justify-between gap-4 mb-8">
                 <div>
-                    <span class="badge" style="background: var(--bg-subtle); color: var(--t-muted);">{{ quizPurpose }}</span>
-                    <h2 class="text-3xl font-display font-bold mt-3" style="color: var(--t-ink);">{{ quiz.title }}</h2>
-                    <p class="mt-2 max-w-2xl" style="color: var(--t-muted);">
+                    <span class="badge" style="background: var(--surface-2); color: var(--muted);">{{ quizPurpose }}</span>
+                    <h2 class="text-3xl font-display font-bold mt-3" style="color: var(--ink);">{{ quiz.title }}</h2>
+                    <p class="mt-2 max-w-2xl" style="color: var(--muted);">
                         Ukur pemahaman Anda sebelum melanjutkan ke tahap berikutnya dalam training.
                     </p>
                 </div>
             </div>
 
             <div v-if="alreadyPassed" class="space-y-6">
-                <div class="flex items-start gap-4 p-4 rounded-xl" style="background: var(--success-bg); border: 1px solid var(--success-border);">
-                    <svg class="w-6 h-6 flex-shrink-0 mt-0.5" style="color: var(--success);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <div class="flex items-start gap-4 p-4 rounded-xl" style="background: var(--ok-bg); border: 1px solid var(--ok);">
+                    <svg class="w-6 h-6 flex-shrink-0 mt-0.5" style="color: var(--ok);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <div>
-                        <div class="font-semibold mb-1" style="color: var(--success);">Anda sudah lulus quiz ini</div>
-                        <div class="text-sm" style="color: var(--t-muted);">
+                        <div class="font-semibold mb-1" style="color: var(--ok);">Anda sudah lulus quiz ini</div>
+                        <div class="text-sm" style="color: var(--muted);">
                             Skor: {{ passedAttempt.score }}% pada {{ new Date(passedAttempt.submitted_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) }}
                         </div>
                     </div>
@@ -215,30 +215,30 @@ onUnmounted(() => {
             <div v-else class="space-y-6">
                 <div class="space-y-3">
                     <div class="flex items-center gap-3 text-sm">
-                        <svg class="w-5 h-5" style="color: var(--t-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-5 h-5" style="color: var(--muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
-                        <span style="color: var(--t-ink);">{{ quiz.question_count }} soal</span>
+                        <span style="color: var(--ink);">{{ quiz.question_count }} soal</span>
                     </div>
 
                     <div v-if="quiz.duration_minutes" class="flex items-center gap-3 text-sm">
-                        <svg class="w-5 h-5" style="color: var(--t-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-5 h-5" style="color: var(--muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
-                        <span style="color: var(--t-ink);">{{ quiz.duration_minutes }} menit</span>
+                        <span style="color: var(--ink);">{{ quiz.duration_minutes }} menit</span>
                     </div>
 
                     <div class="flex items-center gap-3 text-sm">
-                        <svg class="w-5 h-5" style="color: var(--t-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-5 h-5" style="color: var(--muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
-                        <span style="color: var(--t-ink);">Nilai kelulusan: {{ quiz.passing_score }}%</span>
+                        <span style="color: var(--ink);">Nilai kelulusan: {{ quiz.passing_score }}%</span>
                     </div>
                 </div>
 
-                <div class="p-4 rounded-xl" style="background: var(--bg-subtle); border: 1px solid var(--b-line);">
-                    <div class="font-medium mb-2" style="color: var(--t-ink);">Aturan Quiz:</div>
-                    <ul class="space-y-1 text-sm" style="color: var(--t-muted);">
+                <div class="p-4 rounded-xl" style="background: var(--surface-2); border: 1px solid var(--line);">
+                    <div class="font-medium mb-2" style="color: var(--ink);">Aturan Quiz:</div>
+                    <ul class="space-y-1 text-sm" style="color: var(--muted);">
                         <li>Semua soal harus dijawab</li>
                         <li v-if="quiz.duration_minutes">Jawaban otomatis terkirim saat waktu habis</li>
                         <li>Urutan soal dan opsi jawaban diacak untuk setiap peserta</li>
@@ -246,7 +246,7 @@ onUnmounted(() => {
                     </ul>
                 </div>
 
-                <div v-if="error" class="p-4 rounded-xl" style="background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger);">
+                <div v-if="error" class="p-4 rounded-xl" style="background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger);">
                     {{ error }}
                 </div>
 
@@ -264,17 +264,17 @@ onUnmounted(() => {
                 <div class="flex items-center justify-between gap-6 flex-wrap">
                     <div>
                         <div class="flex items-center gap-3 mb-2">
-                            <div class="text-sm" style="color: var(--t-muted);">Progres jawaban</div>
-                            <span class="text-sm font-semibold" style="color: var(--t-ink);">{{ answeredCount }}/{{ questions.length }}</span>
+                            <div class="text-sm" style="color: var(--muted);">Progres jawaban</div>
+                            <span class="text-sm font-semibold" style="color: var(--ink);">{{ answeredCount }}/{{ questions.length }}</span>
                         </div>
-                        <div class="w-56 max-w-full h-2 rounded-full overflow-hidden" style="background: var(--bg-subtle);">
+                        <div class="w-56 max-w-full h-2 rounded-full overflow-hidden" style="background: var(--surface-2);">
                             <div class="h-full rounded-full transition-all duration-150" style="background: var(--brand);" :style="{ width: `${progressPercent}%` }"></div>
                         </div>
                     </div>
 
                     <div v-if="deadlineAt">
-                        <div class="text-sm mb-1" style="color: var(--t-muted);">Waktu tersisa</div>
-                        <div class="text-2xl font-display font-bold" :class="{ 'badge-warn px-2 py-1 rounded-lg': timeWarning }" :style="{ color: timeWarning ? 'var(--danger)' : 'var(--t-ink)' }">
+                        <div class="text-sm mb-1" style="color: var(--muted);">Waktu tersisa</div>
+                        <div class="text-2xl font-display font-bold" :class="{ 'badge-warn px-2 py-1 rounded-lg': timeWarning }" :style="{ color: timeWarning ? 'var(--danger)' : 'var(--ink)' }">
                             {{ formattedTime }}
                         </div>
                     </div>
@@ -284,8 +284,8 @@ onUnmounted(() => {
             <!-- Question -->
             <div v-if="currentQuestion" class="card p-8">
                 <div class="mb-6">
-                    <div class="text-sm font-medium mb-2" style="color: var(--t-muted);">Soal {{ currentQuestionIndex + 1 }}</div>
-                    <div class="text-lg font-medium" style="color: var(--t-ink);">{{ currentQuestion.question }}</div>
+                    <div class="text-sm font-medium mb-2" style="color: var(--muted);">Soal {{ currentQuestionIndex + 1 }}</div>
+                    <div class="text-lg font-medium" style="color: var(--ink);">{{ currentQuestion.question }}</div>
                 </div>
 
                 <div class="space-y-3">
@@ -297,8 +297,8 @@ onUnmounted(() => {
                             'hover:shadow-sm': true,
                         }"
                         :style="{
-                            background: answers[currentQuestion.id] === oi ? 'var(--primary-bg)' : 'var(--bg-canvas)',
-                            borderColor: answers[currentQuestion.id] === oi ? 'var(--primary)' : 'var(--b-line)',
+                            background: answers[currentQuestion.id] === oi ? 'var(--brand-soft)' : 'var(--surface)',
+                            borderColor: answers[currentQuestion.id] === oi ? 'var(--brand)' : 'var(--line)',
                         }"
                     >
                         <input
@@ -307,9 +307,9 @@ onUnmounted(() => {
                             :value="oi"
                             v-model="answers[currentQuestion.id]"
                             class="mt-1 flex-shrink-0"
-                            style="accent-color: var(--primary);"
+                            style="accent-color: var(--brand);"
                         />
-                        <div class="text-sm" style="color: var(--t-ink);">
+                        <div class="text-sm" style="color: var(--ink);">
                             <span class="font-semibold">{{ String.fromCharCode(65 + oi) }}.</span> {{ opt }}
                         </div>
                     </label>
@@ -332,8 +332,8 @@ onUnmounted(() => {
                 </div>
 
                 <!-- Question Navigator -->
-                <div class="border-t pt-6" style="border-color: var(--b-line);">
-                    <div class="text-sm font-medium mb-3" style="color: var(--t-muted);">Pindah ke soal</div>
+                <div class="border-t pt-6" style="border-color: var(--line);">
+                    <div class="text-sm font-medium mb-3" style="color: var(--muted);">Pindah ke soal</div>
                     <div class="flex flex-wrap gap-2">
                         <button
                             v-for="(q, qi) in questions"
@@ -342,16 +342,16 @@ onUnmounted(() => {
                             class="w-10 h-10 rounded-lg text-sm font-medium transition-all duration-150"
                             :style="{
                                 background: qi === currentQuestionIndex
-                                    ? 'var(--primary)'
+                                    ? 'var(--brand)'
                                     : isAnswered(q.id)
-                                    ? 'var(--success-bg)'
-                                    : 'var(--bg-subtle)',
+                                    ? 'var(--ok-bg)'
+                                    : 'var(--surface-2)',
                                 color: qi === currentQuestionIndex
                                     ? 'white'
                                     : isAnswered(q.id)
-                                    ? 'var(--success)'
-                                    : 'var(--t-muted)',
-                                borderColor: qi === currentQuestionIndex ? 'var(--primary)' : 'var(--b-line)',
+                                    ? 'var(--ok)'
+                                    : 'var(--muted)',
+                                borderColor: qi === currentQuestionIndex ? 'var(--brand)' : 'var(--line)',
                                 borderWidth: '1px',
                             }"
                         >
@@ -359,13 +359,13 @@ onUnmounted(() => {
                         </button>
                     </div>
 
-                    <div v-if="!allAnswered" class="mt-4 text-sm" style="color: var(--t-muted);">
+                    <div v-if="!allAnswered" class="mt-4 text-sm" style="color: var(--muted);">
                         {{ answeredCount }} dari {{ questions.length }} soal terjawab
                     </div>
                 </div>
             </div>
 
-            <div v-if="error" class="card p-4" style="background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger);">
+            <div v-if="error" class="card p-4" style="background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger);">
                 {{ error }}
             </div>
         </div>
@@ -373,8 +373,8 @@ onUnmounted(() => {
         <!-- State: Result -->
         <div v-if="state === 'result'" class="card p-8">
             <div class="text-center mb-8">
-                <div v-if="result.passed" class="inline-flex items-center justify-center w-20 h-20 rounded-full mb-4" style="background: var(--success-bg);">
-                    <svg class="w-10 h-10" style="color: var(--success);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <div v-if="result.passed" class="inline-flex items-center justify-center w-20 h-20 rounded-full mb-4" style="background: var(--ok-bg);">
+                    <svg class="w-10 h-10" style="color: var(--ok);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                 </div>
@@ -384,19 +384,19 @@ onUnmounted(() => {
                     </svg>
                 </div>
 
-                <h2 class="text-3xl font-display font-bold mb-2" style="color: var(--t-ink);">
+                <h2 class="text-3xl font-display font-bold mb-2" style="color: var(--ink);">
                     {{ result.passed ? 'Selamat!' : 'Belum Lulus' }}
                 </h2>
-                <p class="text-lg" style="color: var(--t-muted);">
+                <p class="text-lg" style="color: var(--muted);">
                     {{ result.passed ? 'Pemahaman Anda sudah memenuhi nilai kelulusan.' : 'Nilai kelulusan belum tercapai. Anda dapat mencoba lagi.' }}
                 </p>
 
-                <div class="inline-flex items-center gap-2 mt-6 px-6 py-3 rounded-xl" :style="{ background: result.passed ? 'var(--success-bg)' : 'var(--danger-bg)' }">
-                    <span class="text-sm" :style="{ color: result.passed ? 'var(--success)' : 'var(--danger)' }">Skor Anda:</span>
-                    <span class="text-3xl font-display font-bold" :style="{ color: result.passed ? 'var(--success)' : 'var(--danger)' }">{{ result.score }}%</span>
+                <div class="inline-flex items-center gap-2 mt-6 px-6 py-3 rounded-xl" :style="{ background: result.passed ? 'var(--ok-bg)' : 'var(--danger-bg)' }">
+                    <span class="text-sm" :style="{ color: result.passed ? 'var(--ok)' : 'var(--danger)' }">Skor Anda:</span>
+                    <span class="text-3xl font-display font-bold" :style="{ color: result.passed ? 'var(--ok)' : 'var(--danger)' }">{{ result.score }}%</span>
                 </div>
 
-                <div v-if="result.status === 'expired'" class="mt-4 text-sm" style="color: var(--t-muted);">
+                <div v-if="result.status === 'expired'" class="mt-4 text-sm" style="color: var(--muted);">
                     (Waktu habis - jawaban otomatis terkirim)
                 </div>
             </div>

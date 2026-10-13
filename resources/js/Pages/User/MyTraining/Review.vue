@@ -19,7 +19,7 @@ const formatDate = (dateString) => {
     <Head :title="`Review: ${quiz.title}`" />
 
     <AppLayout :title="`Review: ${quiz.title}`">
-        <Link :href="route('user.score')" class="inline-flex items-center gap-2 mb-8 transition-colors" style="color: var(--t-muted)">
+        <Link :href="route('user.score')" class="inline-flex items-center gap-2 mb-8 transition-colors" style="color: var(--muted)">
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
@@ -52,7 +52,7 @@ const formatDate = (dateString) => {
                 <div class="flex items-start gap-4 mb-4">
                     <div 
                         class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center font-semibold text-sm"
-                        style="background: var(--surface2); color: var(--ink)"
+                        style="background: var(--surface-2); color: var(--ink)"
                     >
                         {{ index + 1 }}
                     </div>
@@ -133,7 +133,7 @@ const formatDate = (dateString) => {
                         <div 
                             v-if="q.explanation" 
                             class="p-4 rounded-lg"
-                            style="background: var(--surface2)"
+                            style="background: var(--surface-2)"
                         >
                             <div class="text-xs font-semibold mb-1 t-muted">PENJELASAN</div>
                             <div class="text-sm t-ink">{{ q.explanation }}</div>

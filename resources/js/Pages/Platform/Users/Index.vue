@@ -223,7 +223,7 @@ onBeforeUnmount(stopException);
                     title="Pengguna tidak ditemukan"
                     message="Coba tenant lain atau reset filter untuk melihat semua pengguna."
                 />
-                <BaseTableContainer v-else class="users-table">
+                <BaseTableContainer v-else class="users-table" aria-label="Daftar pengguna platform">
                     <table class="w-full text-sm" aria-label="Daftar pengguna platform">
                         <thead>
                             <tr class="text-left border-b b-line">

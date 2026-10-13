@@ -231,7 +231,7 @@ const phishingPath = computed(() => getChartPath(props.trend.phishing_click_tren
                     Ekspor belum tersedia pada paket Anda. Hubungi administrator untuk informasi lebih lanjut.
                 </div>
             </div>
-            <BaseTableContainer v-if="filteredUsers.length > 0">
+            <BaseTableContainer v-if="filteredUsers.length > 0" aria-label="Laporan pengguna">
             <table class="w-full text-sm">
                 <thead>
                     <tr class="text-left border-b t-muted" style="border-color: var(--line)">
