@@ -102,8 +102,9 @@ test('public phishing teaching keeps warning and positive education semantics in
       await page.setViewportSize(viewport);
       await expectNoOverflow(page);
     }
-    await page.getByRole('button', { name: 'Saya Mengerti' }).focus();
-    await expect(page.getByRole('button', { name: 'Saya Mengerti' })).toBeFocused();
+    await page.getByRole('link', { name: 'Kembali ke SecurAware' }).focus();
+    await expect(page.getByRole('link', { name: 'Kembali ke SecurAware' })).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Kembali ke SecurAware' })).toHaveAttribute('href', '/');
     await expectNoSeriousAxeViolations(page);
   }
 });

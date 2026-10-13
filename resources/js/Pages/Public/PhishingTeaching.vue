@@ -1,5 +1,5 @@
 <script setup>
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 
 defineProps({
   campaignTitle: String,
@@ -83,7 +83,7 @@ defineProps({
       </aside>
 
       <div class="text-center space-y-3">
-        <button type="button" class="acknowledge-button" @click="() => window.close()">Saya Mengerti</button>
+        <Link href="/" class="acknowledge-button">Kembali ke SecurAware</Link>
         <p class="text-sm t-muted">Simulasi ini merupakan bagian dari program pelatihan keamanan organisasi Anda.</p>
       </div>
     </div>
