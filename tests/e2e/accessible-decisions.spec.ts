@@ -28,9 +28,15 @@ async function mockInertiaNavigation(
     transform(data);
     await route.fulfill({ response, json: data });
   }, { times: 1 });
+  const targetLink = page.getByRole('link', { name: linkName, exact: true });
+  if (!(await targetLink.isVisible())) {
+    const contentToggle = page.getByRole('button', { name: 'Content', exact: true });
+    if (await contentToggle.isVisible()) await contentToggle.click();
+  }
+  await expect(targetLink).toBeVisible();
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === targetPath),
-    page.getByRole('link', { name: linkName, exact: true }).click(),
+    targetLink.click(),
   ]);
 }
 
