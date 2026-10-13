@@ -14,10 +14,10 @@ async function login(page: Page, email: string) {
 
 async function verifyResponsiveThemes(page: Page) {
   const closeToasts = page.getByRole('button', { name: 'Tutup notifikasi' });
-  if (await closeToasts.count()) {
-    await closeToasts.first().click();
+  for (let index = (await closeToasts.count()) - 1; index >= 0; index -= 1) {
+    await closeToasts.nth(index).click();
   }
-  await page.waitForTimeout(300);
+  await expect(page.locator('.toast')).toHaveCount(0);
   for (const theme of ['light', 'dark']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) {
       await page.getByRole('button', { name: 'Ganti tema' }).click();
