@@ -30,7 +30,7 @@ onMounted(()=>{theme.value=localStorage.getItem('theme')||'light';document.docum
      <div class="field"><div class="label-row"><label for="password">Password</label><Link v-if="canResetPassword" :href="route('password.request')">Forgot password?</Link></div><div class="input-wrap"><img src="/images/securaware/auth-imgLock.svg" alt=""><input id="password" v-model="signInForm.password" :type="showSignInPassword?'text':'password'" name="password" required autocomplete="current-password" placeholder="Enter your password" :aria-describedby="signInForm.errors.password?'password-error':undefined"><button type="button" :aria-label="showSignInPassword?'Hide password':'Show password'" @click="showSignInPassword=!showSignInPassword"><img src="/images/securaware/auth-imgEye.svg" alt=""></button></div><InputError id="password-error" :message="signInForm.errors.password"/></div>
      <div class="options"><label><Checkbox id="remember" v-model:checked="signInForm.remember"/><span>Remember me</span></label><Link v-if="canResetPassword" :href="route('password.request')">Forgot password?</Link></div>
      <button class="submit" type="submit" :disabled="signInForm.processing"><span>{{signInForm.processing?'Signing in…':'Sign In'}}</span><img v-if="!signInForm.processing" src="/images/securaware/auth-imgArrow.svg" alt=""><i v-else></i></button>
-    </form><p class="continue">Or continue with</p><img class="google" src="/images/securaware/auth-imgGroup1.svg" alt="Google">
+    </form>
    </div>
    <div v-else id="signup-panel" role="tabpanel" aria-labelledby="signup-tab">
     <form class="form signup-form" @submit.prevent="submitSignUp">

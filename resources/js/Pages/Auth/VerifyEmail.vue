@@ -1,65 +1,6 @@
 <script setup>
-import { computed } from 'vue';
-import GuestLayout from '@/Layouts/GuestLayout.vue';
-import PrimaryButton from '@/Components/PrimaryButton.vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
-
-const props = defineProps({
-    status: {
-        type: String,
-    },
-});
-
-const form = useForm({});
-
-const submit = () => {
-    form.post(route('verification.send'));
-};
-
-const verificationLinkSent = computed(
-    () => props.status === 'verification-link-sent',
-);
+import BaseButton from '@/Components/BaseButton.vue'; import GuestLayout from '@/Layouts/GuestLayout.vue'; import { Head, Link, useForm } from '@inertiajs/vue3'; import { computed } from 'vue';
+const props=defineProps({status:String}); const form=useForm({}); const submit=()=>form.post(route('verification.send')); const verificationLinkSent=computed(()=>props.status==='verification-link-sent');
 </script>
-
-<template>
-    <GuestLayout>
-        <Head title="Email Verification" />
-
-        <div class="mb-4 text-sm t-muted">
-            Thanks for signing up! Before getting started, could you verify your
-            email address by clicking on the link we just emailed to you? If you
-            didn't receive the email, we will gladly send you another.
-        </div>
-
-        <div
-            class="mb-4 text-sm font-medium"
-            style="color: var(--ok)"
-            v-if="verificationLinkSent"
-        >
-            A new verification link has been sent to the email address you
-            provided during registration.
-        </div>
-
-        <form @submit.prevent="submit">
-            <div class="mt-4 flex items-center justify-between">
-                <PrimaryButton
-                    :class="{ 'opacity-25': form.processing }"
-                    :disabled="form.processing"
-                >
-                    Resend Verification Email
-                </PrimaryButton>
-
-                <Link
-                    :href="route('logout')"
-                    method="post"
-                    as="button"
-                    class="rounded-md text-sm t-muted underline focus:outline-none focus:ring-2 focus:ring-offset-2"
-                    style="--tw-ring-color: var(--brand)"
-                    @mouseenter="$event.currentTarget.style.color = 'var(--ink)'"
-                    @mouseleave="$event.currentTarget.style.color = ''"
-                    >Log Out</Link
-                >
-            </div>
-        </form>
-    </GuestLayout>
-</template>
+<template><GuestLayout title="Verifikasi email Anda" description="Kami telah mengirim tautan verifikasi ke email yang digunakan saat mendaftar. Buka tautan tersebut untuk mengaktifkan akun."><Head title="Verifikasi Email" /><div v-if="verificationLinkSent" class="auth-notice" role="status" aria-live="polite">Tautan verifikasi baru telah dikirim ke alamat email Anda.</div><form class="space-y-4" @submit.prevent="submit"><BaseButton type="submit" :loading="form.processing">{{ form.processing?'Mengirim ulang…':'Kirim ulang email verifikasi' }}</BaseButton><Link :href="route('logout')" method="post" as="button" class="logout-link">Keluar dari akun</Link></form></GuestLayout></template>
+<style scoped>.auth-notice{margin-bottom:20px;padding:12px 14px;border:1px solid var(--ok);border-radius:12px;color:var(--ok);background:var(--ok-bg);font-size:.875rem}.logout-link{width:100%;min-height:44px;border-radius:999px;color:var(--public-text-muted);font-size:.875rem;text-decoration:underline;text-underline-offset:3px;transition:color .18s ease,background .18s ease}.logout-link:hover{color:var(--public-text);background:var(--public-brand-soft)}.logout-link:active{transform:translateY(1px)}</style>

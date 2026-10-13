@@ -11,6 +11,7 @@ const viewports = [
 const screenshotDir = 'test-results/public-auth-qa';
 const waitForEntrance = async (page: Page) => expect(page.locator('.fade-in')).toHaveCSS('opacity', '1');
 
+test.use({ storageState: { cookies: [], origins: [] } });
 test.beforeAll(() => mkdirSync(screenshotDir, { recursive: true }));
 
 for (const viewport of viewports) {
@@ -139,8 +140,11 @@ test('successful signup reaches the verification-next state', async ({ page }) =
   await page.getByRole('button', { name: 'Create Account & Start Free Trial' }).click();
 
   await expect(page).toHaveURL(/\/verify-email/, { timeout: 15_000 });
-  await expect(page.getByRole('button', { name: 'Resend Verification Email' })).toBeVisible();
+  await page.getByRole('button', { name: 'Kirim ulang email verifikasi' }).click();
+  await expect(page.getByRole('status')).toContainText('Tautan verifikasi baru');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Keluar dari akun' }).click();
+  await expect(page).toHaveURL('/');
 });
 
 test('landing and authentication have no serious accessibility violations in light and dark themes', async ({ page }) => {
