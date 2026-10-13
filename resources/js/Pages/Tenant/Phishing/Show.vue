@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
 import BaseButton from '@/Components/BaseButton.vue';
@@ -41,18 +41,18 @@ const formatDate = (iso) => {
   <Head :title="campaign.title" />
   
   <AppLayout :title="campaign.title">
-    <div class="space-y-6">
+    <div class="space-y-6 fade-in">
       <div class="flex flex-col items-start gap-4 sm:flex-row sm:justify-between">
         <div>
-          <a 
+          <Link
             :href="route('tenant.phishing.index')" 
-            class="inline-flex items-center text-sm t-muted hover:t-ink transition mb-3"
+            class="back-link mb-3"
           >
             <svg class="w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
             </svg>
             Kembali
-          </a>
+          </Link>
           <div class="flex items-center gap-3">
             <BaseBadge :variant="campaignBadge[campaign.status] ?? 'neutral'">
               {{ campaign.status === 'draft' ? 'Draft' : campaign.status === 'running' ? 'Berjalan' : 'Selesai' }}
@@ -145,3 +145,9 @@ const formatDate = (iso) => {
     </div>
   </AppLayout>
 </template>
+
+<style scoped>
+.back-link{min-height:44px;display:inline-flex;align-items:center;border-radius:var(--r-full);color:var(--muted);transition:color .18s ease,background .18s ease}
+.back-link:hover{color:var(--ink)}
+.back-link:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+</style>
