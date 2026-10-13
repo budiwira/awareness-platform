@@ -130,6 +130,22 @@ const initials = computed(() =>
         .toUpperCase()
 );
 
+const navIcons = {
+    dashboard: ['M3 12l9-9 9 9', 'M5 10v10h14V10', 'M9 20v-6h6v6'],
+    tenants: ['M4 21V7l8-4 8 4v14', 'M8 10h.01M8 14h.01M8 18h.01M12 10h.01M12 14h.01M12 18h.01M16 10h.01M16 14h.01M16 18h.01'],
+    users: ['M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2', 'M9 11a4 4 0 100-8 4 4 0 000 8z', 'M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75'],
+    reports: ['M4 19V9M10 19V5M16 19v-7M22 19H2'],
+    packages: ['M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z', 'M3.27 6.96L12 12l8.73-5.04M12 22V12'],
+    billing: ['M3 6h18M5 10h14v9H5z', 'M8 15h3'],
+    content: ['M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2z', 'M8 7h8M8 11h8M8 15h5'],
+    courses: ['M4 19.5A2.5 2.5 0 016.5 17H20', 'M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z'],
+    modules: ['M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+    quizzes: ['M9 11l2 2 4-4', 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z'],
+    cases: ['M9 5V3h6v2M4 7h16v13H4z', 'M4 11h16'],
+    ctf: ['M5 3v18M5 4h12l-2 4 2 4H5'],
+    tabletop: ['M3 7h18M5 7l1 13h12l1-13M9 11v5M15 11v5', 'M8 7l1-3h6l1 3'],
+};
+
 const menus = computed(() => {
     const role = user.value?.role;
     const entitlements = page.props.entitlements;
@@ -137,20 +153,20 @@ const menus = computed(() => {
     if (role === 'super_admin') {
         return [
             { section: 'Platform', items: [
-                { label: 'Dashboard', route: 'platform.dashboard' },
-                { label: 'Tenants', route: 'platform.tenants.index' },
-                { label: 'Users', route: 'platform.users.index' },
+                { label: 'Dashboard', route: 'platform.dashboard', icon: 'dashboard' },
+                { label: 'Tenants', route: 'platform.tenants.index', icon: 'tenants' },
+                { label: 'Platform Users', route: 'platform.users.index', icon: 'users' },
+                { label: 'Reports', route: 'platform.reports', icon: 'reports' },
+                { label: 'Packages', route: 'platform.packages.index', icon: 'packages' },
+                { label: 'Billing Requests', route: 'platform.billing.requests', icon: 'billing' },
             ]},
-            { section: 'Operations', items: [
-                { label: 'Reports', route: 'platform.reports' },
-                { label: 'Packages', route: 'platform.packages.index' },
-                { label: 'Billing Requests', route: 'platform.billing.requests' },
-            ]},
-            { section: 'Content', items: [
-                { label: 'Kelola Course', route: 'platform.courses.index' },
-                { label: 'Case Studies', route: 'platform.cases.index' },
-                { label: 'CTF', route: 'platform.ctf.index' },
-                { label: 'Tabletop Scenarios', route: 'platform.ttx.scenarios.index' },
+            { section: 'Content', collapsible: true, icon: 'content', items: [
+                { label: 'Courses', route: 'platform.courses.index', icon: 'courses' },
+                { label: 'Training Modules', route: 'platform.modules.index', icon: 'modules' },
+                { label: 'Quizzes', route: 'platform.quizzes.index', icon: 'quizzes' },
+                { label: 'Case Studies', route: 'platform.cases.index', icon: 'cases' },
+                { label: 'CTF', route: 'platform.ctf.index', icon: 'ctf' },
+                { label: 'Tabletop Scenarios', route: 'platform.ttx.scenarios.index', icon: 'tabletop' },
             ]},
         ];
     }
@@ -198,27 +214,44 @@ const menus = computed(() => {
     ];
 });
 
+const currentPath = computed(() => page.url.split(/[?#]/, 1)[0]);
+const itemPath = (item) => route(item.route).replace(/^https?:\/\/[^/]+/, '');
+
 const isActive = (item) => {
     if (!item.route) return false;
-    const path = route(item.route).replace(/^https?:\/\/[^/]+/, '');
-    const matches = page.url === path || page.url.startsWith(path + '/');
+    const path = itemPath(item);
+    const matches = currentPath.value === path || currentPath.value.startsWith(path + '/');
     if (!matches) return false;
-    
+
     // Longest-prefix wins: hitung semua item yang cocok, aktifkan yang path-nya terpanjang
     const allMatches = menus.value.flatMap(g => g.items).filter(it => {
         if (!it.route) return false;
-        const p = route(it.route).replace(/^https?:\/\/[^/]+/, '');
-        return page.url === p || page.url.startsWith(p + '/');
+        const p = itemPath(it);
+        return currentPath.value === p || currentPath.value.startsWith(p + '/');
     });
-    
+
     if (allMatches.length === 0) return false;
     const longest = allMatches.reduce((max, it) => {
-        const p = route(it.route).replace(/^https?:\/\/[^/]+/, '');
-        return p.length > route(max.route).replace(/^https?:\/\/[^/]+/, '').length ? it : max;
+        return itemPath(it).length > itemPath(max).length ? it : max;
     });
-    
+
     return item.route === longest.route;
 };
+
+const expandedGroups = ref({ Content: false });
+const groupHasActiveItem = (group) => group.items.some(isActive);
+const isGroupExpanded = (group) => !group.collapsible || expandedGroups.value[group.section] === true;
+const toggleGroup = (group) => {
+    expandedGroups.value[group.section] = !isGroupExpanded(group);
+};
+
+watch(
+    [() => page.url, () => user.value?.role],
+    () => menus.value.forEach(group => {
+        if (group.collapsible && groupHasActiveItem(group)) expandedGroups.value[group.section] = true;
+    }),
+    { immediate: true }
+);
 
 const logout = () => router.post(route('logout'));
 </script>
@@ -237,18 +270,38 @@ const logout = () => router.post(route('logout'));
 
             <nav class="flex-1 overflow-y-auto px-4 py-6 space-y-6">
                 <div v-for="group in menus" :key="group.section">
-                    <div class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider t-muted">
+                    <button
+                        v-if="group.collapsible"
+                        type="button"
+                        class="app-nav-group-toggle mb-2 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
+                        :class="groupHasActiveItem(group) ? 'has-active-child' : ''"
+                        :aria-expanded="isGroupExpanded(group)"
+                        :aria-controls="`desktop-${group.section.toLowerCase()}-navigation`"
+                        @click="toggleGroup(group)"
+                    >
+                        <svg class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path v-for="path in navIcons[group.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" />
+                        </svg>
+                        <span class="flex-1 text-left">{{ group.section }}</span>
+                        <svg class="h-4 w-4 shrink-0 transition-transform duration-150" :class="isGroupExpanded(group) ? 'rotate-180' : ''" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+                        </svg>
+                    </button>
+                    <div v-else class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider t-muted">
                         {{ group.section }}
                     </div>
-                    <div class="space-y-1">
+                    <div v-show="isGroupExpanded(group)" :id="`desktop-${group.section.toLowerCase()}-navigation`" class="space-y-1">
                         <Link
                             v-for="item in group.items"
                             :key="item.route"
                             :href="route(item.route)"
-                            class="app-nav-item relative flex min-h-[44px] items-center gap-2 rounded-full px-3 py-2 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-bg)] focus-visible:ring-offset-2"
-                            :class="isActive(item) ? 'is-active font-medium' : ''"
+                            class="app-nav-item relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
+                            :class="[isActive(item) ? 'is-active font-medium' : '', group.collapsible ? 'pl-5' : '']"
                             :aria-current="isActive(item) ? 'page' : undefined"
                         >
+                            <svg v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                <path v-for="path in navIcons[item.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" />
+                            </svg>
                             <span class="flex-1">{{ item.label }}</span>
                             <svg v-if="item.locked" class="w-4 h-4" style="color: var(--warn)" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
@@ -268,7 +321,13 @@ const logout = () => router.post(route('logout'));
             <div class="absolute inset-0" style="background: var(--backdrop)" aria-hidden="true" @click="closeMobileNav()"></div>
             <aside id="mobile-navigation" ref="mobileNavPanel" class="absolute inset-y-0 left-0 flex w-72 flex-col" style="background: var(--shell-sidebar-bg)" role="dialog" aria-modal="true" aria-labelledby="mobile-navigation-title">
                 <div class="flex items-center justify-between px-6 h-16 border-b b-line">
-                    <div id="mobile-navigation-title" class="font-display font-semibold t-ink">SecurAware</div>
+                    <div class="flex items-center gap-3">
+                        <div class="flex h-9 w-9 items-center justify-center rounded-xl font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
+                        <div>
+                            <div id="mobile-navigation-title" class="font-display font-semibold leading-tight t-ink">SecurAware</div>
+                            <div class="text-[11px] t-muted">Security Platform</div>
+                        </div>
+                    </div>
                     <button ref="mobileNavClose" type="button" class="min-h-[44px] min-w-[44px] rounded-lg p-2 t-muted transition-colors hover:bg-surface2 hover:t-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" aria-label="Tutup menu navigasi" @click="closeMobileNav()">
                         <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -277,19 +336,39 @@ const logout = () => router.post(route('logout'));
                 </div>
                 <nav class="flex-1 overflow-y-auto px-4 py-6 space-y-6">
                     <div v-for="group in menus" :key="group.section">
-                        <div class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider t-muted">
+                        <button
+                            v-if="group.collapsible"
+                            type="button"
+                            class="app-nav-group-toggle mb-2 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
+                            :class="groupHasActiveItem(group) ? 'has-active-child' : ''"
+                            :aria-expanded="isGroupExpanded(group)"
+                            :aria-controls="`mobile-${group.section.toLowerCase()}-navigation`"
+                            @click="toggleGroup(group)"
+                        >
+                            <svg class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                <path v-for="path in navIcons[group.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" />
+                            </svg>
+                            <span class="flex-1 text-left">{{ group.section }}</span>
+                            <svg class="h-4 w-4 shrink-0 transition-transform duration-150" :class="isGroupExpanded(group) ? 'rotate-180' : ''" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+                            </svg>
+                        </button>
+                        <div v-else class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider t-muted">
                             {{ group.section }}
                         </div>
-                        <div class="space-y-1">
+                        <div v-show="isGroupExpanded(group)" :id="`mobile-${group.section.toLowerCase()}-navigation`" class="space-y-1">
                             <Link
                                 v-for="item in group.items"
                                 :key="item.route"
                                 :href="route(item.route)"
-                                class="app-nav-item flex min-h-[44px] items-center gap-2 rounded-full px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-bg)] focus-visible:ring-offset-2"
-                                :class="isActive(item) ? 'is-active font-medium' : ''"
+                                class="app-nav-item flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
+                                :class="[isActive(item) ? 'is-active font-medium' : '', group.collapsible ? 'pl-5' : '']"
                                 :aria-current="isActive(item) ? 'page' : undefined"
                                 @click="closeMobileNav(false)"
                             >
+                                <svg v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                    <path v-for="path in navIcons[item.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" />
+                                </svg>
                                 <span class="flex-1">{{ item.label }}</span>
                                 <svg v-if="item.locked" class="w-4 h-4" style="color: var(--warn)" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />

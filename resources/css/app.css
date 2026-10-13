@@ -192,8 +192,8 @@
     --nav-text: #595959;
     --nav-hover-bg: #F0F6FF;
     --nav-hover-text: #064DBF;
-    --nav-active-bg: #064DBF;
-    --nav-active-text: #FFFFFF;
+    --nav-active-bg: #E6F0FF;
+    --nav-active-text: #064DBF;
     --nav-active-shadow: none;
     --status-draft-bg: #E6F0FF;
     --status-draft-fg: #064DBF;
@@ -300,7 +300,12 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); backgroun
 
 .app-nav-item { color: var(--nav-text); }
 .app-nav-item:hover:not(.is-active) { background: var(--nav-hover-bg); color: var(--nav-hover-text); }
+.app-nav-item:active:not(.is-active) { background: var(--nav-active-bg); color: var(--nav-active-text); }
 .app-nav-item.is-active { background: var(--nav-active-bg); color: var(--nav-active-text); box-shadow: var(--nav-active-shadow); }
+.app-nav-group-toggle { color: var(--nav-text); }
+.app-nav-group-toggle:hover,
+.app-nav-group-toggle.has-active-child { background: var(--nav-hover-bg); color: var(--nav-hover-text); }
+.app-nav-group-toggle:active { background: var(--nav-active-bg); color: var(--nav-active-text); }
 
 .input { width: 100%; border: 1px solid var(--input-border); border-radius: var(--r-card); padding: .55rem .8rem; font-size: .875rem; background: var(--input-bg); color: var(--ink); transition: border-color .15s, box-shadow .15s; }
 .input::placeholder { color: var(--muted); }
