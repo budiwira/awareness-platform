@@ -5,6 +5,10 @@
 2. **Content Library** → buat modul; **Quizzes** → tambah pertanyaan.
 3. **Plans & Billing** → kelola paket.
 4. **Reports** → pantau awareness lintas organisasi.
+5. **Tabletop Scenarios** → buat draft revision dan susun inject, lalu terbitkan
+   revision yang siap. Revision yang sudah terbit tidak dapat diubah; gunakan draft
+   revision baru untuk perubahan berikutnya. Mengarsipkan skenario tidak mengubah
+   histori Session yang sudah dibuat.
 
 ## Tenant Admin
 1. **Users** → tambah manual atau import CSV (`name,email,role`).
@@ -18,7 +22,9 @@
    tampilan ke status server terbaru, menyelesaikan Debrief (rating, Evidence,
    Finding, Action Item, dan AAR), lalu memfinalisasi sesi untuk membuka Result.
    Roster terkunci setelah runtime dimulai; sesi terminal tetap baca-saja. Sesi lama
-   V1 tetap dapat dibaca.
+   V1 tetap dapat dibaca. Jika entitlement TTX tidak aktif, runtime nonterminal tidak
+   tersedia sampai entitlement dipulihkan; histori **Completed** dan **Cancelled**
+   tetap tersedia bagi pengguna yang memang berwenang.
 4. **Reports** → lihat skor per anggota; **Download CSV** untuk manajemen.
 5. **Billing** → pilih plan sesuai jumlah user.
 

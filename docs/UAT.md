@@ -42,6 +42,7 @@ Kolom Hasil: **PASS / FAIL**. Jika FAIL, catat bug di tabel Bug Log.
 | B5 | Buat CTF challenge | Flag TIDAK terlihat di halaman | |
 | B6 | Platform Reports | Acme & Beta tampil + rata-rata awareness | |
 | B7 | Plans & Billing | 4 plan tampil; bisa buat plan baru | |
+| B8 | TTX: buat draft revision, tambah inject, lalu terbitkan | Revision terbit menjadi katalog tenant dan tidak dapat diubah; perubahan berikutnya memakai draft revision baru; arsip tidak merusak histori Session | |
 
 ## C. Tenant Admin
 | ID | Skenario | Ekspektasi | Hasil |
@@ -53,9 +54,10 @@ Kolom Hasil: **PASS / FAIL**. Jika FAIL, catat bug di tabel Bug Log.
 | C5 | TTX: pembuat sesi petakan co-facilitator; siapkan tim, peserta, Primary/Support | Pembuat sesi mengelola co-facilitator saat Draft/Ready; pembuat atau co-facilitator terpetakan dapat menyiapkan draft; roster terkunci setelah runtime dimulai | |
 | C6 | TTX: tandai Ready, mulai, jeda/lanjutkan, lalu lanjutkan inject | Pembuat atau co-facilitator terpetakan dapat menjalankan Facilitator Console; pemulihan halaman merekonsiliasi status terkini tanpa mengulang perintah; respons sebelumnya tetap terkunci | |
 | C7 | TTX: isi Debrief dan AAR lalu finalisasi atau batalkan sebagai pembuat | Co-facilitator terpetakan dapat menyelesaikan Debrief dan finalisasi; hanya pembuat dapat membatalkan; Result terminal baca-saja dan mutasi ditolak | |
-| C8 | Reports + Download CSV | File terbuka benar di Excel (UTF-8) | |
-| C9 | Billing: ganti plan | Plan aktif berubah | |
-| C10 | Billing: downgrade di bawah jumlah user | Ditolak dengan pesan error | |
+| C8 | TTX: nonaktifkan lalu pulihkan entitlement | Runtime nonterminal tidak tersedia saat entitlement tidak aktif dan kembali pada Session yang sama setelah dipulihkan; histori Completed/Cancelled tetap tersedia sesuai otoritas | |
+| C9 | Reports + Download CSV | File terbuka benar di Excel (UTF-8) | |
+| C10 | Billing: ganti plan | Plan aktif berubah | |
+| C11 | Billing: downgrade di bawah jumlah user | Ditolak dengan pesan error | |
 
 ## D. User
 | ID | Skenario | Ekspektasi | Hasil |
