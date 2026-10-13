@@ -139,8 +139,6 @@ const navIcons = {
     billing: ['M3 6h18M5 10h14v9H5z', 'M8 15h3'],
     content: ['M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2z', 'M8 7h8M8 11h8M8 15h5'],
     courses: ['M4 19.5A2.5 2.5 0 016.5 17H20', 'M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z'],
-    modules: ['M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
-    quizzes: ['M9 11l2 2 4-4', 'M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z'],
     cases: ['M9 5V3h6v2M4 7h16v13H4z', 'M4 11h16'],
     ctf: ['M5 3v18M5 4h12l-2 4 2 4H5'],
     tabletop: ['M3 7h18M5 7l1 13h12l1-13M9 11v5M15 11v5', 'M8 7l1-3h6l1 3'],
@@ -162,8 +160,6 @@ const menus = computed(() => {
             ]},
             { section: 'Content', collapsible: true, icon: 'content', items: [
                 { label: 'Courses', route: 'platform.courses.index', icon: 'courses' },
-                { label: 'Training Modules', route: 'platform.modules.index', icon: 'modules' },
-                { label: 'Quizzes', route: 'platform.quizzes.index', icon: 'quizzes' },
                 { label: 'Case Studies', route: 'platform.cases.index', icon: 'cases' },
                 { label: 'CTF', route: 'platform.ctf.index', icon: 'ctf' },
                 { label: 'Tabletop Scenarios', route: 'platform.ttx.scenarios.index', icon: 'tabletop' },
