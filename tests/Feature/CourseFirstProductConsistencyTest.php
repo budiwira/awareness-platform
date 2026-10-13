@@ -7,7 +7,8 @@ test('primary authenticated navigation is Course first with explicit legacy comp
 
     expect($layout)
         ->toContain("label: 'Courses', route: 'platform.courses.index'")
-        ->toContain("label: 'Training Modules', route: 'platform.modules.index'")
+        ->not->toContain("label: 'Training Modules', route: 'platform.modules.index'")
+        ->not->toContain("label: 'Quizzes', route: 'platform.quizzes.index'")
         ->toContain("{ label: 'Penugasan Course', route: 'tenant.course-assignments.index' }")
         ->toContain("{ label: 'Course Saya', route: 'user.courses.index' }")
         ->toContain("{ section: 'Kompatibilitas', items: [")
@@ -47,6 +48,7 @@ test('Manage Access keeps feature controls primary and marks module overrides as
 
 test('legacy Training routes remain registered for compatibility', function () {
     expect(Route::has('platform.modules.index'))->toBeTrue()
+        ->and(Route::has('platform.quizzes.index'))->toBeTrue()
         ->and(Route::has('tenant.assignments.index'))->toBeTrue()
         ->and(Route::has('user.training.index'))->toBeTrue()
         ->and(Route::has('user.training.quiz'))->toBeTrue();

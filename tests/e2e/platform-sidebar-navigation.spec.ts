@@ -61,18 +61,21 @@ test('Platform sidebar exposes semantic hierarchy, keyboard operation, and deep 
   await page.keyboard.press('Enter');
   await expect(content).toHaveAttribute('aria-expanded', 'true');
 
-  const children = ['Courses', 'Training Modules', 'Quizzes', 'Case Studies', 'CTF', 'Tabletop Scenarios'];
+  const children = ['Courses', 'Case Studies', 'CTF', 'Tabletop Scenarios'];
   for (const label of children) {
     const child = sidebar.getByRole('link', { name: label, exact: true });
     await expect(child).toBeVisible();
     await expect(child).toHaveCSS('min-height', '44px');
   }
+  await expect(sidebar.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
 
   await content.press('Space');
   await expect(content).toHaveAttribute('aria-expanded', 'false');
 
   await expectActiveContentRoute(page, '/platform/courses', 'Courses');
-  await expectActiveContentRoute(page, '/platform/quizzes', 'Quizzes');
+  await expectActiveContentRoute(page, '/platform/cases', 'Case Studies');
+  await expectActiveContentRoute(page, '/platform/ctf', 'CTF');
   await expectActiveContentRoute(page, '/platform/ttx/scenarios', 'Tabletop Scenarios');
   await expectActiveContentRoute(page, '/platform/courses/1/curriculum', 'Courses');
 });
@@ -104,6 +107,8 @@ test('Platform sidebar remains responsive, themed, and accessible at 390, 768, a
       }
 
       await expect(navigation.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'true');
+      await expect(navigation.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
+      await expect(navigation.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
       const activeCourse = navigation.getByRole('link', { name: 'Courses', exact: true });
       await expect(activeCourse).toHaveAttribute('aria-current', 'page');
       await expect(activeCourse).toHaveCSS('min-height', '44px');
@@ -129,18 +134,45 @@ test('mobile Content navigation closes on visit and preserves Escape, focus, and
   await expect(dialog.getByRole('button', { name: 'Tutup menu navigasi' })).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('hidden');
   await dialog.getByRole('button', { name: 'Content', exact: true }).click();
-  await dialog.getByRole('link', { name: 'Quizzes', exact: true }).click();
-  await expect(page).toHaveURL(/\/platform\/quizzes$/);
+  await dialog.getByRole('link', { name: 'Case Studies', exact: true }).click();
+  await expect(page).toHaveURL(/\/platform\/cases$/);
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
 
   await trigger.click();
   dialog = page.getByRole('dialog', { name: 'SecurAware' });
   await expect(dialog.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  await expect(dialog.getByRole('link', { name: 'Quizzes', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(dialog.getByRole('link', { name: 'Case Studies', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
+});
+
+test('legacy Training Module and Quiz URLs remain authorized but neutral in primary navigation', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Direct-route compatibility is covered once in the explicit desktop project.');
+  await page.setViewportSize(viewports[2]);
+
+  let response = await page.goto('/platform/modules');
+  expect(response?.ok()).toBe(true);
+  await expect(page.getByRole('link', { name: 'Buat modul', exact: true })).toBeVisible();
+  let sidebar = desktopSidebar(page);
+  await expect(sidebar.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
+
+  response = await page.goto('/platform/quizzes');
+  expect(response?.ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Quiz authoring', exact: true })).toBeVisible();
+  sidebar = desktopSidebar(page);
+  await expect(sidebar.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
+
+  for (const email of ['admin@e2e.local', 'participant@e2e.local']) {
+    await login(page, email);
+    expect((await page.goto('/platform/modules'))?.status()).toBe(403);
+    expect((await page.goto('/platform/quizzes'))?.status()).toBe(403);
+  }
 });
 
 test('Tenant Admin and Learner retain their navigation without Platform leakage', async ({ page, isMobile }) => {
@@ -156,6 +188,7 @@ test('Tenant Admin and Learner retain their navigation without Platform leakage'
     for (const label of actor.expected) await expect(sidebar.getByRole('link', { name: label, exact: true })).toBeVisible();
     await expect(sidebar.getByRole('button', { name: 'Content', exact: true })).toHaveCount(0);
     await expect(sidebar.getByRole('link', { name: 'Platform Users', exact: true })).toHaveCount(0);
+    await expect(sidebar.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
     await expect(sidebar.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
   }
 });
