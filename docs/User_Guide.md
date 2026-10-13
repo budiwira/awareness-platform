@@ -10,10 +10,15 @@
 1. **Users** → tambah manual atau import CSV (`name,email,role`).
 2. **Training** → tugaskan modul; user mendapat notifikasi.
 3. **Tabletop Sessions** → pilih skenario dan Playbook → siapkan tim serta peserta.
-   Untuk Playbook terstruktur, tetapkan Primary dan Support pada fase yang relevan,
-   lalu tandai sesi **Ready**. Pembuat sesi menjalankan inject dari Facilitator Console,
-   menyelesaikan Debrief (rating, Evidence, Finding, Action Item, dan AAR), lalu
-   memfinalisasi sesi untuk membuka Result. Sesi lama V1 tetap dapat dibaca.
+   Pembuat sesi dapat memetakan co-facilitator saat **Draft** atau **Ready**; hanya
+   pembuat yang dapat mengubah pemetaan tersebut atau membatalkan sesi. Untuk
+   Playbook terstruktur, pembuat atau co-facilitator terpetakan menetapkan Primary
+   dan Support pada fase yang relevan, lalu menandai sesi **Ready**. Keduanya dapat
+   menjalankan inject dari Facilitator Console, menjeda/melanjutkan sesi, memulihkan
+   tampilan ke status server terbaru, menyelesaikan Debrief (rating, Evidence,
+   Finding, Action Item, dan AAR), lalu memfinalisasi sesi untuk membuka Result.
+   Roster terkunci setelah runtime dimulai; sesi terminal tetap baca-saja. Sesi lama
+   V1 tetap dapat dibaca.
 4. **Reports** → lihat skor per anggota; **Download CSV** untuk manajemen.
 5. **Billing** → pilih plan sesuai jumlah user.
 

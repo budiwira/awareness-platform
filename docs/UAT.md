@@ -50,9 +50,9 @@ Kolom Hasil: **PASS / FAIL**. Jika FAIL, catat bug di tabel Bug Log.
 | C2 | Import CSV user | User terbuat; formula CSV dinetralkan | |
 | C3 | Tugaskan modul ke user | User menerima notifikasi (bell) | |
 | C4 | TTX: pilih skenario dan Playbook untuk sesi | Sesi baru membuka Prepare dengan snapshot konteks | |
-| C5 | TTX: siapkan tim, peserta, Primary/Support | Readiness menunjukkan cakupan fase relevan; hanya pembuat sesi dapat mengubah draft | |
-| C6 | TTX: tandai Ready, mulai, lalu lanjutkan inject | Facilitator Console menampilkan status tim; inject berikutnya dirilis, respons sebelumnya terkunci | |
-| C7 | TTX: isi Debrief dan AAR lalu finalisasi | Capability relevan memiliki rating, Evidence, Finding; Result baca-saja dan mutasi ditolak | |
+| C5 | TTX: pembuat sesi petakan co-facilitator; siapkan tim, peserta, Primary/Support | Pembuat sesi mengelola co-facilitator saat Draft/Ready; pembuat atau co-facilitator terpetakan dapat menyiapkan draft; roster terkunci setelah runtime dimulai | |
+| C6 | TTX: tandai Ready, mulai, jeda/lanjutkan, lalu lanjutkan inject | Pembuat atau co-facilitator terpetakan dapat menjalankan Facilitator Console; pemulihan halaman merekonsiliasi status terkini tanpa mengulang perintah; respons sebelumnya tetap terkunci | |
+| C7 | TTX: isi Debrief dan AAR lalu finalisasi atau batalkan sebagai pembuat | Co-facilitator terpetakan dapat menyelesaikan Debrief dan finalisasi; hanya pembuat dapat membatalkan; Result terminal baca-saja dan mutasi ditolak | |
 | C8 | Reports + Download CSV | File terbuka benar di Excel (UTF-8) | |
 | C9 | Billing: ganti plan | Plan aktif berubah | |
 | C10 | Billing: downgrade di bawah jumlah user | Ditolak dengan pesan error | |
