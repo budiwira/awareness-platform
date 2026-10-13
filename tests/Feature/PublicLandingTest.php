@@ -91,4 +91,26 @@ class PublicLandingTest extends TestCase
         $response->assertStatus(302);
         $response->assertRedirect(route('user.dashboard'));
     }
+
+    public function test_public_and_phishing_ui_contracts_keep_truthful_semantic_affordances(): void
+    {
+        $landing = file_get_contents(resource_path('js/Pages/Public/Landing.vue'));
+        $teaching = file_get_contents(resource_path('js/Pages/Public/PhishingTeaching.vue'));
+        $locked = file_get_contents(resource_path('js/Pages/Shared/FeatureLocked.vue'));
+
+        $this->assertStringContainsString('{{ trialLabel }}</Link>', $landing);
+        $this->assertStringNotContainsString('Contact Admin', $landing);
+        $this->assertStringNotContainsString('class="socials"', $landing);
+        $this->assertStringContainsString('Platform Admin, Tenant Admin, and Learner', $landing);
+        $this->assertStringContainsString('PostgreSQL Row-Level Security', $landing);
+
+        $this->assertStringContainsString('background:var(--danger-bg)', $teaching);
+        $this->assertStringContainsString('color:var(--ok)', $teaching);
+        $this->assertStringNotContainsString('bg-red-', $teaching);
+        $this->assertStringNotContainsString('text-green-', $teaching);
+
+        $this->assertStringContainsString("title || feature || 'Fitur Tidak Tersedia'", $locked);
+        $this->assertStringContainsString('class="btn btn-primary min-w-56"', $locked);
+        $this->assertStringNotContainsString('bg-blue-', $locked);
+    }
 }
