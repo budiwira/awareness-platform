@@ -1256,10 +1256,8 @@ test('failed progression leaves current inject ACTIVE', function () {
     $this->actingAs($admin);
 
     $service = app(TtxSessionService::class);
-    try {
-        $service->advanceInject($session, $admin);
-    } catch (Exception $e) {
-    }
+    expect(fn () => $service->advanceInject($session, $admin))
+        ->toThrow(ValidationException::class);
 
     expect($sessionInject->fresh()->status)->toBe(TtxSessionInjectStatus::Active);
 });
@@ -1269,10 +1267,8 @@ test('failed progression does not activate next inject', function () {
     $this->actingAs($admin);
 
     $service = app(TtxSessionService::class);
-    try {
-        $service->advanceInject($session, $admin);
-    } catch (Exception $e) {
-    }
+    expect(fn () => $service->advanceInject($session, $admin))
+        ->toThrow(ValidationException::class);
 
     expect($sessionInject2->fresh()->status)->toBe(TtxSessionInjectStatus::Pending);
 });
@@ -1282,10 +1278,8 @@ test('failed progression does not enter DEBRIEF', function () {
     $this->actingAs($admin);
 
     $service = app(TtxSessionService::class);
-    try {
-        $service->advanceInject($session, $admin);
-    } catch (Exception $e) {
-    }
+    expect(fn () => $service->advanceInject($session, $admin))
+        ->toThrow(ValidationException::class);
 
     expect($session->fresh()->status)->toBe(TtxSessionStatus::InProgress);
 });
@@ -1305,10 +1299,8 @@ test('failed progression does not set response locked_at', function () {
     ]);
 
     $service = app(TtxSessionService::class);
-    try {
-        $service->advanceInject($session, $admin);
-    } catch (Exception $e) {
-    }
+    expect(fn () => $service->advanceInject($session, $admin))
+        ->toThrow(ValidationException::class);
 
     expect($response->fresh()->locked_at)->toBeNull();
 });
@@ -1320,10 +1312,8 @@ test('failed progression emits no ttx.response_locked success audit', function (
     $beforeCount = AuditLog::where('action', 'ttx.response_locked')->count();
 
     $service = app(TtxSessionService::class);
-    try {
-        $service->advanceInject($session, $admin);
-    } catch (Exception $e) {
-    }
+    expect(fn () => $service->advanceInject($session, $admin))
+        ->toThrow(ValidationException::class);
 
     $afterCount = AuditLog::where('action', 'ttx.response_locked')->count();
     expect($afterCount)->toBe($beforeCount);
@@ -1626,14 +1616,10 @@ test('no duplicate response_locked audit on repeated failed progression', functi
 
     // No response exists — advance fails
     $service = app(TtxSessionService::class);
-    try {
-        $service->advanceInject($session, $admin);
-    } catch (Exception $e) {
-    }
-    try {
-        $service->advanceInject($session, $admin);
-    } catch (Exception $e) {
-    }
+    expect(fn () => $service->advanceInject($session, $admin))
+        ->toThrow(ValidationException::class);
+    expect(fn () => $service->advanceInject($session, $admin))
+        ->toThrow(ValidationException::class);
 
     $afterCount = AuditLog::where('action', 'ttx.response_locked')->count();
     expect($afterCount)->toBe($beforeCount);
