@@ -156,10 +156,10 @@ test('legacy TTX Exercise and Platform Quiz corrected controls expose 44px targe
   test.setTimeout(120_000);
 
   await page.goto('/platform/quizzes');
-  await expectTargetSize(page.getByRole('button', { name: '+ Buat Quiz' }));
-  await page.getByRole('button', { name: '+ Buat Quiz' }).click();
-  await expectTargetSize(page.getByRole('button', { name: 'Simpan' }));
-  await expectTargetSize(page.getByLabel('Modul'));
+  await expectTargetSize(page.getByRole('button', { name: 'Buat Quiz' }));
+  await page.getByRole('button', { name: 'Buat Quiz' }).click();
+  await expectTargetSize(page.getByRole('button', { name: 'Simpan Quiz' }));
+  await expectTargetSize(page.getByLabel('Modul training'));
   await noSeriousAxe(page);
 
   await login(page, 'admin@e2e.local');
