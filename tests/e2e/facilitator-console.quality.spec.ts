@@ -365,6 +365,7 @@ test.describe('Facilitator Console - Accessibility (axe WCAG 2.1 A/AA)', () => {
     await waitForConsoleLoad(page);
     await page.getByRole('button', { name: 'Batalkan Session' }).click();
     await expect(page.getByRole('heading', { name: 'Batalkan Session?' })).toBeVisible();
+    await expect.poll(() => page.getByRole('dialog').locator('form').evaluate((element) => getComputedStyle(element.parentElement!).opacity)).toBe('1');
     await expectNoSeriousAxeViolations(page);
   });
 });
@@ -474,7 +475,7 @@ test.describe('Facilitator Console - Keyboard Navigation', () => {
 test.describe('Facilitator Console - Mutation 403 Access Denied', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('start exercise 403 shows "Akses ditolak" banner (not "Gagal Memuat")', async ({ page }) => {
+  test('start exercise 403 clears operational state and exits safely', async ({ page }) => {
     await page.goto(`/ttx/sessions/${metadata.readySessionId}/console`);
     await waitForConsoleLoad(page);
 
@@ -499,36 +500,13 @@ test.describe('Facilitator Console - Mutation 403 Access Denied', () => {
 
     await startBtn.click();
 
-    await expect(
-      page.getByText('Akses ditolak'),
-    ).toBeVisible({
-      timeout: 10_000,
-    });
-
-    await expect(
-      page.getByText(
-        'Anda tidak memiliki izin untuk melakukan tindakan ini.',
-      ),
-    ).toBeVisible();
-
-    await expect(
-      page.getByText('Gagal Memuat'),
-    ).not.toBeVisible();
-
-    await expect(
-      page.getByRole('button', { name: 'Coba Lagi' }),
-    ).not.toBeVisible();
-
-    await expect(
-      page.locator('.console-header'),
-    ).toBeVisible();
-
-    await expect(
-      page.locator('.inject-timeline'),
-    ).toBeVisible();
+    await page.waitForURL('**/tenant/ttx/sessions');
+    await expect(page.getByRole('heading', { name: 'Sessions' })).toBeVisible();
+    await expect(page.locator('.console-header')).toHaveCount(0);
+    await expect(page.getByText('Gagal Memuat')).not.toBeVisible();
   });
 
-  test('advance inject 403 shows "Akses ditolak" banner', async ({ page }) => {
+  test('advance inject 403 clears operational state and exits safely', async ({ page }) => {
     await page.goto(`/ttx/sessions/${metadata.dirtySessionId}/console`);
     await waitForConsoleLoad(page);
 
@@ -560,21 +538,10 @@ test.describe('Facilitator Console - Mutation 403 Access Denied', () => {
     const confirmAdvance = page.getByRole('button', { name: 'Tetap Lanjutkan' });
     if (await confirmAdvance.isVisible()) await confirmAdvance.click();
 
-    await expect(
-      page.getByText('Akses ditolak'),
-    ).toBeVisible({
-      timeout: 10_000,
-    });
-
-    await expect(
-      page.getByText(
-        'Anda tidak memiliki izin untuk melakukan tindakan ini.',
-      ),
-    ).toBeVisible();
-
-    await expect(
-      page.getByText('Gagal Memuat'),
-    ).not.toBeVisible();
+    await page.waitForURL('**/tenant/ttx/sessions');
+    await expect(page.getByRole('heading', { name: 'Sessions' })).toBeVisible();
+    await expect(page.locator('.console-header')).toHaveCount(0);
+    await expect(page.getByText('Gagal Memuat')).not.toBeVisible();
   });
   test('participant response save 403 shows "Akses ditolak" in editor (not "Gagal")', async ({ browser }) => {
     const participant = await loginParticipant(browser, { width: 1440, height: 900 });

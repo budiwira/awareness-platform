@@ -87,7 +87,8 @@ test('facilitator and participant complete the authoritative READY to DEBRIEF li
       if (index < 3) await participant.page.reload();
     }
 
-    await expect(page.locator('.console-header')).toHaveAttribute('data-status', 'debrief');
+    await page.waitForURL(`**/ttx/sessions/${sessionId}/debrief`);
+    await expect(page.getByText('Debrief & Evaluasi')).toBeVisible();
     await expect(page.getByRole('button', { name: /Lanjut ke Inject|Selesaikan Exercise/ })).toHaveCount(0);
     await expect(participant.page.getByRole('button', { name: /Kirim Keputusan|Perbarui Keputusan/ })).toHaveCount(0);
   } finally {
