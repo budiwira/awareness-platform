@@ -1,10 +1,12 @@
 <script setup>
+import { ref } from 'vue';
 import { Head, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
 import BaseButton from '@/Components/BaseButton.vue';
 import BaseTableContainer from '@/Components/BaseTableContainer.vue';
 import EmptyState from '@/Components/EmptyState.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 const props = defineProps({
   campaign: Object,
@@ -13,10 +15,17 @@ const props = defineProps({
 });
 
 const sendForm = useForm({});
+const sendConfirmationOpen = ref(false);
 
 const sendCampaign = () => {
-  if (!confirm('Kirim email simulasi ke semua target sekarang?')) return;
-  sendForm.post(route('tenant.phishing.send', props.campaign.id));
+  if (!sendForm.processing) sendConfirmationOpen.value = true;
+};
+
+const confirmSendCampaign = () => {
+  if (sendForm.processing) return;
+  sendForm.post(route('tenant.phishing.send', props.campaign.id), {
+    onSuccess: () => { sendConfirmationOpen.value = false; },
+  });
 };
 
 const campaignBadge = { draft: 'draft', running: 'active', completed: 'completed' };
@@ -123,6 +132,16 @@ const formatDate = (iso) => {
         </BaseTableContainer>
         <EmptyState v-else title="Belum ada target" message="Kampanye ini belum memiliki target simulasi." />
       </div>
+      <ConfirmationDialog
+        :show="sendConfirmationOpen"
+        title="Kirim simulasi phishing?"
+        :description="`Email simulasi “${campaign.title}” akan dikirim ke ${targets.length} target yang dipilih. Pastikan konten dan penerima sudah benar.`"
+        confirm-label="Kirim simulasi"
+        processing-label="Mengirim…"
+        :processing="sendForm.processing"
+        @cancel="sendConfirmationOpen = false"
+        @confirm="confirmSendCampaign"
+      />
     </div>
   </AppLayout>
 </template>

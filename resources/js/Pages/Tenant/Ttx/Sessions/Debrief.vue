@@ -10,6 +10,7 @@ import BaseInput from '@/Components/BaseInput.vue';
 import BaseSelect from '@/Components/BaseSelect.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
 import EmptyState from '@/Components/EmptyState.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 import Modal from '@/Components/Modal.vue';
 import CancellationModal from './Partials/CancellationModal.vue';
 
@@ -27,6 +28,7 @@ const savingAction = ref(null);
 const finalizing = ref(false);
 const notice = ref('');
 const showCancellation = ref(false);
+const discardDecision = ref(null);
 const showFinalizeConfirmation = ref(false);
 const accessLost = ref(false);
 const reconcileRequired = ref(false);
@@ -101,14 +103,17 @@ const fetchAuthoritative = async ({ preserveDrafts = false } = {}) => {
     applyAuthoritative(response.data);
 };
 
-const load = async ({ confirmDiscard = false } = {}) => {
+const load = async ({ confirmDiscard = false, discardConfirmed = false } = {}) => {
     if (busy.value) return;
-    if (confirmDiscard && unsaved.value && !window.confirm('Perubahan debrief yang belum disimpan akan dibuang. Tetap segarkan?')) return;
+    if (confirmDiscard && unsaved.value && !discardConfirmed) {
+        discardDecision.value = 'refresh';
+        return;
+    }
     loading.value = true;
     error.value = '';
     try {
         await fetchAuthoritative();
-        recoveryNotice.value = confirmDiscard ? 'Data debrief telah dicocokkan dengan server.' : '';
+        recoveryNotice.value = confirmDiscard || discardConfirmed ? 'Data debrief telah dicocokkan dengan server.' : '';
     } catch (err) {
         if ([401, 403, 404, 419].includes(err.response?.status)) leaveOperationalView();
         else error.value = err.response?.data?.message ?? 'Data debrief tidak dapat dimuat.';
@@ -262,7 +267,20 @@ const handleCancellationUnknown = () => {
     recoveryNotice.value = 'Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.';
 };
 const requestCancellation = () => {
-    if (unsaved.value && !window.confirm('Perubahan debrief yang belum disimpan akan ditinggalkan jika Session dibatalkan. Lanjutkan?')) return;
+    if (unsaved.value) {
+        discardDecision.value = 'cancel';
+        return;
+    }
+    showCancellation.value = true;
+};
+const confirmDiscardDecision = () => {
+    if (!discardDecision.value) return;
+    const pending = discardDecision.value;
+    discardDecision.value = null;
+    if (pending === 'refresh') {
+        load({ confirmDiscard: true, discardConfirmed: true });
+        return;
+    }
     showCancellation.value = true;
 };
 
@@ -509,6 +527,18 @@ onMounted(load);
                     </div>
                 </section>
             </Modal>
+            <ConfirmationDialog
+                :show="discardDecision !== null"
+                :title="discardDecision === 'refresh' ? 'Buang perubahan debrief?' : 'Tinggalkan perubahan debrief?'"
+                :description="discardDecision === 'refresh'
+                    ? 'Perubahan debrief yang belum disimpan akan dibuang saat data disegarkan.'
+                    : 'Perubahan debrief yang belum disimpan akan ditinggalkan sebelum Anda melanjutkan ke konfirmasi pembatalan Session.'"
+                :confirm-label="discardDecision === 'refresh' ? 'Buang dan segarkan' : 'Tinggalkan perubahan'"
+                cancel-label="Tetap di sini"
+                destructive
+                @cancel="discardDecision = null"
+                @confirm="confirmDiscardDecision"
+            />
             <CancellationModal :show="showCancellation" :session-id="sessionId" @close="showCancellation = false" @cancelled="showCancellation = false; load()" @conflict="handleCancellationConflict" @unknown-outcome="handleCancellationUnknown" @access-lost="leaveOperationalView" />
         </div>
     </AppLayout>

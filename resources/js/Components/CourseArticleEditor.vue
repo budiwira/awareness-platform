@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BaseButton from '@/Components/BaseButton.vue';
 import BaseInput from '@/Components/BaseInput.vue';
 import BaseSelect from '@/Components/BaseSelect.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 const props = defineProps({ modelValue: { type: String, default: '' }, uploadHandler: { type: Function, required: true }, disabled: Boolean });
 const emit = defineEmits(['update:modelValue', 'upload-state', 'image-panel-state']);
@@ -12,6 +13,7 @@ const altInput = ref(null);
 const imagePanel = ref(null);
 const uploading = ref(false);
 const selectedFigure = ref(null);
+const removeImageOpen = ref(false);
 const imagePanelOpen = ref(false);
 const imageFile = ref(null);
 const imageAlt = ref('');
@@ -208,9 +210,13 @@ function selectImage(event) {
     selectedFigure.value = figure && editor.value?.contains(figure) ? figure : null;
 }
 function removeSelectedImage() {
-    if (!selectedFigure.value || !window.confirm('Hapus gambar ini dari artikel?')) return;
+    if (selectedFigure.value) removeImageOpen.value = true;
+}
+function confirmRemoveSelectedImage() {
+    if (!selectedFigure.value) return;
     selectedFigure.value.remove();
     selectedFigure.value = null;
+    removeImageOpen.value = false;
     sync();
     editor.value?.focus();
 }
@@ -256,6 +262,15 @@ watch(() => props.modelValue, async (value) => { await nextTick(); if (editor.va
                 <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><BaseButton variant="ghost" :disabled="uploading" @click="closeImagePanel">Batal</BaseButton><BaseButton :loading="uploading" @click="saveImage">{{ uploading ? 'Menyimpan…' : 'Simpan gambar' }}</BaseButton></div>
             </section>
         </div>
+        <ConfirmationDialog
+            :show="removeImageOpen"
+            title="Hapus gambar dari artikel?"
+            description="Gambar akan dihapus dari konten artikel yang sedang diedit. Simpan artikel untuk menerapkan perubahan ini."
+            confirm-label="Hapus gambar"
+            destructive
+            @cancel="removeImageOpen = false"
+            @confirm="confirmRemoveSelectedImage"
+        />
     </div>
 </template>
 

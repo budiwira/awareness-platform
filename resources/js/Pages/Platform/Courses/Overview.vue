@@ -7,6 +7,7 @@ import BaseButton from '@/Components/BaseButton.vue';
 import BaseInput from '@/Components/BaseInput.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
 import CourseBuilderShell from '@/Components/CourseBuilderShell.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 const props = defineProps({ course: { type: Object, required: true } });
 const editable = computed(() => Boolean(props.course.draft));
@@ -32,11 +33,20 @@ const savedSnapshot = ref(snapshot());
 const isDirty = computed(() => snapshot() !== savedSnapshot.value);
 let removeBefore;
 let saving = false;
+let allowNextVisit = false;
+const pendingVisit = ref(null);
 const beforeUnload = (event) => { if (editable.value && isDirty.value) { event.preventDefault(); event.returnValue = ''; } };
 onMounted(() => {
     window.addEventListener('beforeunload', beforeUnload);
     removeBefore = router.on('before', (event) => {
-        if (!saving && editable.value && isDirty.value && !window.confirm('Perubahan Overview belum disimpan. Tinggalkan halaman?')) event.preventDefault();
+        if (allowNextVisit) {
+            allowNextVisit = false;
+            return;
+        }
+        if (!saving && editable.value && isDirty.value) {
+            pendingVisit.value = event.detail.visit;
+            event.preventDefault();
+        }
     });
 });
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', beforeUnload); removeBefore?.(); });
@@ -56,6 +66,14 @@ function save() {
 function createDraft() {
     cloning.value = true;
     router.post(route('platform.courses.draft.store', props.course.id), {}, { onFinish: () => { cloning.value = false; } });
+}
+function stayOnOverview() { pendingVisit.value = null; }
+function leaveOverview() {
+    if (!pendingVisit.value) return;
+    const { url, completed, cancelled, interrupted, ...options } = pendingVisit.value;
+    pendingVisit.value = null;
+    allowNextVisit = true;
+    router.visit(url, options);
 }
 </script>
 
@@ -80,5 +98,15 @@ function createDraft() {
                 <div v-if="editable" class="mt-7 flex justify-end"><BaseButton type="submit" :loading="form.processing" :disabled="!isDirty">{{ form.processing ? 'Menyimpan…' : 'Simpan Overview' }}</BaseButton></div>
             </form>
         </CourseBuilderShell>
+        <ConfirmationDialog
+            :show="pendingVisit !== null"
+            title="Tinggalkan perubahan Overview?"
+            description="Perubahan Overview yang belum disimpan akan hilang jika Anda meninggalkan halaman ini."
+            confirm-label="Tinggalkan tanpa menyimpan"
+            cancel-label="Tetap di sini"
+            destructive
+            @cancel="stayOnOverview"
+            @confirm="leaveOverview"
+        />
     </AppLayout>
 </template>

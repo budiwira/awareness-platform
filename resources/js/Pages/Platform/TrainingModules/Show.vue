@@ -6,9 +6,11 @@ import RichContent from '@/Components/RichContent.vue';
 import BaseAlert from '@/Components/BaseAlert.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
 import BaseButton from '@/Components/BaseButton.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 const props = defineProps({ module: Object, stats: Object });
 const processing = ref(null);
+const archiveOpen = ref(false);
 
 const publish = () => {
     if (processing.value) return;
@@ -17,10 +19,16 @@ const publish = () => {
 };
 
 const archive = () => {
-    if (confirm('Arsipkan modul ini? Modul tidak akan terlihat di tenant.')) {
-        processing.value = 'archive';
-        router.post(route('platform.modules.archive', props.module.id), {}, { onFinish: () => (processing.value = null) });
-    }
+    if (!processing.value) archiveOpen.value = true;
+};
+
+const confirmArchive = () => {
+    if (processing.value) return;
+    processing.value = 'archive';
+    router.post(route('platform.modules.archive', props.module.id), {}, {
+        onSuccess: () => { archiveOpen.value = false; },
+        onFinish: () => (processing.value = null),
+    });
 };
 
 const statusBadge = computed(() => {
@@ -125,5 +133,16 @@ const completionRate = computed(() => {
                 Modul ini belum memiliki kuis. Buat kuis di halaman <strong>Quizzes</strong> dan pilih modul ini.
             </BaseAlert>
         </div>
+        <ConfirmationDialog
+            :show="archiveOpen"
+            title="Arsipkan modul?"
+            :description="`Modul “${module.title}” tidak lagi terlihat oleh tenant, tetapi riwayatnya tetap tersimpan.`"
+            confirm-label="Arsipkan modul"
+            processing-label="Mengarsipkan…"
+            :processing="processing === 'archive'"
+            destructive
+            @cancel="archiveOpen = false"
+            @confirm="confirmArchive"
+        />
     </AppLayout>
 </template>

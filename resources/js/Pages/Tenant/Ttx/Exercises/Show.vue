@@ -59,7 +59,7 @@ const hasAar = computed(() => {
 
     <AppLayout :title="exercise.title">
         <div class="mb-6">
-            <Link :href="route('tenant.ttx.sessions.index')" class="text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="color: var(--brand-contrast);">
+            <Link :href="route('tenant.ttx.sessions.index')" class="inline-flex min-h-[44px] items-center text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="color: var(--brand-contrast);">
                 Kembali ke Tabletop Sessions
             </Link>
         </div>
@@ -165,7 +165,7 @@ const hasAar = computed(() => {
             <div class="card p-6">
                 <div class="flex items-center justify-between mb-4">
                     <h2 class="font-display text-lg font-bold" style="color: var(--ink);">Tim</h2>
-                    <button @click="showTeamForm = !showTeamForm" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.4rem 0.8rem;">
+                    <button @click="showTeamForm = !showTeamForm" class="btn btn-secondary min-h-[44px]" style="font-size: 0.8rem; padding-inline: 0.8rem;">
                         + Tim
                     </button>
                 </div>
@@ -173,9 +173,9 @@ const hasAar = computed(() => {
                 <!-- Form tambah tim -->
                 <div v-if="showTeamForm" class="mb-4 p-4 rounded-lg" style="background: var(--surface);">
                     <form @submit.prevent="submitTeam" class="space-y-3">
-                        <input v-model="teamForm.name" type="text" required placeholder="Nama tim" class="input" />
-                        <input v-model="teamForm.description" type="text" placeholder="Deskripsi (opsional)" class="input" />
-                        <button type="submit" class="btn btn-primary" style="font-size: 0.8rem; padding: 0.4rem 0.8rem;">Simpan</button>
+                        <input v-model="teamForm.name" type="text" required placeholder="Nama tim" class="input min-h-[44px]" />
+                        <input v-model="teamForm.description" type="text" placeholder="Deskripsi (opsional)" class="input min-h-[44px]" />
+                        <button type="submit" class="btn btn-primary min-h-[44px]" style="font-size: 0.8rem; padding-inline: 0.8rem;">Simpan</button>
                     </form>
                 </div>
 
@@ -198,11 +198,11 @@ const hasAar = computed(() => {
 
                         <!-- Form tambah anggota -->
                         <form @submit.prevent="submitMember(team.id)" class="flex gap-2">
-                            <select v-model="memberForm(team.id).user_id" :aria-label="`Pilih anggota untuk ${team.name}`" class="input flex-1" style="font-size: 0.8rem; padding: 0.4rem 0.6rem;">
+                            <select v-model="memberForm(team.id).user_id" :aria-label="`Pilih anggota untuk ${team.name}`" class="input min-h-[44px] flex-1" style="font-size: 0.8rem; padding-inline: 0.6rem;">
                                 <option value="">-- Pilih user --</option>
                                 <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
                             </select>
-                            <button type="submit" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.4rem 0.8rem;">+ Anggota</button>
+                            <button type="submit" class="btn btn-secondary min-h-[44px]" style="font-size: 0.8rem; padding-inline: 0.8rem;">+ Anggota</button>
                         </form>
                     </div>
                     <p v-if="exercise.teams.length === 0" class="text-center text-sm py-4" style="color: var(--muted);">
@@ -216,7 +216,7 @@ const hasAar = computed(() => {
         <div class="card p-6 mb-6">
             <div class="flex items-center justify-between mb-4">
                 <h2 class="font-display text-lg font-bold" style="color: var(--ink);">Injects</h2>
-                <button @click="showInjectForm = !showInjectForm" class="btn btn-primary" style="font-size: 0.8rem; padding: 0.4rem 0.8rem;">
+                <button @click="showInjectForm = !showInjectForm" class="btn btn-primary min-h-[44px]" style="font-size: 0.8rem; padding-inline: 0.8rem;">
                     + Inject
                 </button>
             </div>
@@ -224,9 +224,9 @@ const hasAar = computed(() => {
             <!-- Form tambah inject -->
             <div v-if="showInjectForm" class="mb-6 p-4 rounded-lg" style="background: var(--surface);">
                 <form @submit.prevent="submitInject" class="space-y-3">
-                    <input v-model="injectForm.title" type="text" required placeholder="Judul inject (mis. 09:30 — Eskalasi)" class="input" />
-                    <input v-model="injectForm.description" type="text" placeholder="Deskripsi komplikasi" class="input" />
-                    <button type="submit" class="btn btn-primary" style="font-size: 0.8rem; padding: 0.4rem 0.8rem;">Simpan</button>
+                    <input v-model="injectForm.title" type="text" required placeholder="Judul inject (mis. 09:30 — Eskalasi)" class="input min-h-[44px]" />
+                    <input v-model="injectForm.description" type="text" placeholder="Deskripsi komplikasi" class="input min-h-[44px]" />
+                    <button type="submit" class="btn btn-primary min-h-[44px]" style="font-size: 0.8rem; padding-inline: 0.8rem;">Simpan</button>
                 </form>
             </div>
 

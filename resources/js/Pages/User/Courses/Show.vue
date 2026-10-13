@@ -4,6 +4,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { BaseBadge } from '@/Components';
 import CourseArticleContent from '@/Components/CourseArticleContent.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 const props = defineProps({
     runtime: { type: Object, required: true },
@@ -15,6 +16,7 @@ const ephemeralState = ref(props.previewState);
 const form = useForm({});
 const actionBusy = ref(false);
 const previewError = ref('');
+const decision = ref(null);
 const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value)) : '—';
 const formatDateTime = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
 const formatDuration = (seconds) => seconds ? `${Math.max(1, Math.ceil(seconds / 60))} menit` : '';
@@ -66,11 +68,15 @@ const completeArticle = async () => {
         actionBusy.value = false;
     }
 };
-const resetPreview = async () => {
-    if (!window.confirm('Reset semua progres sementara Preview?')) return;
+const resetPreview = () => {
+    if (!actionBusy.value) decision.value = 'reset';
+};
+const confirmResetPreview = async () => {
+    if (actionBusy.value) return;
     actionBusy.value = true;
     try {
         await previewPost('platform.courses.preview.reset');
+        decision.value = null;
     } finally {
         actionBusy.value = false;
     }
@@ -142,8 +148,11 @@ const startQuiz = async () => {
         quizBusy.value = false;
     }
 };
-const submitQuiz = async () => {
-    if (!window.confirm('Kirim jawaban Quiz sekarang? Jawaban tidak dapat diubah setelah dikirim.')) return;
+const submitQuiz = () => {
+    if (!quizBusy.value) decision.value = 'quiz';
+};
+const confirmSubmitQuiz = async () => {
+    if (quizBusy.value) return;
     quizBusy.value = true;
     quizError.value = '';
     try {
@@ -153,12 +162,14 @@ const submitQuiz = async () => {
         quizResult.value = data;
         quizAttempt.value = null;
         if (props.previewMode) await previewPost('platform.courses.preview.view', [], { item_id: runtime.value.requested_item.id });
+        decision.value = null;
     } catch (error) {
         quizError.value = error.response?.data?.message ?? 'Jawaban Quiz tidak dapat dikirim.';
     } finally {
         quizBusy.value = false;
     }
 };
+const confirmDecision = () => decision.value === 'reset' ? confirmResetPreview() : confirmSubmitQuiz();
 const loadQuizReview = async (attemptId = quizResult.value?.attempt_id ?? quiz.value?.passed_attempt_id) => {
     quizBusy.value = true;
     quizError.value = '';
@@ -562,6 +573,19 @@ onBeforeUnmount(() => {
                 </div>
             </main>
         </div>
+        <ConfirmationDialog
+            :show="decision !== null"
+            :title="decision === 'reset' ? 'Reset progres Preview?' : 'Kirim jawaban Quiz?'"
+            :description="decision === 'reset'
+                ? 'Seluruh progres sementara Preview akan dihapus. Course dan data learner tidak akan berubah.'
+                : 'Jawaban akan dikirim untuk dinilai dan tidak dapat diubah setelah pengiriman berhasil.'"
+            :confirm-label="decision === 'reset' ? 'Reset progres Preview' : 'Kirim jawaban Quiz'"
+            :processing-label="decision === 'reset' ? 'Mereset…' : 'Mengirim jawaban…'"
+            :processing="decision === 'reset' ? actionBusy : quizBusy"
+            :destructive="decision === 'reset'"
+            @cancel="decision = null"
+            @confirm="confirmDecision"
+        />
     </AppLayout>
 </template>
 

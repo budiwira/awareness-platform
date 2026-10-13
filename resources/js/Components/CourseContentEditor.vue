@@ -9,6 +9,7 @@ import BaseInput from '@/Components/BaseInput.vue';
 import BaseSelect from '@/Components/BaseSelect.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
 import CourseArticleEditor from '@/Components/CourseArticleEditor.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 const props = defineProps({ course: Object, version: Object, module: Object, item: { type: Object, default: null }, type: String });
 const emit = defineEmits(['close']);
@@ -25,6 +26,8 @@ const questions = ref([...(props.item?.quiz?.questions ?? [])]);
 const questionEditing = ref(null);
 const questionBusy = ref(false);
 const questionError = ref('');
+const decision = ref(null);
+const decisionBusy = ref(false);
 const purposeOptions = [
     { value: 'pretest', label: 'Pre-test', description: 'Mengukur pengetahuan learner sebelum mempelajari konten.' },
     { value: 'knowledge_check', label: 'Knowledge Check', description: 'Asesmen formatif singkat untuk memperkuat materi yang baru dipelajari.' },
@@ -60,7 +63,10 @@ function itemPayload() {
 }
 function requestClose() {
     if (form.processing) return;
-    if (form.isDirty && !window.confirm('Perubahan yang belum disimpan akan hilang. Tutup editor?')) return;
+    if (form.isDirty) {
+        decision.value = { kind: 'close' };
+        return;
+    }
     emit('close');
 }
 defineExpose({ requestClose });
@@ -103,7 +109,7 @@ async function saveCaption() {
 async function uploadCaption(event) { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; try { const asset = await upload(file, 'caption'); captionForm.media_asset_id = asset.id; captionForm.label ||= asset.original_filename ?? 'Caption'; } catch { /* surfaced */ } }
 function editCaption(caption) { captionEditing.value = caption; captionForm.language_code = caption.language_code; captionForm.label = caption.label; captionForm.media_asset_id = caption.media?.id; captionForm.is_default = caption.is_default; }
 function resetCaption() { captionEditing.value = null; captionForm.reset(); captionForm.clearErrors(); }
-async function deleteCaption(caption) { if (!window.confirm(`Hapus caption ${caption.label}?`)) return; try { await axios.delete(route('platform.courses.captions.destroy', [props.course.id, props.version.id, props.module.id, props.item.id, caption.id])); captions.value = captions.value.filter((entry) => entry.id !== caption.id); } catch (error) { captionError.value = error.response?.data?.message ?? 'Caption gagal dihapus.'; } }
+function deleteCaption(caption) { if (!decisionBusy.value) decision.value = { kind: 'caption', caption }; }
 
 function addOption() { if (questionForm.options.length < 6) questionForm.options.push(''); }
 function removeOption(index) { if (questionForm.options.length <= 2) return; questionForm.options.splice(index, 1); if (questionForm.correct_index >= questionForm.options.length) questionForm.correct_index = 0; }
@@ -117,7 +123,37 @@ function saveQuestion() {
     if (questionEditing.value) router.patch(route('platform.courses.questions.update', [...args, questionEditing.value.id]), payload, options);
     else router.post(route('platform.courses.questions.store', args), payload, options);
 }
-function deleteQuestion(question) { if (!window.confirm('Hapus pertanyaan ini?')) return; router.delete(route('platform.courses.questions.destroy', [props.course.id, props.module.id, props.item.id, question.id]), { preserveScroll: true, only: ['curriculum'], onError: (errors) => { questionError.value = Object.values(errors).flat()[0] ?? 'Pertanyaan gagal dihapus.'; } }); }
+function deleteQuestion(question) { if (!decisionBusy.value) decision.value = { kind: 'question', question }; }
+async function confirmDecision() {
+    if (!decision.value || decisionBusy.value) return;
+    if (decision.value.kind === 'close') {
+        decision.value = null;
+        emit('close');
+        return;
+    }
+    decisionBusy.value = true;
+    if (decision.value.kind === 'caption') {
+        const caption = decision.value.caption;
+        try {
+            await axios.delete(route('platform.courses.captions.destroy', [props.course.id, props.version.id, props.module.id, props.item.id, caption.id]));
+            captions.value = captions.value.filter((entry) => entry.id !== caption.id);
+            decision.value = null;
+        } catch (error) {
+            captionError.value = error.response?.data?.message ?? 'Caption gagal dihapus.';
+        } finally {
+            decisionBusy.value = false;
+        }
+        return;
+    }
+    const question = decision.value.question;
+    router.delete(route('platform.courses.questions.destroy', [props.course.id, props.module.id, props.item.id, question.id]), {
+        preserveScroll: true,
+        only: ['curriculum'],
+        onSuccess: () => { decision.value = null; },
+        onError: (errors) => { questionError.value = Object.values(errors).flat()[0] ?? 'Pertanyaan gagal dihapus.'; },
+        onFinish: () => { decisionBusy.value = false; },
+    });
+}
 function reorderQuestion(index, direction) {
     const target = index + direction; if (target < 0 || target >= questions.value.length) return;
     const previous = [...questions.value]; const next = [...questions.value]; [next[index], next[target]] = [next[target], next[index]]; questions.value = next;
@@ -143,6 +179,22 @@ function reorderQuestion(index, direction) {
 
         <div class="editor-actions mt-7 flex flex-col-reverse gap-2 border-t pt-5 sm:flex-row sm:justify-end" :inert="imageMetadataOpen" style="border-color:var(--line)"><BaseButton variant="ghost" :disabled="form.processing" @click="requestClose">Batal</BaseButton><BaseButton type="submit" :loading="form.processing">{{ form.processing ? 'Menyimpan…' : `Simpan ${kind}` }}</BaseButton></div>
         <p class="sr-only" aria-live="polite">{{ uploadState.error || uploadState.success || captionError || questionError }}</p>
+        <ConfirmationDialog
+            :show="decision !== null"
+            :title="decision?.kind === 'close' ? 'Tinggalkan perubahan?' : decision?.kind === 'caption' ? 'Hapus caption?' : 'Hapus pertanyaan?'"
+            :description="decision?.kind === 'close'
+                ? 'Perubahan yang belum disimpan akan hilang jika editor ditutup.'
+                : decision?.kind === 'caption'
+                    ? `Caption “${decision?.caption?.label ?? ''}” akan dihapus dari video ini.`
+                    : 'Pertanyaan akan dihapus dari Quiz ini. Tindakan ini tidak dapat dibatalkan.'"
+            :confirm-label="decision?.kind === 'close' ? 'Tinggalkan tanpa menyimpan' : decision?.kind === 'caption' ? 'Hapus caption' : 'Hapus pertanyaan'"
+            :processing-label="decision?.kind === 'caption' ? 'Menghapus caption…' : 'Menghapus pertanyaan…'"
+            :processing="decisionBusy"
+            destructive
+            cancel-label="Tetap di sini"
+            @cancel="decision = null"
+            @confirm="confirmDecision"
+        />
     </form>
 </template>
 

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 import { BaseAlert, BaseBadge, BaseButton, BaseTableContainer } from '@/Components';
 
 defineProps({ modules: { type: Array, default: () => [] } });
@@ -12,6 +13,7 @@ const mutationError = computed(() => errors.value.action ?? errors.value.pretest
 
 const statusFilter = ref('all');
 const processing = ref(null);
+const decision = ref(null);
 
 const filteredModules = computed(() => {
     const data = usePage().props.modules;
@@ -38,23 +40,27 @@ const publish = (id) => {
 };
 
 const archive = (id) => {
-    if (confirm('Arsipkan modul ini? Modul tidak akan terlihat di tenant.')) {
-        if (processing.value) return;
-        processing.value = `archive:${id}`;
-        router.post(route('platform.modules.archive', id), {}, {
-            onFinish: () => processing.value = null,
-        });
-    }
+    if (processing.value) return;
+    const module = usePage().props.modules.find((item) => item.id === id) ?? { id, title: 'modul ini' };
+    decision.value = { kind: 'archive', module };
 };
 
 const destroy = (id) => {
-    if (confirm('Hapus permanen modul ini?')) {
-        if (processing.value) return;
-        processing.value = `destroy:${id}`;
-        router.delete(route('platform.modules.destroy', id), {
-            onFinish: () => processing.value = null,
-        });
-    }
+    if (processing.value) return;
+    const module = usePage().props.modules.find((item) => item.id === id) ?? { id, title: 'modul ini' };
+    decision.value = { kind: 'destroy', module };
+};
+
+const confirmDecision = () => {
+    if (!decision.value || processing.value) return;
+    const { kind, module } = decision.value;
+    processing.value = `${kind}:${module.id}`;
+    const options = {
+        onSuccess: () => { decision.value = null; },
+        onFinish: () => processing.value = null,
+    };
+    if (kind === 'destroy') router.delete(route('platform.modules.destroy', module.id), options);
+    else router.post(route('platform.modules.archive', module.id), {}, options);
 };
 
 const statusVariant = (status) => {
@@ -139,5 +145,18 @@ const statusLabel = (status) => {
                 </tbody>
             </table>
         </BaseTableContainer>
+        <ConfirmationDialog
+            :show="decision !== null"
+            :title="decision?.kind === 'destroy' ? 'Hapus modul secara permanen?' : 'Arsipkan modul?'"
+            :description="decision?.kind === 'destroy'
+                ? `Modul “${decision?.module?.title ?? ''}” akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`
+                : `Modul “${decision?.module?.title ?? ''}” tidak lagi terlihat oleh tenant, tetapi riwayatnya tetap tersimpan.`"
+            :confirm-label="decision?.kind === 'destroy' ? 'Hapus permanen' : 'Arsipkan modul'"
+            :processing-label="decision?.kind === 'destroy' ? 'Menghapus…' : 'Mengarsipkan…'"
+            :processing="processing === `${decision?.kind}:${decision?.module?.id}`"
+            destructive
+            @cancel="decision = null"
+            @confirm="confirmDecision"
+        />
     </AppLayout>
 </template>

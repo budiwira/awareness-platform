@@ -154,11 +154,12 @@ test.describe.serial('TTX-4D facilitator recovery', () => {
     await cofac.page.goto(path);
     const notes = cofac.page.getByRole('textbox', { name: 'Preparation Recovery Team' });
     await notes.fill('Draf lokal yang harus dipertahankan');
-    cofac.page.once('dialog', dialog => dialog.dismiss());
     await cofac.page.getByRole('button', { name: 'Segarkan' }).click();
+    const discardDialog = cofac.page.getByRole('dialog', { name: 'Buang perubahan catatan?' });
+    await discardDialog.getByRole('button', { name: 'Tetap di sini' }).click();
     await expect(notes).toHaveValue('Draf lokal yang harus dipertahankan');
-    cofac.page.once('dialog', dialog => dialog.accept());
     await cofac.page.getByRole('button', { name: 'Segarkan' }).click();
+    await discardDialog.getByRole('button', { name: 'Buang dan segarkan' }).click();
     await expect(notes).toHaveValue('Preserve this server baseline.');
 
     await page.goto(path);
@@ -167,6 +168,33 @@ test.describe.serial('TTX-4D facilitator recovery', () => {
     await cofac.page.waitForURL('**/tenant/ttx/sessions');
     await expect(cofac.page.getByText('E2E Preparation Recovery')).toHaveCount(0);
     await cofac.context.close();
+  });
+
+  test('debrief discard decisions preserve drafts until explicitly confirmed', async ({ page }) => {
+    const path = `/ttx/sessions/${metadata.recoveryDebriefSessionId}/debrief`;
+    await page.goto(path);
+    const evidence = page.getByLabel('Evidence — fakta teramati').first();
+    await evidence.fill('Draf debrief yang belum disimpan');
+
+    const refresh = page.getByRole('button', { name: 'Segarkan', exact: true });
+    await refresh.click();
+    let decision = page.getByRole('dialog', { name: 'Buang perubahan debrief?' });
+    await decision.getByRole('button', { name: 'Tetap di sini' }).click();
+    await expect(evidence).toHaveValue('Draf debrief yang belum disimpan');
+    await expect(refresh).toBeFocused();
+
+    const cancelSession = page.getByRole('button', { name: 'Batalkan Session' });
+    await cancelSession.click();
+    decision = page.getByRole('dialog', { name: 'Tinggalkan perubahan debrief?' });
+    await decision.getByRole('button', { name: 'Tetap di sini' }).click();
+    await expect(evidence).toHaveValue('Draf debrief yang belum disimpan');
+    await expect(page.getByRole('dialog', { name: 'Batalkan Session?' })).toHaveCount(0);
+
+    await refresh.click();
+    decision = page.getByRole('dialog', { name: 'Buang perubahan debrief?' });
+    await decision.getByRole('button', { name: 'Buang dan segarkan' }).click();
+    await expect(evidence).not.toHaveValue('Draf debrief yang belum disimpan');
+    await expect(page.getByText('Data debrief telah dicocokkan dengan server.')).toBeVisible();
   });
 
   test('unsaved debrief survives stale cancellation until explicit acknowledgement', async ({ page, browser }) => {

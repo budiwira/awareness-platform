@@ -4,6 +4,7 @@ import { Head, Link } from "@inertiajs/vue3";
 import axios from "axios";
 import AppLayout from "@/Layouts/AppLayout.vue";
 import EmptyState from "@/Components/EmptyState.vue";
+import ConfirmationDialog from "@/Components/ConfirmationDialog.vue";
 import CancellationModal from "./Partials/CancellationModal.vue";
 
 const props = defineProps({
@@ -29,6 +30,7 @@ const busy = ref(false);
 const error = ref("");
 const notice = ref("");
 const showCancellation = ref(false);
+const discardDecision = ref(null);
 const accessLost = ref(false);
 const reconcileRequired = ref(false);
 const teamForm = ref({ name: "", description: "" });
@@ -147,11 +149,9 @@ async function refreshPreparation({
     if (busy.value || !state.value) return false;
     if (
         !skipConfirmation &&
-        hasUnsavedResponsibilities.value &&
-        !window.confirm(
-            "Perubahan catatan persiapan yang belum disimpan akan dibuang. Tetap segarkan?",
-        )
+        hasUnsavedResponsibilities.value
     ) {
+        discardDecision.value = { kind: "refresh", preserveDrafts };
         return false;
     }
     busy.value = true;
@@ -429,12 +429,21 @@ const handleCancellationUnknown = () => {
         "Hasil tindakan belum dapat dipastikan. Segarkan dan cocokkan kondisi Session sebelum melanjutkan.";
 };
 const requestCancellation = () => {
-    if (
-        hasUnsavedResponsibilities.value &&
-        !window.confirm(
-            "Catatan persiapan yang belum disimpan akan ditinggalkan jika Session dibatalkan. Lanjutkan?",
-        )
-    ) {
+    if (hasUnsavedResponsibilities.value) {
+        discardDecision.value = { kind: "cancel" };
+        return;
+    }
+    showCancellation.value = true;
+};
+const confirmDiscardDecision = () => {
+    if (!discardDecision.value) return;
+    const pending = discardDecision.value;
+    discardDecision.value = null;
+    if (pending.kind === "refresh") {
+        refreshPreparation({
+            preserveDrafts: pending.preserveDrafts,
+            skipConfirmation: true,
+        });
         return;
     }
     showCancellation.value = true;
@@ -953,6 +962,18 @@ const requestCancellation = () => {
                     >Buka Control Room</Link
                 >
             </section>
+            <ConfirmationDialog
+                :show="discardDecision !== null"
+                :title="discardDecision?.kind === 'refresh' ? 'Buang perubahan catatan?' : 'Tinggalkan perubahan catatan?'"
+                :description="discardDecision?.kind === 'refresh'
+                    ? 'Perubahan catatan persiapan yang belum disimpan akan dibuang saat data disegarkan.'
+                    : 'Catatan persiapan yang belum disimpan akan ditinggalkan sebelum Anda melanjutkan ke konfirmasi pembatalan Session.'"
+                :confirm-label="discardDecision?.kind === 'refresh' ? 'Buang dan segarkan' : 'Tinggalkan perubahan'"
+                cancel-label="Tetap di sini"
+                destructive
+                @cancel="discardDecision = null"
+                @confirm="confirmDiscardDecision"
+            />
             <CancellationModal
                 :show="showCancellation"
                 :session-id="state.session.id"

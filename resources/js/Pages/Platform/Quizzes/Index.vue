@@ -27,7 +27,7 @@ const submit = () => {
             </p>
             <button
                 @click="showForm = !showForm"
-                class="btn btn-primary"
+                class="btn btn-primary min-h-[44px]"
             >
                 + Buat Quiz
             </button>
@@ -36,16 +36,16 @@ const submit = () => {
         <div v-if="showForm" class="card p-6 mb-6">
             <form @submit.prevent="submit" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                 <div>
-                    <label class="text-sm t-muted">Modul</label>
-                    <select v-model="form.training_module_id" required class="input mt-1 w-full">
+                    <label for="quiz-module" class="text-sm t-muted">Modul</label>
+                    <select id="quiz-module" v-model="form.training_module_id" required class="input mt-1 min-h-[44px] w-full">
                         <option value="" disabled>-- Pilih Modul --</option>
                         <option v-for="mod in modules" :key="mod.id" :value="mod.id">{{ mod.title }}</option>
                     </select>
                     <p v-if="errors.training_module_id" class="text-xs text-red-600 mt-1">{{ errors.training_module_id }}</p>
                 </div>
                 <div>
-                    <label class="text-sm t-muted">Tujuan</label>
-                    <select v-model="form.purpose" required class="input mt-1 w-full">
+                    <label for="quiz-purpose" class="text-sm t-muted">Tujuan</label>
+                    <select id="quiz-purpose" v-model="form.purpose" required class="input mt-1 min-h-[44px] w-full">
                         <option value="pretest">Pretest</option>
                         <option value="posttest">Posttest</option>
                         <option value="practice">Latihan</option>
@@ -53,16 +53,16 @@ const submit = () => {
                     <p v-if="errors.purpose" class="text-xs text-red-600 mt-1">{{ errors.purpose }}</p>
                 </div>
                 <div>
-                    <label class="text-sm t-muted">Judul Quiz</label>
-                    <input v-model="form.title" type="text" required class="input mt-1 w-full" />
+                    <label for="quiz-title" class="text-sm t-muted">Judul Quiz</label>
+                    <input id="quiz-title" v-model="form.title" type="text" required class="input mt-1 min-h-[44px] w-full" />
                     <p v-if="errors.title" class="text-xs text-red-600 mt-1">{{ errors.title }}</p>
                 </div>
                 <div>
-                    <label class="text-sm t-muted">Passing Score (%)</label>
-                    <input v-model.number="form.passing_score" type="number" min="1" max="100" required class="input mt-1 w-full" />
+                    <label for="quiz-passing-score" class="text-sm t-muted">Passing Score (%)</label>
+                    <input id="quiz-passing-score" v-model.number="form.passing_score" type="number" min="1" max="100" required class="input mt-1 min-h-[44px] w-full" />
                 </div>
                 <div class="md:col-span-4 flex justify-end">
-                    <button class="btn btn-primary">Simpan</button>
+                    <button class="btn btn-primary min-h-[44px]">Simpan</button>
                 </div>
             </form>
         </div>
@@ -80,7 +80,7 @@ const submit = () => {
                 <tbody>
                     <tr v-for="quiz in quizzes" :key="quiz.id" class="border-b b-line">
                         <td class="px-6 py-3">
-                            <Link :href="route('platform.quizzes.show', quiz.id)" class="text-indigo-600 font-medium hover:underline">
+                            <Link :href="route('platform.quizzes.show', quiz.id)" class="inline-flex min-h-[44px] items-center font-medium hover:underline focus-visible:outline-none focus-visible:ring-2" style="color: var(--brand)">
                                 {{ quiz.title }}
                             </Link>
                         </td>

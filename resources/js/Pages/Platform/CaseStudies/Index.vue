@@ -4,6 +4,7 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { BaseAlert, BaseBadge, BaseButton, BaseInput, BaseSelect, BaseTableContainer, BaseTextarea } from '@/Components';
 import EmptyState from '@/Components/EmptyState.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 defineProps({ cases: { type: Array, default: () => [] } });
 
@@ -11,6 +12,7 @@ const errors = computed(() => usePage().props.errors ?? {});
 
 const statusFilter = ref('all');
 const processing = ref(null);
+const archiveTarget = ref(null);
 const submitting = ref(false);
 
 const filteredCases = computed(() => {
@@ -50,13 +52,18 @@ const publish = (id) => {
 };
 
 const archive = (id) => {
-    if (confirm('Arsipkan case study ini?')) {
-        if (processing.value) return;
-        processing.value = `archive:${id}`;
-        router.post(route('platform.cases.archive', id), {}, {
-            onFinish: () => processing.value = null,
-        });
-    }
+    if (processing.value) return;
+    archiveTarget.value = usePage().props.cases.find((caseStudy) => caseStudy.id === id) ?? { id, title: 'case study ini' };
+};
+
+const confirmArchive = () => {
+    if (!archiveTarget.value || processing.value) return;
+    const id = archiveTarget.value.id;
+    processing.value = `archive:${id}`;
+    router.post(route('platform.cases.archive', id), {}, {
+        onSuccess: () => { archiveTarget.value = null; },
+        onFinish: () => processing.value = null,
+    });
 };
 
 const difficultyBadge = (d) => ({
@@ -169,5 +176,16 @@ const statusLabel = (status) => {
                 </tbody>
             </table>
         </BaseTableContainer>
+        <ConfirmationDialog
+            :show="archiveTarget !== null"
+            title="Arsipkan case study?"
+            :description="`Case study “${archiveTarget?.title ?? ''}” tidak lagi tersedia untuk penggunaan aktif, tetapi riwayatnya tetap tersimpan.`"
+            confirm-label="Arsipkan case study"
+            processing-label="Mengarsipkan…"
+            :processing="processing === `archive:${archiveTarget?.id}`"
+            destructive
+            @cancel="archiveTarget = null"
+            @confirm="confirmArchive"
+        />
     </AppLayout>
 </template>

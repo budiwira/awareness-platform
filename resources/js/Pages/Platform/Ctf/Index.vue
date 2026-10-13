@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 import { BaseAlert, BaseBadge, BaseButton, BaseTableContainer } from '@/Components';
 
 defineProps({ challenges: { type: Array, default: () => [] } });
@@ -11,6 +12,7 @@ const errors = computed(() => usePage().props.errors ?? {});
 
 const statusFilter = ref('all');
 const processing = ref(null);
+const archiveTarget = ref(null);
 const submitting = ref(false);
 
 const filteredChallenges = computed(() => {
@@ -59,13 +61,18 @@ const publish = (id) => {
 };
 
 const archive = (id) => {
-    if (confirm('Arsipkan challenge ini?')) {
-        if (processing.value) return;
-        processing.value = `archive:${id}`;
-        router.post(route('platform.ctf.archive', id), {}, {
-            onFinish: () => processing.value = null,
-        });
-    }
+    if (processing.value) return;
+    archiveTarget.value = usePage().props.challenges.find((challenge) => challenge.id === id) ?? { id, title: 'challenge ini' };
+};
+
+const confirmArchive = () => {
+    if (!archiveTarget.value || processing.value) return;
+    const id = archiveTarget.value.id;
+    processing.value = `archive:${id}`;
+    router.post(route('platform.ctf.archive', id), {}, {
+        onSuccess: () => { archiveTarget.value = null; },
+        onFinish: () => processing.value = null,
+    });
 };
 
 const difficultyVariant = (d) => ({
@@ -205,5 +212,16 @@ const statusLabel = (status) => {
                 </tbody>
             </table>
         </BaseTableContainer>
+        <ConfirmationDialog
+            :show="archiveTarget !== null"
+            title="Arsipkan challenge?"
+            :description="`Challenge “${archiveTarget?.title ?? ''}” tidak lagi tersedia untuk penggunaan aktif, tetapi riwayatnya tetap tersimpan.`"
+            confirm-label="Arsipkan challenge"
+            processing-label="Mengarsipkan…"
+            :processing="processing === `archive:${archiveTarget?.id}`"
+            destructive
+            @cancel="archiveTarget = null"
+            @confirm="confirmArchive"
+        />
     </AppLayout>
 </template>

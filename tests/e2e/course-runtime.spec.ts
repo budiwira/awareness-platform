@@ -127,8 +127,8 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await unsafeAnswer.focus();
   await page.keyboard.press('Space');
   await expect(unsafeAnswer).toBeChecked();
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Kirim Quiz' }).click();
+  await page.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Quiz belum lulus' })).toBeVisible();
   await verifyResponsiveSurface(page);
   await noSeriousAxe(page);
@@ -159,8 +159,8 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await safeAnswer.focus();
   await page.keyboard.press('Space');
   await expect(safeAnswer).toBeChecked();
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Kirim Quiz' }).click();
+  await page.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Quiz lulus' })).toBeVisible();
   await verifyResponsiveSurface(page);
   await noSeriousAxe(page);

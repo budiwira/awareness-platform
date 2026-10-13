@@ -86,8 +86,9 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.getByLabel('Judul').fill('Course Builder QA Terverifikasi');
-  page.once('dialog', dialog => dialog.dismiss());
   await page.getByRole('tab', { name: 'Curriculum' }).click();
+  const overviewDecision = page.getByRole('dialog', { name: 'Tinggalkan perubahan Overview?' });
+  await overviewDecision.getByRole('button', { name: 'Tetap di sini' }).click();
   await expect(page).toHaveURL(/\/platform\/courses\/\d+$/);
   await page.getByRole('button', { name: 'Simpan Overview' }).click();
   await expect(page.getByText('Overview tersimpan.').first()).toBeVisible();
@@ -150,8 +151,8 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   const editImagePanel = page.getByRole('dialog', { name: 'Edit gambar' });
   await editImagePanel.getByLabel('Caption (opsional)').fill('Alur MFA yang aman');
   await editImagePanel.getByRole('button', { name: 'Simpan gambar' }).click();
-  page.once('dialog', dialog => dialog.dismiss());
   await editor.getByRole('button', { name: 'Tutup editor' }).click();
+  await page.getByRole('dialog', { name: 'Tinggalkan perubahan?' }).getByRole('button', { name: 'Tetap di sini' }).click();
   await expect(editor).toBeVisible();
   await editor.getByRole('button', { name: 'Simpan article' }).click();
   await expect(primary.getByRole('heading', { name: 'Artikel Aman' })).toBeVisible();
@@ -287,8 +288,8 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   editor = page.getByRole('dialog', { name: 'Edit article' });
   const removableImage = editor.getByRole('textbox', { name: 'Konten artikel' }).locator('figure img');
   await removableImage.click();
-  page.once('dialog', dialog => dialog.accept());
   await editor.getByRole('button', { name: 'Hapus gambar' }).click();
+  await page.getByRole('dialog', { name: 'Hapus gambar dari artikel?' }).getByRole('button', { name: 'Hapus gambar' }).click();
   await expect(removableImage).toHaveCount(0);
   await editor.getByRole('button', { name: 'Simpan article' }).click();
   await itemCard(draftPrimary, 'Artikel Aman').getByRole('button', { name: 'Edit' }).click();

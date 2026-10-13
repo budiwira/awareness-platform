@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import RichContent from '@/Components/RichContent.vue';
+import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 const props = defineProps({
     assignment: Object,
@@ -35,16 +36,21 @@ const stage = computed(() => props.lifecycle?.stage ?? 'configuration_unavailabl
 const pretestUrl = computed(() => route('user.training.quiz', { assignment: props.assignment.id, purpose: 'pretest' }));
 const posttestUrl = computed(() => route('user.training.quiz', { assignment: props.assignment.id, purpose: 'posttest' }));
 const completing = ref(false);
+const completionOpen = ref(false);
 
 const markComplete = () => {
     if (isCompleted.value || completing.value) return;
-    if (confirm('Tandai modul ini sebagai selesai?')) {
-        completing.value = true;
-        router.patch(route('user.training.complete', props.assignment.id), {}, {
-            preserveScroll: true,
-            onFinish: () => { completing.value = false; },
-        });
-    }
+    completionOpen.value = true;
+};
+
+const confirmComplete = () => {
+    if (isCompleted.value || completing.value) return;
+    completing.value = true;
+    router.patch(route('user.training.complete', props.assignment.id), {}, {
+        preserveScroll: true,
+        onSuccess: () => { completionOpen.value = false; },
+        onFinish: () => { completing.value = false; },
+    });
 };
 </script>
 
@@ -136,5 +142,15 @@ const markComplete = () => {
                 <Link v-if="posttestAttempt" :href="route('user.quiz.result', posttestAttempt.id)" class="btn btn-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Lihat Hasil dan Learning Gain</Link>
             </div>
         </div>
+        <ConfirmationDialog
+            :show="completionOpen"
+            title="Tandai modul sebagai selesai?"
+            :description="`Modul “${module.title}” akan ditandai selesai dan progres pembelajaran Anda diperbarui.`"
+            confirm-label="Tandai selesai"
+            processing-label="Menyelesaikan…"
+            :processing="completing"
+            @cancel="completionOpen = false"
+            @confirm="confirmComplete"
+        />
     </AppLayout>
 </template>

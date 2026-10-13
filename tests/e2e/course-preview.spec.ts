@@ -107,24 +107,24 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   await unsafeAnswer.focus();
   await preview.keyboard.press('Space');
   await expect(unsafeAnswer).toBeChecked();
-  preview.once('dialog', dialog => dialog.accept());
   await preview.getByRole('button', { name: 'Kirim Quiz' }).click();
+  await preview.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(preview.getByRole('heading', { name: 'Quiz belum lulus' })).toBeVisible();
   await preview.getByRole('button', { name: 'Coba lagi' }).click();
   const safeAnswer = preview.getByRole('radio', { name: 'Verifikasi pengirim dan laporkan' });
   await safeAnswer.focus();
   await preview.keyboard.press('Space');
   await expect(safeAnswer).toBeChecked();
-  preview.once('dialog', dialog => dialog.accept());
   await preview.getByRole('button', { name: 'Kirim Quiz' }).click();
+  await preview.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(preview.getByRole('heading', { name: 'Quiz lulus' })).toBeVisible();
   await preview.getByRole('button', { name: 'Course Overview' }).click();
   await expect(preview.getByRole('heading', { name: /Selamat,/ })).toBeVisible();
   await expect(preview.getByText('Tidak ada assignment, audit lifecycle, atau sertifikat yang dibuat.')).toBeVisible();
   await assertPreviewQuality(preview);
 
-  preview.once('dialog', dialog => dialog.accept());
   await preview.getByRole('button', { name: 'Reset Preview' }).click();
+  await preview.getByRole('dialog', { name: 'Reset progres Preview?' }).getByRole('button', { name: 'Reset progres Preview' }).click();
   await expect(preview.getByText('0 / 3 wajib')).toBeVisible();
   await expect(preview.getByRole('heading', { name: 'Tentang Course ini' })).toBeVisible();
 
@@ -135,20 +135,20 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   await preview.reload();
   await preview.getByRole('button', { name: 'Mulai Quiz' }).click();
   await preview.getByRole('radio', { name: 'Klik segera' }).check();
-  preview.once('dialog', dialog => dialog.accept());
   await preview.getByRole('button', { name: 'Kirim Quiz' }).click();
+  await preview.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await preview.getByRole('button', { name: 'Coba lagi' }).click();
   await preview.getByRole('radio', { name: 'Klik segera' }).check();
-  preview.once('dialog', dialog => dialog.accept());
   await preview.getByRole('button', { name: 'Kirim Quiz' }).click();
+  await preview.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(preview.getByText(/Admin Organisasi perlu memberi satu attempt tambahan/)).toBeVisible();
   await preview.reload();
   await expect(preview.getByRole('heading', { name: 'Quiz memerlukan perhatian' })).toBeVisible();
   await expect(preview.getByText(/Reset Preview untuk mengulang simulasi tanpa membuat grant/)).toBeVisible();
   await assertPreviewQuality(preview);
 
-  preview.once('dialog', dialog => dialog.accept());
   await preview.getByRole('button', { name: 'Reset Preview' }).click();
+  await preview.getByRole('dialog', { name: 'Reset progres Preview?' }).getByRole('button', { name: 'Reset progres Preview' }).click();
   await expect(preview.getByText('0 / 3 wajib')).toBeVisible();
   await preview.getByRole('link', { name: 'Keluar Preview' }).click();
   await expect(preview).toHaveURL(new RegExp(`/platform/courses/${fixture.courseId}$`));
