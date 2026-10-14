@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 function courseCaseStudyAppPdo(): PDO
 {
@@ -30,8 +31,8 @@ function seedCommittedCourseCaseStudyRlsFixture(): array
     $owner = DB::connection('pgsql_owner');
 
     return $owner->transaction(function () use ($owner): array {
-        $tenantId = (string) $owner->table('tenants')->insertGetId(['id' => (string) Illuminate\Support\Str::uuid(), 'name' => 'Case RLS', 'slug' => 'case-rls-'.uniqid(), 'created_at' => now(), 'updated_at' => now()], 'id');
-        $foreignTenantId = (string) $owner->table('tenants')->insertGetId(['id' => (string) Illuminate\Support\Str::uuid(), 'name' => 'Foreign Case RLS', 'slug' => 'foreign-case-rls-'.uniqid(), 'created_at' => now(), 'updated_at' => now()], 'id');
+        $tenantId = (string) $owner->table('tenants')->insertGetId(['id' => (string) Str::uuid(), 'name' => 'Case RLS', 'slug' => 'case-rls-'.uniqid(), 'created_at' => now(), 'updated_at' => now()], 'id');
+        $foreignTenantId = (string) $owner->table('tenants')->insertGetId(['id' => (string) Str::uuid(), 'name' => 'Foreign Case RLS', 'slug' => 'foreign-case-rls-'.uniqid(), 'created_at' => now(), 'updated_at' => now()], 'id');
         $platformId = $owner->table('users')->insertGetId(['name' => 'Case Platform', 'email' => uniqid().'@example.test', 'password' => 'password', 'role' => UserRole::SuperAdmin->value, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         $learnerId = $owner->table('users')->insertGetId(['name' => 'Case Learner', 'email' => uniqid().'@example.test', 'password' => 'password', 'tenant_id' => $tenantId, 'role' => UserRole::User->value, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         $otherLearnerId = $owner->table('users')->insertGetId(['name' => 'Other Learner', 'email' => uniqid().'@example.test', 'password' => 'password', 'tenant_id' => $tenantId, 'role' => UserRole::User->value, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
