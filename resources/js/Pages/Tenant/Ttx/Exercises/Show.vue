@@ -245,7 +245,7 @@ const hasAar = computed(() => {
                     <div>
                         <h3 class="font-semibold text-sm mb-1" style="color: var(--ink);">{{ inj.title }}</h3>
                         <p class="text-sm mb-1" style="color: var(--muted);">{{ inj.description || '—' }}</p>
-                        <p class="text-xs" style="color: var(--muted); opacity: 0.7;">
+                        <p class="text-xs t-muted">
                             {{ inj.created_at ? new Date(inj.created_at).toLocaleString('id-ID') : '' }}
                         </p>
                     </div>
