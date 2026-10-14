@@ -117,7 +117,7 @@ const submitRunbook = () => {
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-wide t-muted">Kompatibilitas Runbook lama</p>
                         <h2 id="legacy-runbook-heading" class="font-display mt-1 text-lg font-semibold t-ink">Arsip Runbook legacy</h2>
-                        <p class="mt-1 text-sm t-muted">Runbook lama tetap dapat dibuka untuk kebutuhan kompatibilitas. Playbook adalah jalur current dan prasyarat Session baru.</p>
+                        <p class="mt-1 text-sm t-muted">Runbook lama tetap dapat dibuka untuk kebutuhan kompatibilitas. Playbook adalah jalur utama dan prasyarat Session baru.</p>
                     </div>
                     <button type="button" class="btn btn-secondary min-h-[44px]" :aria-expanded="showRunbookForm" aria-controls="create-runbook-form" @click="showRunbookForm = !showRunbookForm">{{ showRunbookForm ? 'Tutup Form' : 'Tambah Runbook legacy' }}</button>
                 </div>

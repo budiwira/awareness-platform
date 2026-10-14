@@ -39,7 +39,7 @@ function refresh() {
                 <div>
                     <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand-contrast)">Katalog Skenario</p>
                     <h1 class="font-display mt-2 text-2xl t-ink">Pilih skenario latihan</h1>
-                    <p class="mt-2 max-w-2xl text-sm t-muted">Salin template terbit ke organisasi Anda, lalu pilih Playbook sendiri saat menyiapkan sesi.</p>
+                    <p class="mt-2 max-w-2xl text-sm t-muted">Salin template terbit ke organisasi Anda, lalu pilih Playbook sendiri saat menyiapkan Session.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" class="btn btn-secondary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="loading" @click="refresh">{{ loading ? 'Memuat...' : 'Muat ulang' }}</button>

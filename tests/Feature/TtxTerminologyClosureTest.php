@@ -29,11 +29,14 @@ test('active TTX product copy explains publication and canonical entity boundari
     $platformEditor = file_get_contents(resource_path('js/Pages/Platform/Ttx/Scenarios/Editor.vue'));
     $playbook = file_get_contents(resource_path('js/Pages/Tenant/Ttx/PlaybookShow.vue'));
     $exercise = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Exercises/Show.vue'));
+    $sessions = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Sessions/Index.vue'));
 
     expect($platformIndex)->toContain('Katalog Skenario Tenant Admin')
         ->not->toContain('admin tenant')
         ->and($platformEditor)->toContain('dapat digunakan untuk membuat Exercise organisasi')
         ->and($playbook)->toContain('Session yang sudah ada tetap menggunakan snapshotnya')
         ->not->toContain('Session existing')
-        ->and($exercise)->toContain('Pilih Learner');
+        ->and($exercise)->toContain('Pilih Learner')
+        ->and($sessions)->toContain('Buat Session')
+        ->not->toContain('Buat session');
 });

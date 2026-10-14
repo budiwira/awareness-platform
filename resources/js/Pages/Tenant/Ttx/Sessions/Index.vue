@@ -50,7 +50,7 @@ watch(() => form.exercise_id, (exerciseId) => {
                 <div>
                     <p class="runtime-eyebrow">Tabletop Operations</p>
                     <h1 class="font-display mt-2 text-2xl font-bold t-ink sm:text-3xl">Sessions</h1>
-                    <p class="mt-2 max-w-2xl text-sm t-muted">Buat session, siapkan tim dan peserta, lalu fasilitasi exercise hingga hasil akhir.</p>
+                    <p class="mt-2 max-w-2xl text-sm t-muted">Buat Session, siapkan tim dan peserta, lalu fasilitasi Exercise hingga hasil akhir.</p>
                 </div>
                 <button v-if="ttx_available" class="btn btn-primary min-h-[44px]" type="button" :aria-expanded="showCreate" aria-controls="create-session-form" @click="showCreate = !showCreate">{{ showCreate ? 'Tutup Form' : 'Buat Session' }}</button>
             </header>
@@ -61,7 +61,7 @@ watch(() => form.exercise_id, (exerciseId) => {
             </section>
 
             <form v-if="showCreate" id="create-session-form" class="create-session card grid gap-5 p-6 sm:grid-cols-2 sm:p-8" :aria-busy="form.processing" @submit.prevent="createSession">
-                <div class="sm:col-span-2"><p class="runtime-eyebrow">Session baru</p><h2 class="font-display mt-1 text-lg font-bold t-ink">Siapkan ruang latihan</h2><p class="mt-1 text-sm t-muted">Anda otomatis menjadi fasilitator dan menyelesaikan roster sebelum session dimulai.</p></div>
+                <div class="sm:col-span-2"><p class="runtime-eyebrow">Session baru</p><h2 class="font-display mt-1 text-lg font-bold t-ink">Siapkan ruang latihan</h2><p class="mt-1 text-sm t-muted">Anda otomatis menjadi fasilitator dan menyelesaikan roster sebelum Session dimulai.</p></div>
                 <div v-if="!prerequisitesReady" class="sm:col-span-2" role="status" aria-labelledby="session-prerequisites-heading">
                     <h3 id="session-prerequisites-heading" class="font-display font-semibold t-ink">Sebelum membuat Session</h3>
                     <p class="mt-1 text-sm t-muted">Lengkapi setiap prasyarat berikut agar Session dapat dibuat.</p>
@@ -116,7 +116,7 @@ watch(() => form.exercise_id, (exerciseId) => {
                 <article v-for="session in sessions" :key="session.id" class="runtime-session-card card flex flex-col gap-4 p-5" :data-status="session.status" role="listitem">
                     <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0"><h2 class="font-display font-semibold t-ink">{{ session.title }}</h2><p class="mt-1 text-sm t-muted">{{ session.scenario }}</p></div>
-                        <BaseBadge :variant="statuses[session.status]?.variant ?? 'neutral'"><span class="sr-only">Status session: </span>{{ statuses[session.status]?.label ?? session.status }}</BaseBadge>
+                        <BaseBadge :variant="statuses[session.status]?.variant ?? 'neutral'"><span class="sr-only">Status Session: </span>{{ statuses[session.status]?.label ?? session.status }}</BaseBadge>
                     </div>
                     <dl class="session-facts space-y-2 text-sm">
                         <div class="flex justify-between gap-4"><dt class="t-muted">Jadwal</dt><dd class="text-right t-ink">{{ formatDate(session.scheduled_at) }}</dd></div>

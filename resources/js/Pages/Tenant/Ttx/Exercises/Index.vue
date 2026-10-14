@@ -33,7 +33,7 @@ const phaseBadge = (p) => ({
     <AppLayout title="Simulasi Tabletop Exercise">
         <TabletopNav />
         <div class="flex items-center justify-between mb-6">
-            <p class="text-sm t-muted">Rencanakan dan kelola simulasi tabletop dengan Playbook sebagai panduan respons current.</p>
+            <p class="text-sm t-muted">Rencanakan dan kelola simulasi tabletop dengan Playbook sebagai panduan respons utama.</p>
             <div class="flex flex-wrap gap-2">
                 <Link :href="route('tenant.ttx.scenarios.index')" class="btn btn-secondary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Pilih dari Katalog</Link>
                 <button @click="showForm = !showForm" class="btn btn-primary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Buat Exercise Kustom</button>
