@@ -102,9 +102,11 @@ test('case study tables use command-specific RLS and evidence has no update or d
     }
 
     foreach (['course_case_study_submissions', 'course_case_study_decisions'] as $table) {
-        $commands = collect(DB::select("SELECT cmd FROM pg_policies WHERE schemaname = 'public' AND tablename = ?", [$table]))->pluck('cmd');
+        $policies = collect(DB::select("SELECT cmd, with_check FROM pg_policies WHERE schemaname = 'public' AND tablename = ?", [$table]));
+        $commands = $policies->pluck('cmd');
         expect($commands)->toContain('SELECT', 'INSERT')
-            ->not->toContain('UPDATE', 'DELETE');
+            ->not->toContain('UPDATE', 'DELETE')
+            ->and(trim((string) $policies->firstWhere('cmd', 'INSERT')->with_check))->toBe('false');
     }
 });
 
@@ -193,6 +195,8 @@ test('awareness app enforces authored and evidence isolation without super admin
 
         courseCaseStudySetContext($pdo, (int) $fixture['learnerId'], UserRole::User->value, (string) $fixture['tenantId']);
         expect(fn () => $pdo->exec("INSERT INTO course_case_study_submissions (tenant_id, user_id, course_assignment_id, course_version_id, learning_item_id, score, submitted_at, completed_at, created_at) VALUES ('{$fixture['tenantId']}', {$fixture['learnerId']}, {$fixture['assignmentId']}, {$fixture['versionId']}, {$fixture['itemId']}, 100, now(), now(), now())"))
+            ->toThrow(PDOException::class);
+        expect(fn () => $pdo->exec("INSERT INTO course_case_study_decisions (submission_id, scene_id, selected_option_id, created_at) VALUES ({$fixture['submissionId']}, {$fixture['sceneId']}, {$fixture['bestOptionId']}, now())"))
             ->toThrow(PDOException::class);
     } finally {
         cleanupCommittedCourseCaseStudyRlsFixture($fixture);
