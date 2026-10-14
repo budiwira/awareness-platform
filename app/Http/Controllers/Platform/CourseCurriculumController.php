@@ -3,21 +3,28 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Platform\Course\ReorderCourseCaseStudyChildrenRequest;
 use App\Http\Requests\Platform\Course\ReorderCourseModulesRequest;
 use App\Http\Requests\Platform\Course\ReorderCourseQuizQuestionsRequest;
 use App\Http\Requests\Platform\Course\ReorderLearningItemsRequest;
+use App\Http\Requests\Platform\Course\StoreCourseCaseStudySceneRequest;
 use App\Http\Requests\Platform\Course\StoreCourseModuleRequest;
 use App\Http\Requests\Platform\Course\StoreCourseQuizQuestionRequest;
 use App\Http\Requests\Platform\Course\StoreLearningItemRequest;
 use App\Http\Requests\Platform\Course\UpdateArticleItemRequest;
+use App\Http\Requests\Platform\Course\UpdateCourseCaseStudyQualitiesRequest;
+use App\Http\Requests\Platform\Course\UpdateCourseCaseStudyRequest;
+use App\Http\Requests\Platform\Course\UpdateCourseCaseStudySceneRequest;
 use App\Http\Requests\Platform\Course\UpdateCourseModuleRequest;
 use App\Http\Requests\Platform\Course\UpdateCourseQuizQuestionRequest;
 use App\Http\Requests\Platform\Course\UpdateCourseQuizRequest;
 use App\Http\Requests\Platform\Course\UpdateVideoItemRequest;
+use App\Http\Requests\Platform\Course\UpsertCourseCaseStudyOptionRequest;
 use App\Models\Course;
 use App\Models\CourseVersion;
 use App\Services\CourseAuthoringReadModel;
 use App\Services\CourseAuthoringService;
+use App\Services\CourseCaseStudyAuthoringService;
 use App\Services\CurriculumOrderingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +36,7 @@ class CourseCurriculumController extends Controller
 {
     public function __construct(
         private readonly CourseAuthoringService $authoring,
+        private readonly CourseCaseStudyAuthoringService $caseStudies,
         private readonly CurriculumOrderingService $ordering,
         private readonly CourseAuthoringReadModel $readModels,
     ) {}
@@ -101,6 +109,76 @@ class CourseCurriculumController extends Controller
         $this->authoring->updateQuiz($request->user(), $course, $module, $item, $request->validated());
 
         return $this->back('Quiz berhasil diperbarui.');
+    }
+
+    public function updateCaseStudy(UpdateCourseCaseStudyRequest $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->caseStudies->updateContent($request->user(), $course, $module, $item, $request->validated());
+
+        return $this->back('Case Study berhasil diperbarui.');
+    }
+
+    public function storeCaseStudyScene(StoreCourseCaseStudySceneRequest $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->caseStudies->createScene($request->user(), $course, $module, $item, $request->validated());
+
+        return $this->back('Adegan Case Study berhasil ditambahkan.');
+    }
+
+    public function updateCaseStudyScene(UpdateCourseCaseStudySceneRequest $request, Course $course, int $module, int $item, int $scene): RedirectResponse
+    {
+        $this->caseStudies->updateScene($request->user(), $course, $module, $item, $scene, $request->validated());
+
+        return $this->back('Adegan Case Study berhasil diperbarui.');
+    }
+
+    public function destroyCaseStudyScene(Request $request, Course $course, int $module, int $item, int $scene): RedirectResponse
+    {
+        $this->caseStudies->deleteScene($request->user(), $course, $module, $item, $scene);
+
+        return $this->back('Adegan Case Study berhasil dihapus.');
+    }
+
+    public function reorderCaseStudyScenes(ReorderCourseCaseStudyChildrenRequest $request, Course $course, int $module, int $item): RedirectResponse
+    {
+        $this->caseStudies->reorderScenes($request->user(), $course, $module, $item, $request->validated('scene_ids'));
+
+        return $this->back('Urutan adegan Case Study berhasil diperbarui.');
+    }
+
+    public function storeCaseStudyOption(UpsertCourseCaseStudyOptionRequest $request, Course $course, int $module, int $item, int $scene): RedirectResponse
+    {
+        $this->caseStudies->createOption($request->user(), $course, $module, $item, $scene, $request->validated());
+
+        return $this->back('Opsi Case Study berhasil ditambahkan.');
+    }
+
+    public function updateCaseStudyOption(UpsertCourseCaseStudyOptionRequest $request, Course $course, int $module, int $item, int $scene, int $option): RedirectResponse
+    {
+        $this->caseStudies->updateOption($request->user(), $course, $module, $item, $scene, $option, $request->validated());
+
+        return $this->back('Opsi Case Study berhasil diperbarui.');
+    }
+
+    public function destroyCaseStudyOption(Request $request, Course $course, int $module, int $item, int $scene, int $option): RedirectResponse
+    {
+        $this->caseStudies->deleteOption($request->user(), $course, $module, $item, $scene, $option);
+
+        return $this->back('Opsi Case Study berhasil dihapus.');
+    }
+
+    public function reorderCaseStudyOptions(ReorderCourseCaseStudyChildrenRequest $request, Course $course, int $module, int $item, int $scene): RedirectResponse
+    {
+        $this->caseStudies->reorderOptions($request->user(), $course, $module, $item, $scene, $request->validated('option_ids'));
+
+        return $this->back('Urutan opsi Case Study berhasil diperbarui.');
+    }
+
+    public function updateCaseStudyQualities(UpdateCourseCaseStudyQualitiesRequest $request, Course $course, int $module, int $item, int $scene): RedirectResponse
+    {
+        $this->caseStudies->changeOptionQualities($request->user(), $course, $module, $item, $scene, $request->validated('qualities'));
+
+        return $this->back('Kualitas opsi Case Study berhasil diperbarui.');
     }
 
     public function destroyItem(Request $request, Course $course, int $module, int $item): RedirectResponse

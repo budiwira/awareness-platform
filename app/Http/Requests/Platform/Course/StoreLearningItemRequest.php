@@ -20,10 +20,10 @@ class StoreLearningItemRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type' => ['required', Rule::in(['article', 'video', 'quiz'])],
+            'type' => ['required', Rule::in(['article', 'video', 'quiz', 'case_study'])],
             'title' => ['required', 'string', 'max:255'],
             'is_required' => ['required', 'boolean'],
-            'estimated_duration_seconds' => ['nullable', 'integer', 'min:1'],
+            'estimated_duration_seconds' => ['nullable', 'required_if:type,case_study', 'integer', 'min:1'],
             'content_html' => ['required_if:type,article', 'prohibited_unless:type,article', 'string'],
 
             'source_type' => ['required_if:type,video', 'prohibited_unless:type,video', Rule::in(['private', 'youtube', 'vimeo'])],
@@ -41,6 +41,18 @@ class StoreLearningItemRequest extends FormRequest
             'passing_score' => ['required_if:type,quiz', 'prohibited_unless:type,quiz', 'integer', 'between:0,100'],
             'duration_minutes' => ['nullable', 'prohibited_unless:type,quiz', 'integer', 'min:1'],
             'learner_instructions' => ['nullable', 'prohibited_unless:type,quiz', 'string', 'max:5000'],
+
+            'instructions' => ['nullable', 'prohibited_unless:type,case_study', 'string', 'max:10000', function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value !== null && trim((string) $value) === '') {
+                    $fail('Instruksi harus null atau berisi teks.');
+                }
+            }],
+            'scenes' => ['sometimes', 'prohibited_unless:type,case_study', 'array', 'min:1'],
+            'scenes.*.situation' => ['required_with:scenes', 'string', 'max:5000'],
+            'scenes.*.options' => ['required_with:scenes', 'array', 'between:2,4'],
+            'scenes.*.options.*.option_text' => ['required', 'string', 'max:255'],
+            'scenes.*.options.*.quality' => ['required', Rule::in(['best', 'acceptable', 'poor'])],
+            'scenes.*.options.*.feedback' => ['required', 'string', 'max:1000'],
 
             'course_module_id' => ['prohibited'],
             'course_version_id' => ['prohibited'],

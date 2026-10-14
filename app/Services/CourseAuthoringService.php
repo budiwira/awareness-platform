@@ -161,6 +161,7 @@ class CourseAuthoringService
                 'article' => $this->createArticle($version, $item, $attributes),
                 'video' => $this->createVideo($version, $item, $attributes),
                 'quiz' => $this->createQuiz($version, $item, $attributes),
+                'case_study' => app(CourseCaseStudyAuthoringService::class)->createSubtype($version, $item, $attributes),
                 default => throw ValidationException::withMessages(['type' => 'Tipe Learning Item tidak didukung.']),
             };
 
