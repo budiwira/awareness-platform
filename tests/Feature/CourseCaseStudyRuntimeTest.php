@@ -22,11 +22,13 @@ use App\Models\User;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseCaseStudySubmissionService;
 use App\Services\CourseCompletionService;
+use App\Services\CourseDraftService;
 use App\Services\CourseLearnerReadModel;
 use App\Services\CourseSequentialAccessService;
 use App\Support\Scoring\AwarenessScore;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** @return array<string, mixed> */
@@ -45,7 +47,7 @@ function courseCaseRuntimeFixture(bool $precedingRequired = false, bool $followi
         'tenant_id' => $tenant->id, 'package_id' => $package->id, 'kind' => 'standard',
         'status' => 'active', 'started_at' => now()->subMinute(), 'ends_at' => now()->addDay(),
     ]);
-    $course = Course::forceCreate(['code' => 'case-runtime-'.uniqid(), 'created_by' => $platform->id]);
+    $course = Course::forceCreate(['code' => 'case-runtime-'.uniqid(), 'next_version_number' => 2, 'created_by' => $platform->id]);
     $version = CourseVersion::forceCreate([
         'course_id' => $course->id, 'version_number' => 1, 'state' => 'draft', 'title' => 'Course Case Runtime',
         'description' => 'Course keputusan.', 'learning_objectives' => ['Memilih respons'],
@@ -280,6 +282,48 @@ test('expired entitlement preserves canonical evidence and restoration resumes t
     $fixture['subscription']->update(['ends_at' => now()->addDay()]);
     $this->actingAs($fixture['learner'])->getJson(route('user.courses.items.case-study.review', [$fixture['assignment'], $fixture['item']->id]))
         ->assertOk()->assertJsonPath('submission_id', $result['submission_id']);
+});
+
+test('submission and review remain bound to the pinned published version after a replacement is published', function () {
+    $fixture = courseCaseRuntimeFixture();
+    $draft = app(CourseDraftService::class)->getOrCreateDraft($fixture['platform'], $fixture['course']->fresh());
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+    DB::statement('SET CONSTRAINTS ALL DEFERRED');
+    $replacementItem = LearningItem::query()
+        ->whereIn('course_module_id', CourseModule::query()->where('course_version_id', $draft->id)->select('id'))
+        ->where('type', 'case_study')
+        ->firstOrFail();
+    $replacementScene = $replacementItem->caseStudyContent->scenes()->firstOrFail();
+    $replacementScene->update(['situation' => 'Situasi versi pengganti.']);
+    DB::transaction(function () use ($fixture, $draft): void {
+        Course::query()->whereKey($fixture['course']->id)->update([
+            'current_draft_version_id' => null,
+            'current_published_version_id' => $draft->id,
+        ]);
+        CourseVersion::query()->whereKey($draft->id)->update([
+            'state' => 'published',
+            'published_by' => $fixture['platform']->id,
+            'published_at' => now(),
+        ]);
+        DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+        DB::statement('SET CONSTRAINTS ALL DEFERRED');
+    });
+
+    $tampered = caseRuntimeDecisions($fixture);
+    $tampered[0]['selected_option_id'] = $replacementScene->options()->firstOrFail()->id;
+    expect(fn () => app(CourseCaseStudySubmissionService::class)->submit(
+        $fixture['learner'], $fixture['assignment'], $fixture['item']->id, $tampered,
+    ))->toThrow(ValidationException::class);
+
+    app(CourseCaseStudySubmissionService::class)->submit(
+        $fixture['learner'], $fixture['assignment'], $fixture['item']->id, caseRuntimeDecisions($fixture),
+    );
+    $review = app(CourseCaseStudySubmissionService::class)->review($fixture['learner'], $fixture['assignment']->fresh(), $fixture['item']->id);
+
+    expect($fixture['assignment']->fresh()->course_version_id)->toBe($fixture['version']->id)
+        ->and($review['scenes'][0]['id'])->toBe($fixture['sceneOne']->id)
+        ->and($review['scenes'][0]['situation'])->toBe('Token API terlihat di repositori.')
+        ->and(json_encode($review, JSON_THROW_ON_ERROR))->not->toContain('Situasi versi pengganti.');
 });
 
 test('database forbids Case Study completion without complete authoritative evidence', function () {
