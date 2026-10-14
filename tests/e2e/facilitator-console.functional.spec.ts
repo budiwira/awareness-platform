@@ -83,11 +83,14 @@ test('facilitator and participant complete the authoritative READY to DEBRIEF li
       });
       await expect(advance).toBeEnabled();
       await advance.click();
-      await expect(page.getByText('Inject berhasil dilanjutkan.').last()).toBeVisible();
-      if (index < 3) await participant.page.reload();
+      if (index < 3) {
+        await expect(page.getByText('Inject berhasil dilanjutkan.').last()).toBeVisible();
+        await participant.page.reload();
+      } else {
+        await page.waitForURL(`**/ttx/sessions/${sessionId}/debrief`);
+      }
     }
 
-    await page.waitForURL(`**/ttx/sessions/${sessionId}/debrief`);
     await expect(page.getByText('Debrief & Evaluasi')).toBeVisible();
     await expect(page.getByRole('button', { name: /Lanjut ke Inject|Selesaikan Exercise/ })).toHaveCount(0);
     await expect(participant.page.getByRole('button', { name: /Kirim Keputusan|Perbarui Keputusan/ })).toHaveCount(0);
