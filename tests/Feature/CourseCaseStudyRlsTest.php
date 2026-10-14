@@ -1,0 +1,173 @@
+<?php
+
+use App\Enums\UserRole;
+use Illuminate\Support\Facades\DB;
+
+function courseCaseStudyAppPdo(): PDO
+{
+    return new PDO(
+        sprintf(
+            'pgsql:host=%s;port=%s;dbname=%s',
+            config('database.connections.pgsql.host'),
+            config('database.connections.pgsql.port'),
+            config('database.connections.pgsql.database'),
+        ),
+        env('DB_APP_USERNAME'),
+        env('DB_APP_PASSWORD'),
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+    );
+}
+
+function courseCaseStudySetContext(PDO $pdo, int $userId, string $role, ?string $tenantId): void
+{
+    $statement = $pdo->prepare("SELECT set_config('app.user_id', ?, false), set_config('app.role', ?, false), set_config('app.tenant_id', ?, false)");
+    $statement->execute([(string) $userId, $role, $tenantId ?? '']);
+}
+
+/** @return array<string, int|string> */
+function seedCommittedCourseCaseStudyRlsFixture(): array
+{
+    $owner = DB::connection('pgsql_owner');
+
+    return $owner->transaction(function () use ($owner): array {
+        $tenantId = (string) $owner->table('tenants')->insertGetId(['id' => (string) Illuminate\Support\Str::uuid(), 'name' => 'Case RLS', 'slug' => 'case-rls-'.uniqid(), 'created_at' => now(), 'updated_at' => now()], 'id');
+        $foreignTenantId = (string) $owner->table('tenants')->insertGetId(['id' => (string) Illuminate\Support\Str::uuid(), 'name' => 'Foreign Case RLS', 'slug' => 'foreign-case-rls-'.uniqid(), 'created_at' => now(), 'updated_at' => now()], 'id');
+        $platformId = $owner->table('users')->insertGetId(['name' => 'Case Platform', 'email' => uniqid().'@example.test', 'password' => 'password', 'role' => UserRole::SuperAdmin->value, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $learnerId = $owner->table('users')->insertGetId(['name' => 'Case Learner', 'email' => uniqid().'@example.test', 'password' => 'password', 'tenant_id' => $tenantId, 'role' => UserRole::User->value, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $otherLearnerId = $owner->table('users')->insertGetId(['name' => 'Other Learner', 'email' => uniqid().'@example.test', 'password' => 'password', 'tenant_id' => $tenantId, 'role' => UserRole::User->value, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $foreignLearnerId = $owner->table('users')->insertGetId(['name' => 'Foreign Learner', 'email' => uniqid().'@example.test', 'password' => 'password', 'tenant_id' => $foreignTenantId, 'role' => UserRole::User->value, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $adminId = $owner->table('users')->insertGetId(['name' => 'Case Admin', 'email' => uniqid().'@example.test', 'password' => 'password', 'tenant_id' => $tenantId, 'role' => UserRole::TenantAdmin->value, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $courseId = $owner->table('courses')->insertGetId(['code' => 'case-rls-'.uniqid(), 'created_by' => $platformId, 'created_at' => now(), 'updated_at' => now()]);
+        $versionId = $owner->table('course_versions')->insertGetId(['course_id' => $courseId, 'version_number' => 1, 'state' => 'draft', 'title' => 'Case RLS', 'learning_objectives' => '[]', 'created_by' => $platformId, 'created_at' => now(), 'updated_at' => now()]);
+        $moduleId = $owner->table('course_modules')->insertGetId(['course_version_id' => $versionId, 'title' => 'Module', 'position' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $itemId = $owner->table('learning_items')->insertGetId(['course_module_id' => $moduleId, 'type' => 'case_study', 'title' => 'Case', 'position' => 1, 'is_required' => true, 'estimated_duration_seconds' => 300, 'created_at' => now(), 'updated_at' => now()]);
+        $owner->table('course_case_study_contents')->insert(['learning_item_id' => $itemId, 'instructions' => 'Rahasia', 'created_at' => now(), 'updated_at' => now()]);
+        $sceneId = $owner->table('course_case_study_scenes')->insertGetId(['learning_item_id' => $itemId, 'position' => 1, 'situation' => 'Situasi rahasia', 'created_at' => now(), 'updated_at' => now()]);
+        $bestOptionId = $owner->table('course_case_study_options')->insertGetId(['scene_id' => $sceneId, 'position' => 1, 'option_text' => 'Terbaik', 'quality' => 'best', 'feedback' => 'Rahasia terbaik', 'created_at' => now(), 'updated_at' => now()]);
+        $poorOptionId = $owner->table('course_case_study_options')->insertGetId(['scene_id' => $sceneId, 'position' => 2, 'option_text' => 'Buruk', 'quality' => 'poor', 'feedback' => 'Rahasia buruk', 'created_at' => now(), 'updated_at' => now()]);
+        $owner->statement('SET CONSTRAINTS ALL IMMEDIATE');
+        $owner->table('course_versions')->where('id', $versionId)->update(['state' => 'published', 'published_by' => $platformId, 'published_at' => now(), 'updated_at' => now()]);
+        $assignmentId = $owner->table('course_assignments')->insertGetId(['tenant_id' => $tenantId, 'learner_id' => $learnerId, 'course_id' => $courseId, 'course_version_id' => $versionId, 'assigned_by' => $adminId, 'status' => 'assigned', 'assigned_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $submittedAt = now();
+        $submissionId = $owner->table('course_case_study_submissions')->insertGetId(['tenant_id' => $tenantId, 'user_id' => $learnerId, 'course_assignment_id' => $assignmentId, 'course_version_id' => $versionId, 'learning_item_id' => $itemId, 'score' => 0, 'submitted_at' => $submittedAt, 'completed_at' => $submittedAt, 'created_at' => $submittedAt]);
+        $decisionId = $owner->table('course_case_study_decisions')->insertGetId(['submission_id' => $submissionId, 'scene_id' => $sceneId, 'selected_option_id' => $poorOptionId, 'created_at' => now()]);
+        $owner->statement('SET CONSTRAINTS ALL DEFERRED');
+
+        return compact('tenantId', 'foreignTenantId', 'platformId', 'learnerId', 'otherLearnerId', 'foreignLearnerId', 'adminId', 'courseId', 'versionId', 'moduleId', 'itemId', 'sceneId', 'bestOptionId', 'poorOptionId', 'assignmentId', 'submissionId', 'decisionId');
+    });
+}
+
+/** @param array<string, int|string> $fixture */
+function cleanupCommittedCourseCaseStudyRlsFixture(array $fixture): void
+{
+    $owner = DB::connection('pgsql_owner');
+    $tables = ['course_case_study_decisions', 'course_case_study_submissions', 'course_case_study_options', 'course_case_study_scenes', 'course_case_study_contents', 'learning_items', 'course_modules', 'course_versions'];
+
+    $owner->transaction(function () use ($owner, $fixture, $tables): void {
+        foreach ($tables as $table) {
+            $owner->statement("ALTER TABLE {$table} DISABLE TRIGGER USER");
+        }
+        try {
+            $owner->table('course_case_study_decisions')->where('id', $fixture['decisionId'])->delete();
+            $owner->table('course_case_study_submissions')->where('id', $fixture['submissionId'])->delete();
+            $owner->table('course_assignments')->where('id', $fixture['assignmentId'])->delete();
+            $owner->table('course_case_study_options')->where('scene_id', $fixture['sceneId'])->delete();
+            $owner->table('course_case_study_scenes')->where('id', $fixture['sceneId'])->delete();
+            $owner->table('course_case_study_contents')->where('learning_item_id', $fixture['itemId'])->delete();
+            $owner->table('learning_items')->where('id', $fixture['itemId'])->delete();
+            $owner->table('course_modules')->where('id', $fixture['moduleId'])->delete();
+            $owner->table('course_versions')->where('id', $fixture['versionId'])->delete();
+            $owner->table('courses')->where('id', $fixture['courseId'])->delete();
+        } finally {
+            $owner->statement('SET CONSTRAINTS ALL IMMEDIATE');
+            foreach (array_reverse($tables) as $table) {
+                $owner->statement("ALTER TABLE {$table} ENABLE TRIGGER USER");
+            }
+            $owner->statement('SET CONSTRAINTS ALL DEFERRED');
+        }
+    });
+
+    $owner->table('users')->whereIn('id', [$fixture['platformId'], $fixture['learnerId'], $fixture['otherLearnerId'], $fixture['foreignLearnerId'], $fixture['adminId']])->delete();
+    $owner->table('tenants')->whereIn('id', [$fixture['tenantId'], $fixture['foreignTenantId']])->delete();
+}
+
+test('case study tables use command-specific RLS and evidence has no update or delete policy', function () {
+    foreach (['course_case_study_contents', 'course_case_study_scenes', 'course_case_study_options', 'course_case_study_submissions', 'course_case_study_decisions'] as $table) {
+        $relation = DB::selectOne('SELECT relrowsecurity FROM pg_class WHERE oid = ?::regclass', [$table]);
+        $commands = collect(DB::select("SELECT cmd FROM pg_policies WHERE schemaname = 'public' AND tablename = ?", [$table]))->pluck('cmd');
+
+        expect($relation->relrowsecurity)->toBeTrue()
+            ->and($commands)->not->toContain('ALL');
+    }
+
+    foreach (['course_case_study_submissions', 'course_case_study_decisions'] as $table) {
+        $commands = collect(DB::select("SELECT cmd FROM pg_policies WHERE schemaname = 'public' AND tablename = ?", [$table]))->pluck('cmd');
+        expect($commands)->toContain('SELECT', 'INSERT')
+            ->not->toContain('UPDATE', 'DELETE');
+    }
+});
+
+test('awareness app enforces authored and evidence isolation without super admin evidence bypass', function () {
+    $fixture = seedCommittedCourseCaseStudyRlsFixture();
+    $pdo = courseCaseStudyAppPdo();
+
+    try {
+        $role = $pdo->query('SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user')->fetch(PDO::FETCH_ASSOC);
+        expect($role['current_user'])->toBe('awareness_app')
+            ->and($role['rolsuper'])->toBeFalse()
+            ->and($role['rolbypassrls'])->toBeFalse();
+
+        courseCaseStudySetContext($pdo, (int) $fixture['learnerId'], UserRole::User->value, (string) $fixture['tenantId']);
+        expect((int) $pdo->query('SELECT count(*) FROM course_case_study_submissions')->fetchColumn())->toBe(1)
+            ->and((int) $pdo->query('SELECT count(*) FROM course_case_study_decisions')->fetchColumn())->toBe(1)
+            ->and((int) $pdo->query('SELECT count(*) FROM course_case_study_options')->fetchColumn())->toBe(0);
+        expect(fn () => $pdo->exec("UPDATE course_case_study_submissions SET score=100 WHERE id={$fixture['submissionId']}"))->toThrow(PDOException::class);
+        expect(fn () => $pdo->exec("DELETE FROM course_case_study_decisions WHERE id={$fixture['decisionId']}"))->toThrow(PDOException::class);
+
+        courseCaseStudySetContext($pdo, (int) $fixture['otherLearnerId'], UserRole::User->value, (string) $fixture['tenantId']);
+        expect((int) $pdo->query('SELECT count(*) FROM course_case_study_submissions')->fetchColumn())->toBe(0)
+            ->and((int) $pdo->query('SELECT count(*) FROM course_case_study_decisions')->fetchColumn())->toBe(0);
+
+        courseCaseStudySetContext($pdo, (int) $fixture['foreignLearnerId'], UserRole::User->value, (string) $fixture['foreignTenantId']);
+        expect((int) $pdo->query('SELECT count(*) FROM course_case_study_submissions')->fetchColumn())->toBe(0);
+
+        courseCaseStudySetContext($pdo, (int) $fixture['platformId'], UserRole::SuperAdmin->value, null);
+        expect((int) $pdo->query('SELECT count(*) FROM course_case_study_contents')->fetchColumn())->toBe(1)
+            ->and((int) $pdo->query('SELECT count(*) FROM course_case_study_submissions')->fetchColumn())->toBe(0);
+
+        $rejectPublished = function (string $sql) use ($pdo): void {
+            $pdo->beginTransaction();
+            try {
+                expect($pdo->exec($sql))->toBe(0);
+            } finally {
+                $pdo->rollBack();
+            }
+        };
+        $rejectPublished("UPDATE course_case_study_contents SET instructions='Dilarang' WHERE learning_item_id={$fixture['itemId']}");
+        $rejectPublished("DELETE FROM course_case_study_options WHERE id={$fixture['poorOptionId']}");
+        $rejectPublished("UPDATE course_case_study_scenes SET learning_item_id=learning_item_id+999 WHERE id={$fixture['sceneId']}");
+
+        $pdo->beginTransaction();
+        try {
+            $draftCourseId = (int) $pdo->query("INSERT INTO courses (code, created_by, created_at, updated_at) VALUES ('case-draft-".uniqid()."', {$fixture['platformId']}, now(), now()) RETURNING id")->fetchColumn();
+            $draftVersionId = (int) $pdo->query("INSERT INTO course_versions (course_id, version_number, state, title, learning_objectives, created_by, created_at, updated_at) VALUES ({$draftCourseId}, 1, 'draft', 'Draft Case', '[]', {$fixture['platformId']}, now(), now()) RETURNING id")->fetchColumn();
+            $draftModuleId = (int) $pdo->query("INSERT INTO course_modules (course_version_id, title, position, created_at, updated_at) VALUES ({$draftVersionId}, 'Module', 1, now(), now()) RETURNING id")->fetchColumn();
+            $draftItemId = (int) $pdo->query("INSERT INTO learning_items (course_module_id, type, title, position, is_required, created_at, updated_at) VALUES ({$draftModuleId}, 'case_study', 'Draft Case', 1, true, now(), now()) RETURNING id")->fetchColumn();
+            $pdo->exec("INSERT INTO course_case_study_contents (learning_item_id, instructions, created_at, updated_at) VALUES ({$draftItemId}, 'Instruksi', now(), now())");
+            $draftSceneId = (int) $pdo->query("INSERT INTO course_case_study_scenes (learning_item_id, position, situation, created_at, updated_at) VALUES ({$draftItemId}, 1, 'Situasi', now(), now()) RETURNING id")->fetchColumn();
+            $pdo->exec("INSERT INTO course_case_study_options (scene_id, position, option_text, quality, feedback, created_at, updated_at) VALUES ({$draftSceneId}, 1, 'A', 'best', 'Aman', now(), now()), ({$draftSceneId}, 2, 'B', 'poor', 'Tidak aman', now(), now())");
+            $pdo->exec('SET CONSTRAINTS ALL IMMEDIATE');
+            expect($pdo->exec("UPDATE course_case_study_contents SET instructions='Diperbarui' WHERE learning_item_id={$draftItemId}"))->toBe(1)
+                ->and($pdo->exec("DELETE FROM learning_items WHERE id={$draftItemId}"))->toBe(1);
+            $pdo->exec('SET CONSTRAINTS ALL IMMEDIATE');
+        } finally {
+            $pdo->rollBack();
+        }
+
+        courseCaseStudySetContext($pdo, (int) $fixture['learnerId'], UserRole::User->value, (string) $fixture['tenantId']);
+        expect(fn () => $pdo->exec("INSERT INTO course_case_study_submissions (tenant_id, user_id, course_assignment_id, course_version_id, learning_item_id, score, submitted_at, completed_at, created_at) VALUES ('{$fixture['tenantId']}', {$fixture['learnerId']}, {$fixture['assignmentId']}, {$fixture['versionId']}, {$fixture['itemId']}, 100, now(), now(), now())"))
+            ->toThrow(PDOException::class);
+    } finally {
+        cleanupCommittedCourseCaseStudyRlsFixture($fixture);
+    }
+});
