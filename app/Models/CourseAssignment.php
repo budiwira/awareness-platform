@@ -86,6 +86,12 @@ class CourseAssignment extends Model
         return $this->hasMany(CourseQuizAttemptGrant::class);
     }
 
+    /** @return HasMany<CourseCaseStudySubmission, $this> */
+    public function caseStudySubmissions(): HasMany
+    {
+        return $this->hasMany(CourseCaseStudySubmission::class);
+    }
+
     /** @return HasOne<CourseCertificate, $this> */
     public function certificate(): HasOne
     {

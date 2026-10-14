@@ -45,6 +45,18 @@ class LearningItem extends Model
         return $this->hasOne(QuizPlacement::class);
     }
 
+    /** @return HasOne<CourseCaseStudyContent, $this> */
+    public function caseStudyContent(): HasOne
+    {
+        return $this->hasOne(CourseCaseStudyContent::class);
+    }
+
+    /** @return HasMany<CourseCaseStudySubmission, $this> */
+    public function caseStudySubmissions(): HasMany
+    {
+        return $this->hasMany(CourseCaseStudySubmission::class);
+    }
+
     /** @return HasMany<CourseItemCompletion, $this> */
     public function completions(): HasMany
     {
