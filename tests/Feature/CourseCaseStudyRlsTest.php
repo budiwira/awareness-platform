@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
 
 function courseCaseStudyAppPdo(): PDO
 {
@@ -43,12 +44,12 @@ function seedCommittedCourseCaseStudyRlsFixture(): array
         $courseId = $owner->table('courses')->insertGetId(['code' => 'case-rls-'.uniqid(), 'created_by' => $platformId, 'created_at' => now(), 'updated_at' => now()]);
         $versionId = $owner->table('course_versions')->insertGetId(['course_id' => $courseId, 'version_number' => 1, 'state' => 'draft', 'title' => 'Case RLS', 'learning_objectives' => '[]', 'created_by' => $platformId, 'created_at' => now(), 'updated_at' => now()]);
         $moduleId = $owner->table('course_modules')->insertGetId(['course_version_id' => $versionId, 'title' => 'Module', 'position' => 1, 'created_at' => now(), 'updated_at' => now()]);
-        $itemId = $owner->table('learning_items')->insertGetId(['course_module_id' => $moduleId, 'type' => 'case_study', 'title' => 'Case', 'position' => 1, 'is_required' => true, 'estimated_duration_seconds' => 300, 'created_at' => now(), 'updated_at' => now()]);
+        $itemId = $owner->table('learning_items')->insertGetId(['course_module_id' => $moduleId, 'type' => 'case_study', 'title' => 'Case', 'position' => 1, 'is_required' => false, 'estimated_duration_seconds' => 300, 'created_at' => now(), 'updated_at' => now()]);
         $owner->table('course_case_study_contents')->insert(['learning_item_id' => $itemId, 'instructions' => 'Rahasia', 'created_at' => now(), 'updated_at' => now()]);
         $sceneId = $owner->table('course_case_study_scenes')->insertGetId(['learning_item_id' => $itemId, 'position' => 1, 'situation' => 'Situasi rahasia', 'created_at' => now(), 'updated_at' => now()]);
         $bestOptionId = $owner->table('course_case_study_options')->insertGetId(['scene_id' => $sceneId, 'position' => 1, 'option_text' => 'Terbaik', 'quality' => 'best', 'feedback' => 'Rahasia terbaik', 'created_at' => now(), 'updated_at' => now()]);
         $poorOptionId = $owner->table('course_case_study_options')->insertGetId(['scene_id' => $sceneId, 'position' => 2, 'option_text' => 'Buruk', 'quality' => 'poor', 'feedback' => 'Rahasia buruk', 'created_at' => now(), 'updated_at' => now()]);
-        $runtimeItemId = $owner->table('learning_items')->insertGetId(['course_module_id' => $moduleId, 'type' => 'case_study', 'title' => 'Case Runtime', 'position' => 2, 'is_required' => false, 'estimated_duration_seconds' => 300, 'created_at' => now(), 'updated_at' => now()]);
+        $runtimeItemId = $owner->table('learning_items')->insertGetId(['course_module_id' => $moduleId, 'type' => 'case_study', 'title' => 'Case Runtime', 'position' => 2, 'is_required' => true, 'estimated_duration_seconds' => 300, 'created_at' => now(), 'updated_at' => now()]);
         $owner->table('course_case_study_contents')->insert(['learning_item_id' => $runtimeItemId, 'instructions' => 'Runtime', 'created_at' => now(), 'updated_at' => now()]);
         $runtimeSceneId = $owner->table('course_case_study_scenes')->insertGetId(['learning_item_id' => $runtimeItemId, 'position' => 1, 'situation' => 'Situasi runtime', 'created_at' => now(), 'updated_at' => now()]);
         $runtimeBestOptionId = $owner->table('course_case_study_options')->insertGetId(['scene_id' => $runtimeSceneId, 'position' => 1, 'option_text' => 'Runtime terbaik', 'quality' => 'best', 'feedback' => 'Runtime aman', 'created_at' => now(), 'updated_at' => now()]);
@@ -70,15 +71,19 @@ function seedCommittedCourseCaseStudyRlsFixture(): array
 function cleanupCommittedCourseCaseStudyRlsFixture(array $fixture): void
 {
     $owner = DB::connection('pgsql_owner');
-    $tables = ['course_case_study_decisions', 'course_case_study_submissions', 'course_case_study_options', 'course_case_study_scenes', 'course_case_study_contents', 'learning_items', 'course_modules', 'course_versions'];
+    $tables = ['course_certificates', 'course_case_study_decisions', 'course_case_study_submissions', 'course_case_study_options', 'course_case_study_scenes', 'course_case_study_contents', 'learning_items', 'course_modules', 'course_versions'];
 
     $owner->transaction(function () use ($owner, $fixture, $tables): void {
+        $submissionIds = $owner->table('course_case_study_submissions')->where('course_assignment_id', $fixture['assignmentId'])->pluck('id');
         foreach ($tables as $table) {
             $owner->statement("ALTER TABLE {$table} DISABLE TRIGGER USER");
         }
         try {
-            $owner->table('course_case_study_decisions')->where('id', $fixture['decisionId'])->delete();
-            $owner->table('course_case_study_submissions')->where('id', $fixture['submissionId'])->delete();
+            $owner->table('audit_logs')->where('tenant_id', $fixture['tenantId'])->delete();
+            $owner->table('course_case_study_decisions')->whereIn('submission_id', $submissionIds)->delete();
+            $owner->table('course_case_study_submissions')->whereIn('id', $submissionIds)->delete();
+            $owner->table('course_item_completions')->where('course_assignment_id', $fixture['assignmentId'])->delete();
+            $owner->table('course_certificates')->where('course_assignment_id', $fixture['assignmentId'])->delete();
             $owner->table('course_assignments')->where('id', $fixture['assignmentId'])->delete();
             $owner->table('package_course')->where('course_id', $fixture['courseId'])->delete();
             $owner->table('course_case_study_options')->whereIn('scene_id', [$fixture['sceneId'], $fixture['runtimeSceneId']])->delete();
@@ -228,6 +233,94 @@ test('awareness app enforces authored and evidence isolation without super admin
         courseCaseStudySetContext($pdo, (int) $fixture['platformId'], UserRole::SuperAdmin->value, null);
         $assertRejected("INSERT INTO course_case_study_submissions (tenant_id, user_id, course_assignment_id, course_version_id, learning_item_id, score, submitted_at, completed_at, created_at) VALUES ('{$fixture['tenantId']}', {$fixture['learnerId']}, {$fixture['assignmentId']}, {$fixture['versionId']}, {$fixture['runtimeItemId']}, 100, now(), now(), now())");
     } finally {
+        cleanupCommittedCourseCaseStudyRlsFixture($fixture);
+    }
+});
+
+test('two genuinely concurrent Case Study submissions converge on one canonical result', function () {
+    $fixture = seedCommittedCourseCaseStudyRlsFixture();
+    $connection = config('database.connections.pgsql_owner');
+    $dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', $connection['host'], $connection['port'], $connection['database']);
+    $prefix = 'case-runtime-'.bin2hex(random_bytes(5));
+    $readyPaths = [sys_get_temp_dir()."/{$prefix}-a.ready", sys_get_temp_dir()."/{$prefix}-b.ready"];
+    $processes = [];
+    $locker = new PDO($dsn, $connection['username'], $connection['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $observer = new PDO($dsn, $connection['username'], $connection['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $decisions = json_encode([[
+        'scene_id' => (int) $fixture['runtimeSceneId'],
+        'selected_option_id' => (int) $fixture['runtimeBestOptionId'],
+    ]], JSON_THROW_ON_ERROR);
+
+    try {
+        $locker->beginTransaction();
+        $lock = $locker->prepare('SELECT id FROM course_assignments WHERE id = ? FOR UPDATE');
+        $lock->execute([$fixture['assignmentId']]);
+
+        foreach (['a', 'b'] as $index => $worker) {
+            $process = new Process([
+                PHP_BINARY,
+                base_path('tests/Support/course-case-study-concurrency-worker.php'),
+                (string) $fixture['learnerId'],
+                (string) $fixture['assignmentId'],
+                (string) $fixture['runtimeItemId'],
+                $decisions,
+                $readyPaths[$index],
+                "{$prefix}-{$worker}",
+            ], base_path(), timeout: 20);
+            $process->start();
+            $processes[] = $process;
+        }
+
+        $deadline = microtime(true) + 8;
+        do {
+            if (collect($readyPaths)->every(fn (string $path): bool => is_file($path))) {
+                break;
+            }
+            usleep(20_000);
+        } while (microtime(true) < $deadline);
+        expect(collect($readyPaths)->every(fn (string $path): bool => is_file($path)))->toBeTrue();
+
+        $blocked = 0;
+        do {
+            $query = $observer->prepare("SELECT count(*) FROM pg_stat_activity WHERE application_name LIKE ? AND state = 'active' AND wait_event_type = 'Lock'");
+            $query->execute(["{$prefix}-%"]);
+            $blocked = (int) $query->fetchColumn();
+            if ($blocked === 2) {
+                break;
+            }
+            usleep(20_000);
+        } while (microtime(true) < $deadline);
+        expect($blocked)->toBe(2);
+        $locker->commit();
+
+        $results = [];
+        foreach ($processes as $process) {
+            $process->wait();
+            expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+            $results[] = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        }
+
+        $owner = DB::connection('pgsql_owner');
+        expect(collect($results)->pluck('submission_id')->unique())->toHaveCount(1)
+            ->and($owner->table('course_case_study_submissions')->where('course_assignment_id', $fixture['assignmentId'])->where('learning_item_id', $fixture['runtimeItemId'])->count())->toBe(1)
+            ->and($owner->table('course_case_study_decisions')->whereIn('submission_id', $owner->table('course_case_study_submissions')->where('learning_item_id', $fixture['runtimeItemId'])->select('id'))->count())->toBe(1)
+            ->and($owner->table('course_item_completions')->where('course_assignment_id', $fixture['assignmentId'])->where('learning_item_id', $fixture['runtimeItemId'])->count())->toBe(1)
+            ->and($owner->table('course_certificates')->where('course_assignment_id', $fixture['assignmentId'])->count())->toBe(1)
+            ->and($owner->table('audit_logs')->where('action', 'course.case_study_submitted')->where('subject_id', (string) $results[0]['submission_id'])->count())->toBe(1);
+    } finally {
+        if ($locker->inTransaction()) {
+            $locker->rollBack();
+        }
+        foreach ($processes as $process) {
+            if ($process->isRunning()) {
+                $process->stop(1);
+            }
+        }
+        foreach ($readyPaths as $path) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
         cleanupCommittedCourseCaseStudyRlsFixture($fixture);
     }
 });
