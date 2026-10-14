@@ -82,6 +82,21 @@ test('authorized Platform Admin clones valid legacy definition with provenance a
         ->and(DB::table('audit_logs')->where('action', 'legacy.case_study_cloned')->where('subject_id', (string) $item->id)->count())->toBe(1);
 });
 
+test('Platform legacy clone endpoint resolves only validated source and target context', function () {
+    $actor = User::factory()->superAdmin()->create();
+    $target = legacyCloneTarget($actor);
+    $source = legacyCaseDefinition();
+
+    $this->actingAs($actor)->post(route('platform.courses.items.case-study.legacy-clone.store', [
+        $target['course'], $target['module']->id,
+    ]), ['source_case_study_id' => $source->id])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($target['module']->learningItems()->count())->toBe(1)
+        ->and(CourseContentImport::query()->count())->toBe(1);
+});
+
 test('legacy clone rejects invalid source definitions without normalization or partial destination', function (array $options, string $message) {
     $actor = User::factory()->superAdmin()->create();
     $target = legacyCloneTarget($actor);

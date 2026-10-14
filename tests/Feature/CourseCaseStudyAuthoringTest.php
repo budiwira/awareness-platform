@@ -93,6 +93,27 @@ test('Platform Admin authors an incomplete draft then manages a valid Case Study
         ->and(DB::table('audit_logs')->where('action', 'course.case_study_reordered')->count())->toBe(2);
 });
 
+test('Platform HTTP creates an atomic Case Study subtype and complete initial graph', function () {
+    $actor = User::factory()->superAdmin()->create();
+    $course = app(CourseDraftService::class)->createCourse($actor, 'Case HTTP');
+    $module = app(CourseAuthoringService::class)->createModule($actor, $course, ['title' => 'Modul HTTP']);
+
+    $this->actingAs($actor)->post(route('platform.courses.items.store', [$course, $module->id]), [
+        'type' => 'case_study',
+        'title' => 'Case HTTP',
+        'is_required' => true,
+        'estimated_duration_seconds' => 300,
+        'instructions' => 'Instruksi HTTP.',
+        'scenes' => [validCaseScene()],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $item = $module->learningItems()->sole();
+    expect($item->type)->toBe('case_study')
+        ->and($item->caseStudyContent)->not->toBeNull()
+        ->and($item->caseStudyContent->scenes)->toHaveCount(1)
+        ->and($item->caseStudyContent->scenes[0]->options)->toHaveCount(2);
+});
+
 test('Case Study graph commands reject invalid outcomes and foreign child IDs with controlled errors', function () {
     $base = authoredCaseStudyDraft();
     $service = app(CourseCaseStudyAuthoringService::class);
