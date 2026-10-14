@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\ArticleContent;
+use App\Models\CourseCaseStudyContent;
+use App\Models\CourseCaseStudyOption;
+use App\Models\CourseCaseStudyScene;
 use App\Models\CourseVersion;
 use App\Models\LearningItem;
 use App\Models\MediaAsset;
@@ -90,17 +93,26 @@ class CourseReadinessService
      */
     private function assessItem(CourseVersion $version, LearningItem $item, array &$errors, array &$warnings): void
     {
+        if (trim((string) $item->title) === '') {
+            $this->add($errors, 'item.title_required', 'Judul Learning Item wajib diisi.', ['learning_item_id' => $item->id]);
+        }
+        if ($item->type === 'case_study' && ($item->estimated_duration_seconds === null || $item->estimated_duration_seconds <= 0)) {
+            $this->add($errors, 'case_study.duration_required', 'Estimasi durasi Case Study wajib lebih dari nol.', ['learning_item_id' => $item->id]);
+        }
+
         $articleCount = ArticleContent::query()->whereKey($item->id)->count();
         $videoCount = VideoContent::query()->whereKey($item->id)->count();
         $quizCount = QuizPlacement::query()->whereKey($item->id)->count();
+        $caseStudyCount = CourseCaseStudyContent::query()->whereKey($item->id)->count();
         $expectedCount = match ($item->type) {
             'article' => $articleCount,
             'video' => $videoCount,
             'quiz' => $quizCount,
+            'case_study' => $caseStudyCount,
             default => 0,
         };
 
-        if ($articleCount + $videoCount + $quizCount !== 1 || $expectedCount !== 1) {
+        if ($articleCount + $videoCount + $quizCount + $caseStudyCount !== 1 || $expectedCount !== 1) {
             $this->add($errors, 'item.subtype_invalid', 'Learning Item wajib memiliki tepat satu subtype yang sesuai.', ['learning_item_id' => $item->id]);
 
             return;
@@ -110,8 +122,63 @@ class CourseReadinessService
             'article' => $this->assessArticle($version, $item, $errors),
             'video' => $this->assessVideo($version, $item, $errors, $warnings),
             'quiz' => $this->assessQuiz($version, $item, $errors),
-            default => null,
+            'case_study' => $this->assessCaseStudy($version, $item, $errors),
+            default => $this->add($errors, 'item.type_unsupported', 'Tipe Learning Item tidak didukung.', ['learning_item_id' => $item->id]),
         };
+    }
+
+    /** @param list<array{code: string, message: string, context: array<string, int>}> $errors */
+    private function assessCaseStudy(CourseVersion $version, LearningItem $item, array &$errors): void
+    {
+        $content = CourseCaseStudyContent::query()->findOrFail($item->id);
+        if ($content->instructions !== null && trim($content->instructions) === '') {
+            $this->add($errors, 'case_study.instructions_invalid', 'Instruksi Case Study harus null atau berisi teks.', ['learning_item_id' => $item->id]);
+        }
+
+        $ownedByVersion = $item->courseModule()->where('course_version_id', $version->id)->exists();
+        if (! $ownedByVersion) {
+            $this->add($errors, 'case_study.owner_invalid', 'Case Study wajib dimiliki oleh versi Course yang sama.', ['learning_item_id' => $item->id]);
+        }
+
+        $scenes = CourseCaseStudyScene::query()->where('learning_item_id', $item->id)->orderBy('position')->get();
+        if ($scenes->isEmpty()) {
+            $this->add($errors, 'case_study.scene_required', 'Case Study wajib memiliki sedikitnya satu adegan.', ['learning_item_id' => $item->id]);
+
+            return;
+        }
+        if ($scenes->pluck('position')->all() !== range(1, $scenes->count())) {
+            $this->add($errors, 'case_study.scene_positions_invalid', 'Urutan adegan Case Study harus berurutan mulai dari 1.', ['learning_item_id' => $item->id]);
+        }
+
+        foreach ($scenes as $scene) {
+            if (trim((string) $scene->situation) === '') {
+                $this->add($errors, 'case_study.situation_required', 'Situasi adegan Case Study wajib diisi.', ['learning_item_id' => $item->id, 'scene_id' => $scene->id]);
+            }
+            $options = CourseCaseStudyOption::query()->where('scene_id', $scene->id)->orderBy('position')->get();
+            if ($options->count() < 2 || $options->count() > 4) {
+                $this->add($errors, 'case_study.option_count_invalid', 'Setiap adegan Case Study wajib memiliki 2 sampai 4 opsi.', ['learning_item_id' => $item->id, 'scene_id' => $scene->id]);
+            }
+            if ($options->isNotEmpty() && $options->pluck('position')->all() !== range(1, $options->count())) {
+                $this->add($errors, 'case_study.option_positions_invalid', 'Urutan opsi Case Study harus berurutan mulai dari 1.', ['learning_item_id' => $item->id, 'scene_id' => $scene->id]);
+            }
+            if ($options->where('quality', 'best')->count() !== 1) {
+                $this->add($errors, 'case_study.best_option_invalid', 'Setiap adegan Case Study wajib memiliki tepat satu opsi best.', ['learning_item_id' => $item->id, 'scene_id' => $scene->id]);
+            }
+            if ($options->where('quality', '!=', 'best')->isEmpty()) {
+                $this->add($errors, 'case_study.non_best_option_required', 'Setiap adegan Case Study wajib memiliki sedikitnya satu opsi non-best.', ['learning_item_id' => $item->id, 'scene_id' => $scene->id]);
+            }
+            foreach ($options as $option) {
+                if (trim((string) $option->option_text) === '') {
+                    $this->add($errors, 'case_study.option_text_required', 'Teks opsi Case Study wajib diisi.', ['learning_item_id' => $item->id, 'scene_id' => $scene->id, 'option_id' => $option->id]);
+                }
+                if (trim((string) $option->feedback) === '') {
+                    $this->add($errors, 'case_study.feedback_required', 'Umpan balik opsi Case Study wajib diisi.', ['learning_item_id' => $item->id, 'scene_id' => $scene->id, 'option_id' => $option->id]);
+                }
+                if (! in_array($option->quality, ['best', 'acceptable', 'poor'], true)) {
+                    $this->add($errors, 'case_study.quality_invalid', 'Kualitas opsi Case Study tidak valid.', ['learning_item_id' => $item->id, 'scene_id' => $scene->id, 'option_id' => $option->id]);
+                }
+            }
+        }
     }
 
     /** @param list<array{code: string, message: string, context: array<string, int>}> $errors */

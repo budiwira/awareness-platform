@@ -2,10 +2,15 @@
 
 use App\Enums\UserRole;
 use App\Models\CourseCaseStudyOption;
+use App\Models\CourseModule;
+use App\Models\LearningItem;
 use App\Models\User;
+use App\Services\CourseAuthoringReadModel;
 use App\Services\CourseAuthoringService;
 use App\Services\CourseCaseStudyAuthoringService;
 use App\Services\CourseDraftService;
+use App\Services\CoursePublicationService;
+use App\Services\CourseReadinessService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -142,4 +147,134 @@ test('published Case Study rejects update delete and reorder without leaking a d
         ->assertSessionHasErrors('version_id');
 
     expect($scene->fresh()->situation)->not->toBe('Mutasi');
+});
+
+test('Case Study readiness distinguishes incomplete drafts from publication-ready graphs', function () {
+    $base = authoredCaseStudyDraft();
+    $readiness = app(CourseReadinessService::class);
+    $incomplete = $readiness->assess($base['actor'], $base['course']->currentDraftVersion);
+
+    expect(array_column($incomplete['blocking_errors'], 'code'))->toContain('case_study.scene_required')
+        ->and($base['item']->fresh())->not->toBeNull();
+
+    app(CourseCaseStudyAuthoringService::class)->createScene(
+        $base['actor'], $base['course'], $base['module']->id, $base['item']->id, validCaseScene(),
+    );
+    $ready = $readiness->assess($base['actor'], $base['course']->currentDraftVersion);
+
+    expect($ready['ready'])->toBeTrue();
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+    DB::statement('SET CONSTRAINTS ALL DEFERRED');
+    $published = app(CoursePublicationService::class)->publish($base['actor'], $base['course'], $base['course']->currentDraftVersion);
+    expect($published->state)->toBe('published');
+});
+
+test('Case Study readiness reports scene and option graph defects with item-level context', function () {
+    $base = authoredCaseStudyDraft();
+    $service = app(CourseCaseStudyAuthoringService::class);
+    $sceneOne = $service->createScene($base['actor'], $base['course'], $base['module']->id, $base['item']->id, validCaseScene());
+    $sceneTwo = $service->createScene($base['actor'], $base['course'], $base['module']->id, $base['item']->id, validCaseScene('Situasi kedua'));
+    $readiness = app(CourseReadinessService::class);
+
+    $sceneTwo->update(['position' => 3]);
+    expect(array_column($readiness->assess($base['actor'], $base['course']->currentDraftVersion)['blocking_errors'], 'code'))
+        ->toContain('case_study.scene_positions_invalid');
+    $sceneTwo->update(['position' => 2]);
+
+    $options = $sceneOne->options;
+    $options[1]->update(['position' => 3]);
+    expect(array_column($readiness->assess($base['actor'], $base['course']->currentDraftVersion)['blocking_errors'], 'code'))
+        ->toContain('case_study.option_positions_invalid');
+    $options[1]->update(['position' => 2]);
+
+    $options[0]->update(['quality' => 'poor']);
+    expect(array_column($readiness->assess($base['actor'], $base['course']->currentDraftVersion)['blocking_errors'], 'code'))
+        ->toContain('case_study.best_option_invalid');
+    $options[0]->update(['quality' => 'best']);
+
+    $options[1]->update(['quality' => 'best']);
+    $codes = array_column($readiness->assess($base['actor'], $base['course']->currentDraftVersion)['blocking_errors'], 'code');
+    expect($codes)->toContain('case_study.best_option_invalid', 'case_study.non_best_option_required');
+    $options[1]->update(['quality' => 'poor']);
+
+    CourseCaseStudyOption::query()->whereKey($options[1]->id)->delete();
+    expect(array_column($readiness->assess($base['actor'], $base['course']->currentDraftVersion)['blocking_errors'], 'code'))
+        ->toContain('case_study.option_count_invalid');
+    CourseCaseStudyOption::query()->forceCreate([
+        'scene_id' => $sceneOne->id, 'position' => 2, 'option_text' => 'Pulihkan', 'quality' => 'poor', 'feedback' => 'Pulih',
+    ]);
+
+    expect($readiness->assess($base['actor'], $base['course']->currentDraftVersion)['ready'])->toBeTrue();
+});
+
+test('authoring projection contains Case Study answer metadata only behind Platform Course authorization', function () {
+    $base = authoredCaseStudyDraft();
+    app(CourseCaseStudyAuthoringService::class)->createScene(
+        $base['actor'], $base['course'], $base['module']->id, $base['item']->id, validCaseScene(),
+    );
+
+    $projection = app(CourseAuthoringReadModel::class)->curriculum(
+        $base['actor'], $base['course'], $base['course']->currentDraftVersion,
+    );
+    $case = $projection['modules'][0]['items'][0]['case_study'];
+    expect($case['scenes'][0]['options'][0])
+        ->toMatchArray(['quality' => 'best', 'feedback' => 'Tepat dan aman.']);
+
+    $learner = User::factory()->create(['role' => UserRole::User]);
+    expect(fn () => app(CourseAuthoringReadModel::class)->curriculum($learner, $base['course'], $base['course']->currentDraftVersion))
+        ->toThrow(AuthorizationException::class);
+
+    $learnerCaseRoutes = collect(app('router')->getRoutes()->getRoutes())
+        ->filter(fn ($route): bool => str_contains($route->uri(), 'case-study') && str_starts_with((string) $route->getName(), 'user.'));
+    expect($learnerCaseRoutes)->toBeEmpty();
+});
+
+test('published CourseVersion deep clone preserves all four authored subtype definitions with new IDs', function () {
+    $base = authoredCaseStudyDraft();
+    $authoring = app(CourseAuthoringService::class);
+    app(CourseCaseStudyAuthoringService::class)->createScene(
+        $base['actor'], $base['course'], $base['module']->id, $base['item']->id, validCaseScene(),
+    );
+    $article = $authoring->createLearningItem($base['actor'], $base['course'], $base['module']->id, [
+        'type' => 'article', 'title' => 'Artikel', 'is_required' => false, 'estimated_duration_seconds' => 60,
+        'content_html' => '<p>Konten artikel.</p>',
+    ]);
+    $video = $authoring->createLearningItem($base['actor'], $base['course'], $base['module']->id, [
+        'type' => 'video', 'title' => 'Video', 'is_required' => false, 'estimated_duration_seconds' => 60,
+        'source_type' => 'youtube', 'external_video_id' => 'AbCdEf123', 'duration_seconds' => 60,
+    ]);
+    $quiz = $authoring->createLearningItem($base['actor'], $base['course'], $base['module']->id, [
+        'type' => 'quiz', 'title' => 'Quiz', 'is_required' => false, 'estimated_duration_seconds' => 60,
+        'purpose' => 'knowledge_check', 'base_attempt_limit' => 1, 'passing_score' => 70,
+    ]);
+    $authoring->createQuestion($base['actor'], $base['course'], $base['module']->id, $quiz->id, [
+        'question' => 'Apa tindakan aman?', 'options' => ['A', 'B'], 'correct_index' => 0, 'explanation' => 'A benar.',
+    ]);
+
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+    DB::statement('SET CONSTRAINTS ALL DEFERRED');
+    $source = app(CoursePublicationService::class)->publish($base['actor'], $base['course'], $base['course']->currentDraftVersion);
+    $draft = app(CourseDraftService::class)->getOrCreateDraft($base['actor'], $base['course']->fresh());
+    $items = LearningItem::query()->whereIn('course_module_id', CourseModule::query()->select('id')->where('course_version_id', $draft->id))->orderBy('position')->get();
+    $clonedCase = $items->firstWhere('type', 'case_study');
+    $sourceCase = $base['item']->fresh('caseStudyContent.scenes.options');
+    $clonedCase->load('caseStudyContent.scenes.options');
+
+    expect($items->pluck('type')->all())->toBe(['case_study', 'article', 'video', 'quiz'])
+        ->and($clonedCase->id)->not->toBe($sourceCase->id)
+        ->and($clonedCase->caseStudyContent->instructions)->toBe($sourceCase->caseStudyContent->instructions)
+        ->and($clonedCase->caseStudyContent->scenes[0]->id)->not->toBe($sourceCase->caseStudyContent->scenes[0]->id)
+        ->and($clonedCase->caseStudyContent->scenes[0]->options[0]->id)->not->toBe($sourceCase->caseStudyContent->scenes[0]->options[0]->id)
+        ->and($clonedCase->caseStudyContent->scenes[0]->options->pluck('quality')->all())->toBe(['best', 'poor'])
+        ->and($article->fresh()->articleContent->content_html)->toBe('<p>Konten artikel.</p>')
+        ->and($video->fresh()->videoContent->external_video_id)->toBe('AbCdEf123')
+        ->and($quiz->fresh()->quizPlacement->quiz->questions)->toHaveCount(1)
+        ->and($source->state)->toBe('published')
+        ->and($clonedCase->caseStudySubmissions()->count())->toBe(0);
+
+    app(CourseCaseStudyAuthoringService::class)->updateContent($base['actor'], $base['course']->fresh(), $draft->modules()->first()->id, $clonedCase->id, [
+        'title' => 'Draf dapat diedit', 'is_required' => true, 'estimated_duration_seconds' => 700, 'instructions' => 'Instruksi draf.',
+    ]);
+    expect($clonedCase->fresh()->title)->toBe('Draf dapat diedit')
+        ->and($sourceCase->fresh()->title)->toBe('Respons Phishing');
 });

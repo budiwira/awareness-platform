@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\ArticleContent;
 use App\Models\Course;
+use App\Models\CourseCaseStudyContent;
+use App\Models\CourseCaseStudyOption;
+use App\Models\CourseCaseStudyScene;
 use App\Models\CourseModule;
 use App\Models\CourseVersion;
 use App\Models\LearningItem;
@@ -206,6 +209,7 @@ class CourseDraftService
                     'article' => $this->cloneArticle($sourceItem, $item, $assetIds),
                     'video' => $this->cloneVideo($sourceItem, $item, $assetIds),
                     'quiz' => $this->cloneQuiz($sourceItem, $item, $draft),
+                    'case_study' => $this->cloneCaseStudy($sourceItem, $item),
                     default => throw new RuntimeException('Unsupported Learning Item type encountered during clone.'),
                 };
             }
@@ -393,6 +397,32 @@ class CourseDraftService
             'base_attempt_limit' => $placement->base_attempt_limit,
             'learner_instructions' => $placement->learner_instructions,
         ]);
+    }
+
+    private function cloneCaseStudy(LearningItem $sourceItem, LearningItem $item): void
+    {
+        $source = CourseCaseStudyContent::query()->findOrFail($sourceItem->id);
+        CourseCaseStudyContent::query()->forceCreate([
+            'learning_item_id' => $item->id,
+            'instructions' => $source->instructions,
+        ]);
+
+        foreach (CourseCaseStudyScene::query()->where('learning_item_id', $sourceItem->id)->orderBy('position')->get() as $sourceScene) {
+            $scene = CourseCaseStudyScene::query()->forceCreate([
+                'learning_item_id' => $item->id,
+                'position' => $sourceScene->position,
+                'situation' => $sourceScene->situation,
+            ]);
+            foreach (CourseCaseStudyOption::query()->where('scene_id', $sourceScene->id)->orderBy('position')->get() as $sourceOption) {
+                CourseCaseStudyOption::query()->forceCreate([
+                    'scene_id' => $scene->id,
+                    'position' => $sourceOption->position,
+                    'option_text' => $sourceOption->option_text,
+                    'quality' => $sourceOption->quality,
+                    'feedback' => $sourceOption->feedback,
+                ]);
+            }
+        }
     }
 
     /** @param array<int, int> $assetIds */

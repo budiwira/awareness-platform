@@ -106,6 +106,9 @@ class CourseAuthoringReadModel
             'modules.learningItems.quizPlacement:learning_item_id,quiz_id,purpose,base_attempt_limit,learner_instructions',
             'modules.learningItems.quizPlacement.quiz:id,course_version_id,title,passing_score,duration_minutes,is_active',
             'modules.learningItems.quizPlacement.quiz.questions:id,quiz_id,position,question,options,correct_index,explanation',
+            'modules.learningItems.caseStudyContent:learning_item_id,instructions',
+            'modules.learningItems.caseStudyContent.scenes:id,learning_item_id,position,situation',
+            'modules.learningItems.caseStudyContent.scenes.options:id,scene_id,position,option_text,quality,feedback',
         ]);
 
         return [
@@ -171,6 +174,21 @@ class CourseAuthoringReadModel
                             'options' => $question->options,
                             'correct_index' => $question->correct_index,
                             'explanation' => $question->explanation,
+                        ])->all(),
+                    ],
+                    'case_study' => $item->caseStudyContent === null ? null : [
+                        'instructions' => $item->caseStudyContent->instructions,
+                        'scenes' => $item->caseStudyContent->scenes->map(fn ($scene): array => [
+                            'id' => $scene->id,
+                            'position' => $scene->position,
+                            'situation' => $scene->situation,
+                            'options' => $scene->options->map(fn ($option): array => [
+                                'id' => $option->id,
+                                'position' => $option->position,
+                                'option_text' => $option->option_text,
+                                'quality' => $option->quality,
+                                'feedback' => $option->feedback,
+                            ])->all(),
                         ])->all(),
                     ],
                 ])->all(),

@@ -77,7 +77,8 @@ class CoursePublicationService
     {
         DB::statement(<<<'SQL'
             LOCK TABLE course_modules, learning_items, article_contents, media_assets,
-                video_contents, video_caption_tracks, quizzes, quiz_questions, quiz_placements
+                video_contents, video_caption_tracks, quizzes, quiz_questions, quiz_placements,
+                course_case_study_contents, course_case_study_scenes, course_case_study_options
             IN SHARE MODE
         SQL);
 
@@ -103,5 +104,8 @@ class CoursePublicationService
         DB::table('video_caption_tracks')->whereIn('video_learning_item_id', $itemIds)->orderBy('id')->lockForUpdate()->get();
         DB::table('quiz_questions')->whereIn('quiz_id', $quizIds)->orderBy('id')->lockForUpdate()->get();
         DB::table('quiz_placements')->whereIn('learning_item_id', $itemIds)->orderBy('learning_item_id')->lockForUpdate()->get();
+        DB::table('course_case_study_contents')->whereIn('learning_item_id', $itemIds)->orderBy('learning_item_id')->lockForUpdate()->get();
+        $sceneIds = DB::table('course_case_study_scenes')->whereIn('learning_item_id', $itemIds)->orderBy('id')->lockForUpdate()->pluck('id');
+        DB::table('course_case_study_options')->whereIn('scene_id', $sceneIds)->orderBy('id')->lockForUpdate()->get();
     }
 }
