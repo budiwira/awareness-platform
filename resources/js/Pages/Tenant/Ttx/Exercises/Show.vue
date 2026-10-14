@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import TabletopNav from '@/Components/TabletopNav.vue';
 
 const props = defineProps({ exercise: Object, users: Array, phases: Object });
 
@@ -58,9 +59,10 @@ const hasAar = computed(() => {
     <Head :title="exercise.title" />
 
     <AppLayout :title="exercise.title">
+        <TabletopNav />
         <div class="mb-6">
-            <Link :href="route('tenant.ttx.sessions.index')" class="inline-flex min-h-[44px] items-center text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="color: var(--brand-contrast);">
-                Kembali ke Tabletop Sessions
+            <Link :href="route('tenant.ttx.exercises.index')" class="inline-flex min-h-[44px] items-center text-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" style="color: var(--brand-contrast);">
+                Kembali ke daftar Exercise
             </Link>
         </div>
 
@@ -74,9 +76,10 @@ const hasAar = computed(() => {
                     <p class="mt-1 text-sm" style="color: var(--muted);">Data konfigurasi dan histori tetap tersedia. Jalankan latihan aktif melalui runtime Tabletop Sessions.</p>
                 </div>
             </div>
-            <Link :href="route('tenant.ttx.sessions.index')" class="btn btn-primary shrink-0">
-                Buka Tabletop Sessions
-            </Link>
+            <div class="flex flex-wrap gap-2">
+                <Link :href="route('tenant.ttx.index')" class="btn btn-secondary min-h-[44px]">Pastikan Playbook</Link>
+                <Link :href="route('tenant.ttx.sessions.index')" class="btn btn-primary min-h-[44px]">Buat Session</Link>
+            </div>
         </div>
 
         <!-- HERO -->

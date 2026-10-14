@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import TabletopNav from '@/Components/TabletopNav.vue';
 
 defineProps({ playbook: Object });
 </script>
@@ -9,6 +10,7 @@ defineProps({ playbook: Object });
     <Head :title="`Playbook: ${playbook.title}`" />
 
     <AppLayout :title="playbook.title">
+        <TabletopNav />
         <div class="mb-6">
             <Link :href="route('tenant.ttx.index')" class="text-sm chip-brand transition-colors inline-flex items-center gap-1" style="--hover-color: var(--brand-strong)" @mouseenter="$event.currentTarget.style.color = 'var(--brand-strong)'" @mouseleave="$event.currentTarget.style.color = ''">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

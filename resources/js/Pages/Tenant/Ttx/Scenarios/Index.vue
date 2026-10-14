@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
+import TabletopNav from '@/Components/TabletopNav.vue';
 
 const props = defineProps({ scenarios: { type: Array, default: () => [] }, capabilities: { type: Array, default: () => [] } });
 const page = usePage();
@@ -33,6 +34,7 @@ function refresh() {
     <Head title="Katalog Skenario Tabletop" />
     <AppLayout title="Katalog Skenario Tabletop">
         <main class="fade-in space-y-6">
+            <TabletopNav />
             <header class="card flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
                 <div>
                     <p class="text-sm font-semibold uppercase tracking-wide" style="color: var(--brand-contrast)">Katalog Skenario</p>

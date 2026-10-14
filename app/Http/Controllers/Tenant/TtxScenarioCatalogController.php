@@ -46,7 +46,7 @@ class TtxScenarioCatalogController extends Controller
         abort_unless($template->status === 'published', 404);
         $exercise = $catalog->instantiate($request->user(), $template);
 
-        return redirect()->route('tenant.ttx.exercises.show', $exercise)->with('success', 'Exercise dari katalog dibuat. Pilih Playbook tenant saat menyiapkan sesi.');
+        return redirect()->route('tenant.ttx.exercises.show', $exercise)->with('success', 'Exercise organisasi berhasil dibuat dan kini tersedia untuk Session. Pastikan Playbook aktif tersedia sebelum membuat Session.');
     }
 
     private function authorizeTenant(Request $request): void

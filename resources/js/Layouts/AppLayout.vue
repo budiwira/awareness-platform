@@ -177,7 +177,7 @@ const menus = computed(() => {
             ]},
             { section: 'Simulasi', items: [
                 { label: 'Phishing', route: 'tenant.phishing.index', locked: !entitlements?.features?.includes('phishing') },
-                { label: 'Tabletop — Sessions', route: 'tenant.ttx.sessions.index', locked: !entitlements?.features?.includes('ttx') },
+                { label: 'Tabletop', route: 'tenant.ttx.sessions.index', activePrefix: '/tenant/ttx', locked: !entitlements?.features?.includes('ttx') },
             ]},
             { section: 'Analitik', items: [
                 { label: 'Laporan', route: 'tenant.reports' },
@@ -216,19 +216,23 @@ const itemPath = (item) => route(item.route).replace(/^https?:\/\/[^/]+/, '');
 const isActive = (item) => {
     if (!item.route) return false;
     const path = itemPath(item);
-    const matches = currentPath.value === path || currentPath.value.startsWith(path + '/');
+    const matches = item.activePrefix
+        ? currentPath.value === item.activePrefix || currentPath.value.startsWith(item.activePrefix + '/')
+        : currentPath.value === path || currentPath.value.startsWith(path + '/');
     if (!matches) return false;
 
     // Longest-prefix wins: hitung semua item yang cocok, aktifkan yang path-nya terpanjang
     const allMatches = menus.value.flatMap(g => g.items).filter(it => {
         if (!it.route) return false;
-        const p = itemPath(it);
+        const p = it.activePrefix ?? itemPath(it);
         return currentPath.value === p || currentPath.value.startsWith(p + '/');
     });
 
     if (allMatches.length === 0) return false;
     const longest = allMatches.reduce((max, it) => {
-        return itemPath(it).length > itemPath(max).length ? it : max;
+        const candidatePath = it.activePrefix ?? itemPath(it);
+        const maximumPath = max.activePrefix ?? itemPath(max);
+        return candidatePath.length > maximumPath.length ? it : max;
     });
 
     return item.route === longest.route;

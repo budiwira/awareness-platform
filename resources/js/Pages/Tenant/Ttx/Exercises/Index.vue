@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import EmptyState from '@/Components/EmptyState.vue';
+import TabletopNav from '@/Components/TabletopNav.vue';
 
 defineProps({ exercises: Array, playbooks: Array, runbooks: Array, phases: Object });
 
@@ -29,6 +31,7 @@ const phaseBadge = (p) => ({
     <Head title="Simulasi TTX" />
 
     <AppLayout title="Simulasi Tabletop Exercise">
+        <TabletopNav />
         <div class="flex items-center justify-between mb-6">
             <p class="text-sm t-muted">Rencanakan & kelola simulasi tabletop berdasarkan playbook & runbook.</p>
             <div class="flex flex-wrap gap-2">
@@ -95,8 +98,12 @@ const phaseBadge = (p) => ({
                     <div>Tim: {{ ex.teams?.length ?? 0 }}</div>
                 </div>
             </Link>
-            <div v-if="exercises.length === 0" class="col-span-2 card p-8 text-center t-muted text-sm">
-                Belum ada exercise.
+            <div v-if="exercises.length === 0" class="col-span-2 card">
+                <EmptyState title="Belum ada Exercise" message="Pilih skenario terbit dari Katalog Skenario untuk membuat Exercise organisasi yang siap digunakan saat membuat Session.">
+                    <template #action>
+                        <Link :href="route('tenant.ttx.scenarios.index')" class="btn btn-primary min-h-[44px]">Lihat Katalog Skenario</Link>
+                    </template>
+                </EmptyState>
             </div>
         </div>
     </AppLayout>

@@ -15,5 +15,8 @@ defineProps({
         </slot>
         <h3 v-if="title" class="mb-1 font-semibold" style="color: var(--ink)">{{ title }}</h3>
         <p style="color: var(--ink)">{{ message }}</p>
+        <div v-if="$slots.action" class="mt-5 flex flex-wrap justify-center gap-2">
+            <slot name="action" />
+        </div>
     </div>
 </template>
