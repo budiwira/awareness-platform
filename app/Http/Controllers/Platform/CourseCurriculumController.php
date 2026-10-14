@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Platform\Course\CloneLegacyCaseStudyRequest;
 use App\Http\Requests\Platform\Course\ReorderCourseCaseStudyChildrenRequest;
 use App\Http\Requests\Platform\Course\ReorderCourseModulesRequest;
 use App\Http\Requests\Platform\Course\ReorderCourseQuizQuestionsRequest;
@@ -20,12 +21,14 @@ use App\Http\Requests\Platform\Course\UpdateCourseQuizQuestionRequest;
 use App\Http\Requests\Platform\Course\UpdateCourseQuizRequest;
 use App\Http\Requests\Platform\Course\UpdateVideoItemRequest;
 use App\Http\Requests\Platform\Course\UpsertCourseCaseStudyOptionRequest;
+use App\Models\CaseStudy;
 use App\Models\Course;
 use App\Models\CourseVersion;
 use App\Services\CourseAuthoringReadModel;
 use App\Services\CourseAuthoringService;
 use App\Services\CourseCaseStudyAuthoringService;
 use App\Services\CurriculumOrderingService;
+use App\Services\LegacyCaseStudyCloneService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -39,6 +42,7 @@ class CourseCurriculumController extends Controller
         private readonly CourseCaseStudyAuthoringService $caseStudies,
         private readonly CurriculumOrderingService $ordering,
         private readonly CourseAuthoringReadModel $readModels,
+        private readonly LegacyCaseStudyCloneService $legacyCaseStudies,
     ) {}
 
     public function show(Request $request, Course $course): Response
@@ -88,6 +92,14 @@ class CourseCurriculumController extends Controller
         $this->authoring->createLearningItem($request->user(), $course, $module, $request->validated());
 
         return $this->back('Learning Item berhasil ditambahkan.');
+    }
+
+    public function cloneLegacyCaseStudy(CloneLegacyCaseStudyRequest $request, Course $course, int $module): RedirectResponse
+    {
+        $source = CaseStudy::query()->findOrFail($request->integer('source_case_study_id'));
+        $this->legacyCaseStudies->clone($request->user(), $source, $course, $module);
+
+        return $this->back('Case Study legacy berhasil di-clone ke draf Course.');
     }
 
     public function updateArticle(UpdateArticleItemRequest $request, Course $course, int $module, int $item): RedirectResponse

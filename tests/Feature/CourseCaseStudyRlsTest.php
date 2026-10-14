@@ -93,7 +93,7 @@ function cleanupCommittedCourseCaseStudyRlsFixture(array $fixture): void
 }
 
 test('case study tables use command-specific RLS and evidence has no update or delete policy', function () {
-    foreach (['course_case_study_contents', 'course_case_study_scenes', 'course_case_study_options', 'course_case_study_submissions', 'course_case_study_decisions'] as $table) {
+    foreach (['course_case_study_contents', 'course_case_study_scenes', 'course_case_study_options', 'course_case_study_submissions', 'course_case_study_decisions', 'course_content_imports'] as $table) {
         $relation = DB::selectOne('SELECT relrowsecurity FROM pg_class WHERE oid = ?::regclass', [$table]);
         $commands = collect(DB::select("SELECT cmd FROM pg_policies WHERE schemaname = 'public' AND tablename = ?", [$table]))->pluck('cmd');
 
@@ -161,6 +161,32 @@ test('awareness app enforces authored and evidence isolation without super admin
             expect($pdo->exec("UPDATE course_case_study_contents SET instructions='Diperbarui' WHERE learning_item_id={$draftItemId}"))->toBe(1)
                 ->and($pdo->exec("DELETE FROM learning_items WHERE id={$draftItemId}"))->toBe(1);
             $pdo->exec('SET CONSTRAINTS ALL IMMEDIATE');
+        } finally {
+            $pdo->rollBack();
+        }
+
+        courseCaseStudySetContext($pdo, (int) $fixture['platformId'], UserRole::SuperAdmin->value, null);
+        $pdo->beginTransaction();
+        try {
+            $importCourseId = (int) $pdo->query("INSERT INTO courses (code, created_by, created_at, updated_at) VALUES ('case-import-".uniqid()."', {$fixture['platformId']}, now(), now()) RETURNING id")->fetchColumn();
+            $importVersionId = (int) $pdo->query("INSERT INTO course_versions (course_id, version_number, state, title, learning_objectives, created_by, created_at, updated_at) VALUES ({$importCourseId}, 1, 'draft', 'Import Case', '[]', {$fixture['platformId']}, now(), now()) RETURNING id")->fetchColumn();
+            $importModuleId = (int) $pdo->query("INSERT INTO course_modules (course_version_id, title, position, created_at, updated_at) VALUES ({$importVersionId}, 'Module', 1, now(), now()) RETURNING id")->fetchColumn();
+            $importItemId = (int) $pdo->query("INSERT INTO learning_items (course_module_id, type, title, position, is_required, created_at, updated_at) VALUES ({$importModuleId}, 'case_study', 'Imported Case', 1, true, now(), now()) RETURNING id")->fetchColumn();
+            $pdo->exec("INSERT INTO course_case_study_contents (learning_item_id, instructions, created_at, updated_at) VALUES ({$importItemId}, 'Instruksi', now(), now())");
+            $pdo->exec("INSERT INTO course_content_imports (source_type, source_id, target_course_version_id, target_learning_item_id, imported_by, imported_at, source_checksum) VALUES ('legacy_case_study', 999, {$importVersionId}, {$importItemId}, {$fixture['platformId']}, now(), '".str_repeat('a', 64)."')");
+            expect((int) $pdo->query('SELECT count(*) FROM course_content_imports')->fetchColumn())->toBe(1);
+
+            courseCaseStudySetContext($pdo, (int) $fixture['adminId'], UserRole::TenantAdmin->value, (string) $fixture['tenantId']);
+            expect((int) $pdo->query('SELECT count(*) FROM course_content_imports')->fetchColumn())->toBe(0);
+        } finally {
+            $pdo->rollBack();
+        }
+
+        courseCaseStudySetContext($pdo, (int) $fixture['adminId'], UserRole::TenantAdmin->value, (string) $fixture['tenantId']);
+        $pdo->beginTransaction();
+        try {
+            expect(fn () => $pdo->exec("INSERT INTO course_content_imports (source_type, source_id, target_course_version_id, target_learning_item_id, imported_by, imported_at, source_checksum) VALUES ('legacy_case_study', 998, {$fixture['versionId']}, {$fixture['itemId']}, {$fixture['adminId']}, now(), '".str_repeat('b', 64)."')"))
+                ->toThrow(PDOException::class);
         } finally {
             $pdo->rollBack();
         }

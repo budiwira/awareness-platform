@@ -126,6 +126,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::patch('/courses/{course}/modules/{module}', [PlatformCourseCurriculumController::class, 'updateModule'])->whereNumber('module')->name('courses.modules.update');
             Route::delete('/courses/{course}/modules/{module}', [PlatformCourseCurriculumController::class, 'destroyModule'])->whereNumber('module')->name('courses.modules.destroy');
             Route::post('/courses/{course}/modules/{module}/items', [PlatformCourseCurriculumController::class, 'storeItem'])->whereNumber('module')->name('courses.items.store');
+            Route::post('/courses/{course}/modules/{module}/case-study/imports/legacy', [PlatformCourseCurriculumController::class, 'cloneLegacyCaseStudy'])->whereNumber('module')->name('courses.items.case-study.legacy-clone.store');
             Route::put('/courses/{course}/modules/{module}/items/reorder', [PlatformCourseCurriculumController::class, 'reorderItems'])->whereNumber('module')->name('courses.items.reorder');
             Route::patch('/courses/{course}/modules/{module}/items/{item}/article', [PlatformCourseCurriculumController::class, 'updateArticle'])->whereNumber(['module', 'item'])->name('courses.items.article.update');
             Route::patch('/courses/{course}/modules/{module}/items/{item}/video', [PlatformCourseCurriculumController::class, 'updateVideo'])->whereNumber(['module', 'item'])->name('courses.items.video.update');
