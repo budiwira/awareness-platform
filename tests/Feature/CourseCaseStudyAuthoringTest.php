@@ -247,7 +247,11 @@ test('authoring projection contains Case Study answer metadata only behind Platf
 
     $learnerCaseRoutes = collect(app('router')->getRoutes()->getRoutes())
         ->filter(fn ($route): bool => str_contains($route->uri(), 'case-study') && str_starts_with((string) $route->getName(), 'user.'));
-    expect($learnerCaseRoutes)->toBeEmpty();
+    expect($learnerCaseRoutes->pluck('action.as')->sort()->values()->all())->toBe([
+        'user.courses.items.case-study.review',
+        'user.courses.items.case-study.show',
+        'user.courses.items.case-study.submit',
+    ]);
 });
 
 test('published CourseVersion deep clone preserves all four authored subtype definitions with new IDs', function () {
