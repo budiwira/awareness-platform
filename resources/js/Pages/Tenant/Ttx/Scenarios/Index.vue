@@ -42,8 +42,8 @@ function refresh() {
                     <p class="mt-2 max-w-2xl text-sm t-muted">Salin template terbit ke organisasi Anda, lalu pilih Playbook sendiri saat menyiapkan Session.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" class="btn btn-secondary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="loading" @click="refresh">{{ loading ? 'Memuat...' : 'Muat ulang' }}</button>
-                    <Link :href="route('tenant.ttx.exercises.index')" class="btn btn-primary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Exercise saya</Link>
+                    <button type="button" class="btn btn-secondary min-h-[44px] focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="loading" @click="refresh">{{ loading ? 'Memuat...' : 'Muat ulang' }}</button>
+                    <Link :href="route('tenant.ttx.exercises.index')" class="btn btn-primary min-h-[44px] focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Exercise saya</Link>
                 </div>
             </header>
 
@@ -59,7 +59,7 @@ function refresh() {
                     <div class="flex flex-wrap gap-2">
                         <span v-for="code in item.capability_codes ?? []" :key="code" class="badge chip-brand" :title="capabilityLabel(code)">{{ code }}</span>
                     </div>
-                    <button type="button" class="btn btn-primary mt-auto focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="processingId === item.id" @click="instantiate(item.id)">{{ processingId === item.id ? 'Membuat Exercise...' : 'Gunakan skenario' }}</button>
+                    <button type="button" class="btn btn-primary mt-auto min-h-[44px] focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :disabled="processingId === item.id" @click="instantiate(item.id)">{{ processingId === item.id ? 'Membuat Exercise...' : 'Gunakan skenario' }}</button>
                 </article>
             </div>
             <div v-else class="card"><EmptyState title="Belum ada skenario terbit" message="Skenario yang tersedia akan muncul di sini setelah diterbitkan oleh Platform." /></div>

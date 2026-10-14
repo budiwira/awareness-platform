@@ -35,8 +35,8 @@ const phaseBadge = (p) => ({
         <div class="flex items-center justify-between mb-6">
             <p class="text-sm t-muted">Rencanakan dan kelola simulasi tabletop dengan Playbook sebagai panduan respons utama.</p>
             <div class="flex flex-wrap gap-2">
-                <Link :href="route('tenant.ttx.scenarios.index')" class="btn btn-secondary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Pilih dari Katalog</Link>
-                <button @click="showForm = !showForm" class="btn btn-primary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Buat Exercise Kustom</button>
+                <Link :href="route('tenant.ttx.scenarios.index')" class="btn btn-secondary min-h-[44px] focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Pilih dari Katalog</Link>
+                <button @click="showForm = !showForm" class="btn btn-primary min-h-[44px] focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Buat Exercise Kustom</button>
             </div>
         </div>
 
@@ -77,7 +77,7 @@ const phaseBadge = (p) => ({
                     <input v-model="form.scheduled_at" type="datetime-local" class="input mt-1 w-full" />
                 </div>
                 <div class="md:col-span-2 flex justify-end">
-                    <button class="btn btn-primary">Simpan</button>
+                    <button class="btn btn-primary min-h-[44px]">Simpan</button>
                 </div>
             </form>
         </div>
