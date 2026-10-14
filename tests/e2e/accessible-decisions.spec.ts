@@ -62,10 +62,12 @@ test('destructive archive decision preserves cancel, keyboard, focus, and single
   });
 
   let requests = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/platform/ctf/99101/archive') requests += 1;
+  });
   let release!: () => void;
   const pending = new Promise<void>(resolvePending => { release = resolvePending; });
   await page.route('**/platform/ctf/99101/archive**', async route => {
-    requests += 1;
     await pending;
     await route.abort('failed');
   });
