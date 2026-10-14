@@ -116,7 +116,7 @@ const featureLabel = (key) => {
                 </BaseSelect>
                 <div v-if="selectedUser" class="mt-4 flex flex-wrap items-center gap-2 text-sm">
                     <span class="t-ink font-medium">{{ selectedUser.name }}</span>
-                    <BaseBadge>{{ selectedUser.role === 'tenant_admin' ? 'Admin organisasi' : selectedUser.role === 'super_admin' ? 'Super Admin' : 'Peserta' }}</BaseBadge>
+                    <BaseBadge>{{ selectedUser.role === 'tenant_admin' ? 'Tenant Admin' : selectedUser.role === 'super_admin' ? 'Platform Admin' : 'Learner' }}</BaseBadge>
                     <span class="t-muted">{{ selectedUser.email }}</span>
                 </div>
             </section>

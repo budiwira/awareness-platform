@@ -142,7 +142,7 @@ test.describe.serial('tenant Playbook lifecycle', () => {
     await deactivateButton.click();
     await page.getByRole('dialog').getByRole('button', { name: 'Nonaktifkan', exact: true }).focus();
     await page.getByRole('dialog').getByRole('button', { name: 'Nonaktifkan', exact: true }).press('Enter');
-    await expect(page.getByText('Tidak tersedia untuk Session baru. Session existing tetap menggunakan snapshotnya.')).toBeVisible();
+    await expect(page.getByText('Tidak tersedia untuk Session baru. Session yang sudah ada tetap menggunakan snapshotnya.')).toBeVisible();
     await auditSurface(page);
 
     await page.getByRole('navigation', { name: 'Navigasi Tabletop' }).getByRole('link', { name: 'Sessions', exact: true }).click();

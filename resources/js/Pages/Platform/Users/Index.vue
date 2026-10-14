@@ -54,9 +54,9 @@ const filteredUsers = computed(() => props.users.filter(user =>
 const hasFilters = computed(() => Boolean(searchInput.value.trim() || tenantSelect.value));
 
 const roleLabel = role => ({
-    super_admin: 'Super admin',
-    tenant_admin: 'Admin tenant',
-    user: 'Pengguna',
+    super_admin: 'Platform Admin',
+    tenant_admin: 'Tenant Admin',
+    user: 'Learner',
 }[role] ?? role);
 
 const roleVariant = role => ({

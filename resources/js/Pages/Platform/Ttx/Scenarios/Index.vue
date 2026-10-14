@@ -48,7 +48,7 @@ function createDraft(item) {
                 <div>
                     <p class="catalog-eyebrow text-xs font-semibold uppercase tracking-[0.12em]">Katalog Platform</p>
                     <h1 class="font-display mt-2 text-2xl leading-tight t-ink sm:text-[1.75rem]">Skenario Tabletop</h1>
-                    <p class="catalog-secondary mt-2 max-w-2xl text-sm leading-6">Tulis dan terbitkan template yang dapat disalin oleh admin tenant ke Exercise mereka.</p>
+                    <p class="catalog-secondary mt-2 max-w-2xl text-sm leading-6">Tulis dan terbitkan template yang tersedia di Katalog Skenario Tenant Admin untuk membuat Exercise organisasi.</p>
                 </div>
                 <Link :href="route('platform.ttx.scenarios.create')" class="btn action-primary min-h-[44px] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-bg)] focus-visible:ring-offset-2 active:translate-y-px">Buat Skenario</Link>
             </header>

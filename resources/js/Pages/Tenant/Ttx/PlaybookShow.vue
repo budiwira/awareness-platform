@@ -65,7 +65,7 @@ const reactivate = () => {
                             <span v-if="playbook.is_active" class="badge chip-brand border">Aktif</span>
                             <span v-else class="badge border b-line t-muted">Nonaktif</span>
                         </div>
-                        <p class="mt-2 text-sm t-muted">{{ playbook.is_active ? 'Tersedia untuk Session baru.' : 'Tidak tersedia untuk Session baru. Session existing tetap menggunakan snapshotnya.' }}</p>
+                        <p class="mt-2 text-sm t-muted">{{ playbook.is_active ? 'Tersedia untuk Session baru.' : 'Tidak tersedia untuk Session baru. Session yang sudah ada tetap menggunakan snapshotnya.' }}</p>
                     </div>
                     <div class="flex flex-wrap gap-3">
                         <button v-if="!editing" type="button" class="btn btn-secondary min-h-[44px]" :disabled="lifecycleProcessing" @click="editing = true">Edit</button>

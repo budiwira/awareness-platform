@@ -104,7 +104,7 @@ class TtxScenarioController extends Controller
         $data = $request->validate(['revision_id' => ['required', 'integer', 'min:1']]);
         $revision = $catalog->publish($request->user(), $template, (int) $data['revision_id']);
 
-        return back()->with('success', "Revision {$revision->revision_number} diterbitkan.");
+        return back()->with('success', "Revision {$revision->revision_number} diterbitkan. Skenario tersedia di Katalog Skenario Tenant Admin untuk membuat Exercise organisasi.");
     }
 
     public function archive(Request $request, TtxScenarioTemplate $template, TtxScenarioCatalogService $catalog): RedirectResponse

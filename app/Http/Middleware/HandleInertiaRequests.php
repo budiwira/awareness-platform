@@ -38,7 +38,7 @@ class HandleInertiaRequests extends Middleware
                     $request->user()->only(['id', 'name', 'email', 'avatar_path']),
                     [
                         'role' => $request->user()->role->value,
-                        'role_label' => ucwords(str_replace('_', ' ', $request->user()->role->value)),
+                        'role_label' => $request->user()->role->label(),
                         'tenant_id' => $request->user()->tenant_id,
                         'tenant_name' => $request->user()->tenant?->name,
                     ]

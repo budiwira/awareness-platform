@@ -202,7 +202,7 @@ const hasAar = computed(() => {
                         <!-- Form tambah anggota -->
                         <form @submit.prevent="submitMember(team.id)" class="flex gap-2">
                             <select v-model="memberForm(team.id).user_id" :aria-label="`Pilih anggota untuk ${team.name}`" class="input min-h-[44px] flex-1" style="font-size: 0.8rem; padding-inline: 0.6rem;">
-                                <option value="">-- Pilih user --</option>
+                                <option value="">-- Pilih Learner --</option>
                                 <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
                             </select>
                             <button type="submit" class="btn btn-secondary min-h-[44px]" style="font-size: 0.8rem; padding-inline: 0.8rem;">+ Anggota</button>
