@@ -40,12 +40,21 @@ class TtxScenarioCatalogService
     {
         $this->authorizePlatformAuthor($actor);
 
-        return DB::transaction(function () use ($template, $data): TtxScenarioRevision {
+        return DB::transaction(function () use ($actor, $template, $data): TtxScenarioRevision {
             $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
             abort_if($locked->status === 'archived', 422, 'Skenario arsip tidak dapat diubah.');
             $draft = $this->lockedCurrentDraft($locked);
-            $draft->update($data);
+            $draft->fill($data);
+            $changedFields = array_keys($draft->getDirty());
+            if ($changedFields === []) {
+                return $draft->fresh();
+            }
+            $draft->save();
             $this->syncTemplateMirror($locked, $draft);
+            Audit::logAs($actor, 'ttx.scenario.updated', $locked, [
+                ...$this->auditIdentifiers($locked, $draft),
+                'changed_fields' => $changedFields,
+            ]);
 
             return $draft->fresh();
         });
@@ -176,13 +185,19 @@ class TtxScenarioCatalogService
     {
         $this->authorizePlatformAuthor($actor);
 
-        return DB::transaction(function () use ($template, $data): TtxScenarioRevisionInject {
+        return DB::transaction(function () use ($actor, $template, $data): TtxScenarioRevisionInject {
             $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
             abort_if($locked->status === 'archived', 422, 'Skenario arsip tidak dapat diubah.');
             $draft = $this->lockedCurrentDraft($locked);
             $order = (int) $draft->injects()->where('status', 'active')->max('order') + 1;
+            $inject = $draft->injects()->create([...$data, 'order' => $order, 'status' => 'active']);
+            Audit::logAs($actor, 'ttx.scenario_inject_created', $inject, [
+                ...$this->auditIdentifiers($locked, $draft),
+                'inject_id' => $inject->id,
+                'position' => $inject->order,
+            ]);
 
-            return $draft->injects()->create([...$data, 'order' => $order, 'status' => 'active']);
+            return $inject;
         });
     }
 
@@ -190,25 +205,40 @@ class TtxScenarioCatalogService
     public function updateInject(User $actor, TtxScenarioTemplate $template, TtxScenarioRevisionInject $inject, array $data): void
     {
         $this->authorizePlatformAuthor($actor);
-        DB::transaction(function () use ($template, $inject, $data): void {
+        DB::transaction(function () use ($actor, $template, $inject, $data): void {
             $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
             abort_if($locked->status === 'archived', 422, 'Skenario arsip tidak dapat diubah.');
             $draft = $this->lockedCurrentDraft($locked);
             $child = $draft->injects()->whereKey($inject->id)->where('status', 'active')->lockForUpdate()->firstOrFail();
-            $child->update($data);
+            $child->fill($data);
+            $changedFields = array_keys($child->getDirty());
+            if ($changedFields === []) {
+                return;
+            }
+            $child->save();
+            Audit::logAs($actor, 'ttx.scenario_inject_updated', $child, [
+                ...$this->auditIdentifiers($locked, $draft),
+                'inject_id' => $child->id,
+                'changed_fields' => $changedFields,
+            ]);
         });
     }
 
     public function archiveInject(User $actor, TtxScenarioTemplate $template, TtxScenarioRevisionInject $inject): void
     {
         $this->authorizePlatformAuthor($actor);
-        DB::transaction(function () use ($template, $inject): void {
+        DB::transaction(function () use ($actor, $template, $inject): void {
             $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
             abort_if($locked->status === 'archived', 422, 'Skenario arsip tidak dapat diubah.');
             $draft = $this->lockedCurrentDraft($locked);
             $child = $draft->injects()->whereKey($inject->id)->where('status', 'active')->lockForUpdate()->firstOrFail();
             $child->update(['status' => 'archived']);
             $this->normalizeActiveOrders($draft);
+            Audit::logAs($actor, 'ttx.scenario_inject_archived', $child, [
+                ...$this->auditIdentifiers($locked, $draft),
+                'inject_id' => $child->id,
+                'previous_position' => $child->order,
+            ]);
         });
     }
 
@@ -216,7 +246,7 @@ class TtxScenarioCatalogService
     public function reorder(User $actor, TtxScenarioTemplate $template, array $ids): void
     {
         $this->authorizePlatformAuthor($actor);
-        DB::transaction(function () use ($template, $ids): void {
+        DB::transaction(function () use ($actor, $template, $ids): void {
             $locked = TtxScenarioTemplate::query()->lockForUpdate()->findOrFail($template->id);
             abort_if($locked->status === 'archived', 422, 'Skenario arsip tidak dapat diubah.');
             $draft = $this->lockedCurrentDraft($locked);
@@ -225,6 +255,10 @@ class TtxScenarioCatalogService
                 || array_diff($ids, $injects->keys()->all()) !== []) {
                 throw ValidationException::withMessages(['inject_ids' => 'Daftar urutan harus memuat semua inject aktif milik draft ini tepat satu kali.']);
             }
+            $currentIds = $injects->sortBy('order')->keys()->values()->all();
+            if ($ids === $currentIds) {
+                return;
+            }
             $temporary = (int) $injects->max('order') + 1;
             foreach ($ids as $id) {
                 $injects[$id]->update(['order' => $temporary++]);
@@ -232,6 +266,10 @@ class TtxScenarioCatalogService
             foreach ($ids as $index => $id) {
                 $injects[$id]->update(['order' => $index + 1]);
             }
+            Audit::logAs($actor, 'ttx.scenario_inject_reordered', $draft, [
+                ...$this->auditIdentifiers($locked, $draft),
+                'inject_ids' => $ids,
+            ]);
         });
     }
 
