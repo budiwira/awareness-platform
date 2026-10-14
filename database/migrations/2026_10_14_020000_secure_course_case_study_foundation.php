@@ -133,15 +133,18 @@ return new class extends Migration
             LANGUAGE plpgsql
             AS $$
             BEGIN
-                IF TG_TABLE_NAME = 'course_case_study_contents'
-                    AND OLD.learning_item_id IS DISTINCT FROM NEW.learning_item_id THEN
-                    RAISE EXCEPTION 'Case Study content cannot be moved between Learning Items.' USING ERRCODE = '23514';
-                ELSIF TG_TABLE_NAME = 'course_case_study_scenes'
-                    AND OLD.learning_item_id IS DISTINCT FROM NEW.learning_item_id THEN
-                    RAISE EXCEPTION 'Case Study scenes cannot be moved between Learning Items.' USING ERRCODE = '23514';
-                ELSIF TG_TABLE_NAME = 'course_case_study_options'
-                    AND OLD.scene_id IS DISTINCT FROM NEW.scene_id THEN
-                    RAISE EXCEPTION 'Case Study options cannot be moved between scenes.' USING ERRCODE = '23514';
+                IF TG_TABLE_NAME = 'course_case_study_contents' THEN
+                    IF OLD.learning_item_id IS DISTINCT FROM NEW.learning_item_id THEN
+                        RAISE EXCEPTION 'Case Study content cannot be moved between Learning Items.' USING ERRCODE = '23514';
+                    END IF;
+                ELSIF TG_TABLE_NAME = 'course_case_study_scenes' THEN
+                    IF OLD.learning_item_id IS DISTINCT FROM NEW.learning_item_id THEN
+                        RAISE EXCEPTION 'Case Study scenes cannot be moved between Learning Items.' USING ERRCODE = '23514';
+                    END IF;
+                ELSIF TG_TABLE_NAME = 'course_case_study_options' THEN
+                    IF OLD.scene_id IS DISTINCT FROM NEW.scene_id THEN
+                        RAISE EXCEPTION 'Case Study options cannot be moved between scenes.' USING ERRCODE = '23514';
+                    END IF;
                 END IF;
 
                 RETURN NEW;
@@ -419,6 +422,16 @@ return new class extends Migration
             || DB::table('course_case_study_decisions')->exists()) {
             throw new RuntimeException('Cannot remove Course Case Study security while content or evidence exists.');
         }
+
+        foreach (self::AUTHORED_TABLES as $table) {
+            foreach (['select', 'insert', 'update', 'delete'] as $command) {
+                DB::statement("DROP POLICY IF EXISTS {$table}_platform_{$command} ON {$table}");
+            }
+        }
+        DB::statement('DROP POLICY IF EXISTS course_case_study_submissions_owner_select ON course_case_study_submissions');
+        DB::statement('DROP POLICY IF EXISTS course_case_study_submissions_runtime_insert_closed ON course_case_study_submissions');
+        DB::statement('DROP POLICY IF EXISTS course_case_study_decisions_owner_select ON course_case_study_decisions');
+        DB::statement('DROP POLICY IF EXISTS course_case_study_decisions_runtime_insert_closed ON course_case_study_decisions');
 
         DB::statement('DROP TRIGGER IF EXISTS course_case_study_decisions_invariants ON course_case_study_decisions');
         DB::statement('DROP TRIGGER IF EXISTS course_case_study_submissions_invariants ON course_case_study_submissions');
