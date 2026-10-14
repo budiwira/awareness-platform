@@ -229,6 +229,7 @@ test('awareness app enforces authored and evidence isolation without super admin
         };
         $assertRejected("INSERT INTO course_case_study_submissions (tenant_id, user_id, course_assignment_id, course_version_id, learning_item_id, score, submitted_at, completed_at, created_at) VALUES ('{$fixture['tenantId']}', {$fixture['otherLearnerId']}, {$fixture['assignmentId']}, {$fixture['versionId']}, {$fixture['runtimeItemId']}, 100, now(), now(), now())");
         $assertRejected("INSERT INTO course_case_study_submissions (tenant_id, user_id, course_assignment_id, course_version_id, learning_item_id, score, submitted_at, completed_at, created_at) VALUES ('{$fixture['tenantId']}', {$fixture['learnerId']}, {$fixture['assignmentId']}, {$fixture['versionId']}, 999999999, 100, now(), now(), now())");
+        $assertRejected("INSERT INTO course_case_study_decisions (submission_id, scene_id, selected_option_id, created_at) VALUES ({$fixture['submissionId']}, {$fixture['runtimeSceneId']}, {$fixture['runtimeBestOptionId']}, now())");
 
         courseCaseStudySetContext($pdo, (int) $fixture['platformId'], UserRole::SuperAdmin->value, null);
         $assertRejected("INSERT INTO course_case_study_submissions (tenant_id, user_id, course_assignment_id, course_version_id, learning_item_id, score, submitted_at, completed_at, created_at) VALUES ('{$fixture['tenantId']}', {$fixture['learnerId']}, {$fixture['assignmentId']}, {$fixture['versionId']}, {$fixture['runtimeItemId']}, 100, now(), now(), now())");

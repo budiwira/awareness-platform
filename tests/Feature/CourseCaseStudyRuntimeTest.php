@@ -23,6 +23,10 @@ use App\Services\CourseAssignmentService;
 use App\Services\CourseCaseStudySubmissionService;
 use App\Services\CourseCompletionService;
 use App\Services\CourseLearnerReadModel;
+use App\Services\CourseSequentialAccessService;
+use App\Support\Scoring\AwarenessScore;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** @return array<string, mixed> */
@@ -171,6 +175,21 @@ test('score zero still completes while a non-final Case Study does not issue a p
         ->and(CourseCertificate::where('course_assignment_id', $fixture['assignment']->id)->exists())->toBeFalse();
 });
 
+test('score mapping is deterministic for every representative quality mix', function (string $first, string $second, int $expected) {
+    $fixture = courseCaseRuntimeFixture();
+    $result = app(CourseCaseStudySubmissionService::class)->submit(
+        $fixture['learner'], $fixture['assignment'], $fixture['item']->id, caseRuntimeDecisions($fixture, $first, $second),
+    );
+
+    expect($result['score'])->toBe($expected)
+        ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Completed);
+})->with([
+    'all best' => ['best', 'best', 100],
+    'best and acceptable' => ['best', 'acceptable', 80],
+    'best and poor' => ['best', 'poor', 50],
+    'all poor' => ['poor', 'poor', 0],
+]);
+
 test('invalid exact decision sets and authority fields persist no evidence', function (string $variant) {
     $fixture = courseCaseRuntimeFixture();
     $decisions = caseRuntimeDecisions($fixture);
@@ -234,6 +253,59 @@ test('optional Case Study completion never blocks required Course completion', f
     expect($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Completed)
         ->and(CourseCaseStudySubmission::count())->toBe(0)
         ->and(CourseCertificate::count())->toBe(1);
+});
+
+test('required Case Study unlocks the next required item and remains readable after completion', function () {
+    $fixture = courseCaseRuntimeFixture(followingRequired: true);
+    $sequential = app(CourseSequentialAccessService::class);
+    expect($sequential->itemState($fixture['assignment'], $fixture['after']->id)['accessible'])->toBeFalse();
+
+    app(CourseCaseStudySubmissionService::class)->submit(
+        $fixture['learner'], $fixture['assignment'], $fixture['item']->id, caseRuntimeDecisions($fixture),
+    );
+
+    expect($sequential->itemState($fixture['assignment']->fresh(), $fixture['after']->id)['accessible'])->toBeTrue();
+    $this->actingAs($fixture['learner'])->getJson(route('user.courses.items.case-study.review', [$fixture['assignment'], $fixture['item']->id]))->assertOk();
+});
+
+test('expired entitlement preserves canonical evidence and restoration resumes the same review', function () {
+    $fixture = courseCaseRuntimeFixture();
+    $result = app(CourseCaseStudySubmissionService::class)->submit(
+        $fixture['learner'], $fixture['assignment'], $fixture['item']->id, caseRuntimeDecisions($fixture),
+    );
+    $fixture['subscription']->update(['ends_at' => now()]);
+    $this->actingAs($fixture['learner'])->getJson(route('user.courses.items.case-study.review', [$fixture['assignment'], $fixture['item']->id]))->assertForbidden();
+    expect(CourseCaseStudySubmission::whereKey($result['submission_id'])->exists())->toBeTrue();
+
+    $fixture['subscription']->update(['ends_at' => now()->addDay()]);
+    $this->actingAs($fixture['learner'])->getJson(route('user.courses.items.case-study.review', [$fixture['assignment'], $fixture['item']->id]))
+        ->assertOk()->assertJsonPath('submission_id', $result['submission_id']);
+});
+
+test('database forbids Case Study completion without complete authoritative evidence', function () {
+    $fixture = courseCaseRuntimeFixture();
+
+    expect(fn () => DB::transaction(fn () => CourseItemCompletion::forceCreate([
+        'course_assignment_id' => $fixture['assignment']->id,
+        'tenant_id' => $fixture['tenant']->id,
+        'learning_item_id' => $fixture['item']->id,
+        'completion_method' => 'case_study',
+        'completed_at' => now(),
+    ])))->toThrow(QueryException::class);
+    expect(CourseItemCompletion::count())->toBe(0);
+});
+
+test('completed Course Case score does not enter the legacy Awareness Score case signal', function () {
+    $fixture = courseCaseRuntimeFixture();
+    $before = (new AwarenessScore)->compute(collect(), collect(), collect(), collect(), collect());
+    app(CourseCaseStudySubmissionService::class)->submit(
+        $fixture['learner'], $fixture['assignment'], $fixture['item']->id, caseRuntimeDecisions($fixture),
+    );
+    $after = (new AwarenessScore)->compute(collect(), collect(), collect(), collect(), collect());
+
+    expect($after)->toBe($before)
+        ->and(collect($after['breakdown'])->firstWhere('key', 'case')['score'])->toBe(0)
+        ->and(CourseCaseStudySubmission::sole()->score)->toBe(80);
 });
 
 test('cancelled assignment and inactive learner cannot submit', function (string $condition) {
