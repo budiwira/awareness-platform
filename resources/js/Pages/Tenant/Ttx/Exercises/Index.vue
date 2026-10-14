@@ -33,7 +33,7 @@ const phaseBadge = (p) => ({
     <AppLayout title="Simulasi Tabletop Exercise">
         <TabletopNav />
         <div class="flex items-center justify-between mb-6">
-            <p class="text-sm t-muted">Rencanakan & kelola simulasi tabletop berdasarkan playbook & runbook.</p>
+            <p class="text-sm t-muted">Rencanakan dan kelola simulasi tabletop dengan Playbook sebagai panduan respons current.</p>
             <div class="flex flex-wrap gap-2">
                 <Link :href="route('tenant.ttx.scenarios.index')" class="btn btn-secondary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Pilih dari Katalog</Link>
                 <button @click="showForm = !showForm" class="btn btn-primary focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">Buat Exercise Kustom</button>
@@ -55,14 +55,14 @@ const phaseBadge = (p) => ({
                     <textarea v-model="form.objectives" rows="2" class="input mt-1 w-full"></textarea>
                 </div>
                 <div>
-                    <label class="text-sm t-muted">Playbook</label>
+                    <label class="text-sm t-muted">Playbook (direkomendasikan)</label>
                     <select v-model="form.playbook_id" class="input mt-1 w-full">
                         <option value="">-- Tanpa playbook --</option>
                         <option v-for="pb in playbooks" :key="pb.id" :value="pb.id">{{ pb.title }}</option>
                     </select>
                 </div>
                 <div>
-                    <label class="text-sm t-muted">Runbook</label>
+                    <label class="text-sm t-muted">Runbook legacy (opsional)</label>
                     <select v-model="form.runbook_id" class="input mt-1 w-full">
                         <option value="">-- Tanpa runbook --</option>
                         <option v-for="rb in runbooks" :key="rb.id" :value="rb.id">{{ rb.title }}</option>
@@ -94,7 +94,7 @@ const phaseBadge = (p) => ({
                 <p class="text-sm t-muted mb-3">{{ ex.scope }}</p>
                 <div class="text-xs t-muted space-y-1">
                     <div>Playbook: {{ ex.playbook?.title ?? '—' }}</div>
-                    <div>Runbook: {{ ex.runbook?.title ?? '—' }}</div>
+                    <div>Runbook legacy: {{ ex.runbook?.title ?? '—' }}</div>
                     <div>Tim: {{ ex.teams?.length ?? 0 }}</div>
                 </div>
             </Link>

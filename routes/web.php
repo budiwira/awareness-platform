@@ -356,6 +356,9 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/ttx/playbooks/{playbook}', [TenantTtxController::class, 'showPlaybook'])->name('ttx.playbooks.show');
             Route::get('/ttx/runbooks/{runbook}', [TenantTtxController::class, 'showRunbook'])->name('ttx.runbooks.show');
             Route::post('/ttx/playbooks', [TenantTtxController::class, 'storePlaybook'])->name('ttx.playbooks.store');
+            Route::patch('/ttx/playbooks/{playbook}', [TenantTtxController::class, 'updatePlaybook'])->name('ttx.playbooks.update');
+            Route::patch('/ttx/playbooks/{playbook}/deactivate', [TenantTtxController::class, 'deactivatePlaybook'])->name('ttx.playbooks.deactivate');
+            Route::patch('/ttx/playbooks/{playbook}/reactivate', [TenantTtxController::class, 'reactivatePlaybook'])->name('ttx.playbooks.reactivate');
             Route::post('/ttx/runbooks', [TenantTtxController::class, 'storeRunbook'])->name('ttx.runbooks.store');
 
             // Route TTX Exercises & Teams

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Tenant\StoreTtxPlaybookRequest;
+use App\Http\Requests\Tenant\UpdateTtxPlaybookRequest;
 use App\Models\TtxPlaybook;
 use App\Models\TtxRunbook;
 use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
+use App\Services\TtxPlaybookService;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -81,31 +84,36 @@ class TtxController extends Controller
         ]);
     }
 
-    public function storePlaybook(Request $request)
+    public function storePlaybook(StoreTtxPlaybookRequest $request, TtxPlaybookService $service)
     {
-        $tenant = $request->user()->tenant;
-        $entitlement = app(TenantEntitlement::class);
-        if (! $tenant || ! $entitlement->hasFeature($tenant, 'ttx')) {
-            abort(403, 'Organisasi Anda belum mengaktifkan fitur TTX.');
-        }
-
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:2000'],
-            'content' => ['nullable', 'string'],
-        ]);
-
-        $playbook = TtxPlaybook::create([
-            'tenant_id' => $request->user()->tenant_id,
-            'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
-            'content' => $validated['content'] ?? null,
-            'is_active' => true,
-        ]);
-
-        Audit::log('ttx.playbook_created', $playbook, ['title' => $playbook->title]);
+        $validated = $request->validated();
+        $service->create($request->user(), $validated, $validated['request_id']);
 
         return redirect()->route('tenant.ttx.index')->with('success', 'Playbook tersimpan.');
+    }
+
+    public function updatePlaybook(UpdateTtxPlaybookRequest $request, TtxPlaybook $playbook, TtxPlaybookService $service)
+    {
+        $changed = $service->update($request->user(), $playbook, $request->validated());
+
+        return redirect()->route('tenant.ttx.playbooks.show', $playbook)
+            ->with('success', $changed ? 'Playbook diperbarui.' : 'Tidak ada perubahan pada Playbook.');
+    }
+
+    public function deactivatePlaybook(Request $request, TtxPlaybook $playbook, TtxPlaybookService $service)
+    {
+        $changed = $service->setActive($request->user(), $playbook, false);
+
+        return redirect()->route('tenant.ttx.playbooks.show', $playbook)
+            ->with('success', $changed ? 'Playbook dinonaktifkan untuk Session baru.' : 'Playbook sudah nonaktif.');
+    }
+
+    public function reactivatePlaybook(Request $request, TtxPlaybook $playbook, TtxPlaybookService $service)
+    {
+        $changed = $service->setActive($request->user(), $playbook, true);
+
+        return redirect()->route('tenant.ttx.playbooks.show', $playbook)
+            ->with('success', $changed ? 'Playbook aktif kembali dan tersedia untuk Session baru.' : 'Playbook sudah aktif.');
     }
 
     public function storeRunbook(Request $request)

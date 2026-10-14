@@ -15,6 +15,7 @@ test('tenant admin can create playbook', function () {
 
     $this->actingAs($admin)
         ->post(route('tenant.ttx.playbooks.store'), [
+            'request_id' => (string) str()->uuid(),
             'title' => 'Playbook Ransomware',
             'description' => 'Prosedur respons ransomware.',
         ])
