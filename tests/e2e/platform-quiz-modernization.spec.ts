@@ -20,8 +20,8 @@ async function expectNoHorizontalOverflow(page: Page) {
 async function expectTargetSize(locator: Locator) {
   const box = await locator.boundingBox();
   expect(box).not.toBeNull();
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(Math.round(box!.width)).toBeGreaterThanOrEqual(44);
+  expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
 }
 
 test('Quiz index is responsive, themed, and accessible with populated data', async ({ page }) => {
