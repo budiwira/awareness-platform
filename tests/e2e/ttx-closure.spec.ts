@@ -134,7 +134,7 @@ test('fresh Tenant Admin follows Katalog Skenario to Exercise Playbook and Sessi
       document.head.appendChild(style);
     });
   });
-  const actor = metadata.prerequisiteActors[isMobile ? 'neither' : 'no-exercise'];
+  const actor = metadata.prerequisiteActors[isMobile ? 'closure-mobile' : 'closure-desktop'];
   await login(page, actor);
   await page.setViewportSize(viewports[2]);
   await page.getByRole('link', { name: 'Tabletop', exact: true }).click();

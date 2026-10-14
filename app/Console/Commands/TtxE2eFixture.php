@@ -217,6 +217,8 @@ class TtxE2eFixture extends Command
             'no-playbook' => ['exercise' => true, 'playbook' => false],
             'neither' => ['exercise' => false, 'playbook' => false],
             'ready' => ['exercise' => true, 'playbook' => true],
+            'closure-desktop' => ['exercise' => false, 'playbook' => false],
+            'closure-mobile' => ['exercise' => false, 'playbook' => false],
         ] as $state => $prerequisites) {
             $prerequisiteTenant = Tenant::create([
                 'name' => 'E2E TTX Prerequisite '.str($state)->headline(),

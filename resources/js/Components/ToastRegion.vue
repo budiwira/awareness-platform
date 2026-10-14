@@ -45,8 +45,8 @@ import { toasts, remove } from '../Composables/useToast';
 .toast-close:hover { background: var(--surface-2); }
 .toast-close:active { transform: scale(.96); }
 .toast-close svg { width: 18px; height: 18px; }
-.toast-enter-active, .toast-leave-active { transition: all var(--dur) var(--ease); }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(20px); }
+.toast-enter-active, .toast-leave-active { transition: transform var(--dur) var(--ease); }
+.toast-enter-from, .toast-leave-to { transform: translateX(20px); }
 
 @media (prefers-reduced-motion: reduce) {
   .toast-enter-active, .toast-leave-active { transition: none; }

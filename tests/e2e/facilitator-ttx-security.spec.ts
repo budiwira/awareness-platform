@@ -97,7 +97,7 @@ for (const viewport of viewports) {
 
       await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}`);
       await expect(page.getByText('Exercise lama hanya-baca untuk pelaksanaan')).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Buka Tabletop Sessions' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Buat Session' })).toBeVisible();
       await expect(page.getByRole('button', { name: /Advance Fase/i })).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Isi Evaluasi' })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -143,7 +143,7 @@ test('Sessions is the primary Tabletop navigation and CTAs are keyboard reachabl
   await expect(page.getByRole('heading', { name: 'Sessions', exact: true })).toBeVisible();
 
   await page.goto(`/tenant/ttx/exercises/${metadata.legacyExerciseId}`);
-  const sessionsLink = page.getByRole('link', { name: 'Buka Tabletop Sessions' });
+  const sessionsLink = page.getByRole('link', { name: 'Buat Session' });
   await sessionsLink.focus();
   await expect(sessionsLink).toBeFocused();
   expect(await sessionsLink.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
