@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CourseAssignmentStatus;
 use App\Models\CourseAssignment;
+use App\Models\CourseCaseStudySubmission;
 use App\Models\CourseCertificate;
 use App\Models\CourseItemCompletion;
 use App\Models\CourseVideoProgress;
@@ -103,6 +104,42 @@ class CourseCompletionService
             'learning_item_id' => $item->id,
             'completion_method' => 'quiz',
             'completed_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->lifecycle->start($assignment);
+        if ($assignment->status === CourseAssignmentStatus::NeedsAttention) {
+            $assignment->forceFill(['status' => CourseAssignmentStatus::InProgress])->save();
+        }
+        $this->reconcileLocked($learner, $assignment);
+
+        return CourseItemCompletion::query()
+            ->where('course_assignment_id', $assignment->id)
+            ->where('learning_item_id', $item->id)
+            ->firstOrFail();
+    }
+
+    public function completeSubmittedCaseStudyLocked(User $learner, CourseAssignment $assignment, LearningItem $item, CourseCaseStudySubmission $submission): CourseItemCompletion
+    {
+        abort_unless($item->type === 'case_study', 422, 'Item Course bukan Case Study.');
+        abort_unless(
+            $submission->course_assignment_id === $assignment->id
+            && $submission->course_version_id === $assignment->course_version_id
+            && $submission->learning_item_id === $item->id
+            && $submission->tenant_id === $assignment->tenant_id
+            && $submission->user_id === $learner->id,
+            422,
+            'Submission Case Study tidak sesuai item Course.',
+        );
+        $sceneCount = $item->caseStudyContent()->firstOrFail()->scenes()->count();
+        abort_unless($sceneCount > 0 && $submission->decisions()->count() === $sceneCount, 422, 'Submission Case Study belum lengkap.');
+
+        CourseItemCompletion::query()->insertOrIgnore([
+            'course_assignment_id' => $assignment->id,
+            'tenant_id' => $assignment->tenant_id,
+            'learning_item_id' => $item->id,
+            'completion_method' => 'case_study',
+            'completed_at' => $submission->completed_at,
             'created_at' => now(),
             'updated_at' => now(),
         ]);

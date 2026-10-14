@@ -34,6 +34,7 @@ use App\Http\Controllers\Tenant\UserController as TenantUserController;
 use App\Http\Controllers\TenantReportController;
 use App\Http\Controllers\User\BadgeController;
 use App\Http\Controllers\User\CaseStudyController as UserCaseController;
+use App\Http\Controllers\User\CourseCaseStudyController as UserCourseCaseStudyController;
 use App\Http\Controllers\User\CourseLearningController as UserCourseLearningController;
 use App\Http\Controllers\User\CourseQuizController as UserCourseQuizController;
 use App\Http\Controllers\User\CtfController as UserCtfController;
@@ -471,6 +472,9 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/courses/{courseAssignment}/items/{item}/quiz/attempts/{attempt}', [UserCourseQuizController::class, 'attempt'])->whereNumber(['item', 'attempt'])->name('courses.items.quiz.attempt');
             Route::post('/courses/{courseAssignment}/items/{item}/quiz/attempts/{attempt}/submit', [UserCourseQuizController::class, 'submit'])->whereNumber(['item', 'attempt'])->name('courses.items.quiz.submit');
             Route::get('/courses/{courseAssignment}/items/{item}/quiz/attempts/{attempt}/review', [UserCourseQuizController::class, 'review'])->whereNumber(['item', 'attempt'])->name('courses.items.quiz.review');
+            Route::get('/courses/{courseAssignment}/items/{item}/case-study', [UserCourseCaseStudyController::class, 'show'])->whereNumber('item')->name('courses.items.case-study.show');
+            Route::post('/courses/{courseAssignment}/items/{item}/case-study/submit', [UserCourseCaseStudyController::class, 'submit'])->whereNumber('item')->name('courses.items.case-study.submit');
+            Route::get('/courses/{courseAssignment}/items/{item}/case-study/review', [UserCourseCaseStudyController::class, 'review'])->whereNumber('item')->name('courses.items.case-study.review');
 
             // Route Quizzes for Users
             Route::get('/training/{assignment}/quiz', [UserQuizController::class, 'show'])->name('training.quiz');

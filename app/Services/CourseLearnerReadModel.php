@@ -17,6 +17,7 @@ class CourseLearnerReadModel
         private readonly CourseRuntimeAccessService $runtime,
         private readonly CourseSequentialAccessService $sequential,
         private readonly CourseQuizRuntimeService $quizRuntime,
+        private readonly CourseCaseStudySubmissionService $caseStudyRuntime,
     ) {}
 
     /** @return array<int, array<string, mixed>> */
@@ -88,6 +89,8 @@ class CourseLearnerReadModel
                 $requestedItem['video'] = $this->videoProjection($assignment, $item);
             } elseif ($item->type === 'quiz') {
                 $requestedItem['quiz'] = $this->quizRuntime->state($learner, $assignment, $item->id);
+            } elseif ($item->type === 'case_study') {
+                $requestedItem['case_study'] = $this->caseStudyRuntime->projection($learner, $assignment, $item->id);
             }
             $ordered = $state['items']->values();
             $index = $ordered->search(fn (array $itemState): bool => $itemState['item']->id === $item->id);
