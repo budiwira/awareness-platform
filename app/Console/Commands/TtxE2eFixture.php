@@ -209,6 +209,64 @@ class TtxE2eFixture extends Command
             'is_active' => true,
         ]);
 
+        // Dedicated pre-session prerequisite matrix. Each actor owns an isolated
+        // tenant so browser recovery checks never depend on another spec's data.
+        $prerequisiteActors = [];
+        foreach ([
+            'no-exercise' => ['exercise' => false, 'playbook' => true],
+            'no-playbook' => ['exercise' => true, 'playbook' => false],
+            'neither' => ['exercise' => false, 'playbook' => false],
+            'ready' => ['exercise' => true, 'playbook' => true],
+        ] as $state => $prerequisites) {
+            $prerequisiteTenant = Tenant::create([
+                'name' => 'E2E TTX Prerequisite '.str($state)->headline(),
+                'slug' => 'e2e-ttx-'.$state,
+                'status' => 'active',
+            ]);
+            $prerequisiteTenant->forceFill(['onboarding_completed_at' => now()])->save();
+            Subscription::create([
+                'tenant_id' => $prerequisiteTenant->id,
+                'package_id' => Package::where('slug', 'pro')->sole()->id,
+                'kind' => 'standard',
+                'status' => 'active',
+                'started_at' => now(),
+            ]);
+            $prerequisiteAdmin = User::create([
+                'name' => 'E2E TTX '.str($state)->headline(),
+                'email' => "ttx-{$state}@e2e.local",
+                'password' => 'password',
+                'role' => UserRole::TenantAdmin,
+                'tenant_id' => $prerequisiteTenant->id,
+                'is_active' => true,
+            ]);
+            $prerequisiteActors[$state] = $prerequisiteAdmin->email;
+
+            if ($prerequisites['playbook']) {
+                TtxPlaybook::create([
+                    'tenant_id' => $prerequisiteTenant->id,
+                    'title' => 'E2E Prerequisite Playbook',
+                    'content' => 'Validate, contain, and coordinate the response.',
+                    'is_active' => true,
+                ]);
+            }
+
+            if ($prerequisites['exercise']) {
+                $prerequisiteExercise = TtxExercise::create([
+                    'tenant_id' => $prerequisiteTenant->id,
+                    'title' => 'E2E Prerequisite Exercise',
+                    'scenario' => 'A deterministic prerequisite exercise.',
+                    'phase' => 'planning',
+                ]);
+                TtxInject::create([
+                    'tenant_id' => $prerequisiteTenant->id,
+                    'exercise_id' => $prerequisiteExercise->id,
+                    'order' => 1,
+                    'title' => 'Initial prerequisite inject',
+                    'description' => 'A usable Exercise requires at least one inject.',
+                ]);
+            }
+        }
+
         // ── EXERCISE + INJECTS ────────────────────────────────────
         $playbook = TtxPlaybook::create([
             'tenant_id' => $tenant->id,
@@ -582,6 +640,7 @@ class TtxE2eFixture extends Command
                 'foreignAdmin' => $foreignAdmin->email,
                 'platformAdmin' => 'superadmin@platform.local',
             ],
+            'prerequisiteActors' => $prerequisiteActors,
         ];
 
         file_put_contents($metadataPath, json_encode($metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));

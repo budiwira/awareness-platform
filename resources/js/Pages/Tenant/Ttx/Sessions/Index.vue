@@ -69,14 +69,14 @@ watch(() => form.exercise_id, (exerciseId) => {
                         <div class="prerequisite-card rounded-2xl border p-5" :data-ready="hasExercises">
                             <div class="flex items-start gap-3">
                                 <svg class="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-                                <div><h4 class="font-semibold t-ink">Exercise</h4><p class="mt-1 text-sm t-muted">{{ hasExercises ? 'Exercise tersedia untuk dipilih.' : 'Belum ada Exercise yang dapat digunakan.' }}</p></div>
+                                <div><h4 class="font-semibold t-ink">Exercise</h4><p class="mt-1 text-sm t-ink">{{ hasExercises ? 'Exercise tersedia untuk dipilih.' : 'Belum ada Exercise yang dapat digunakan.' }}</p></div>
                             </div>
                             <Link v-if="!hasExercises" :href="route('tenant.ttx.scenarios.index')" class="btn btn-secondary mt-4 min-h-[44px] w-full">Lihat Katalog Skenario</Link>
                         </div>
                         <div class="prerequisite-card rounded-2xl border p-5" :data-ready="hasPlaybooks">
                             <div class="flex items-start gap-3">
                                 <svg class="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-                                <div><h4 class="font-semibold t-ink">Playbook</h4><p class="mt-1 text-sm t-muted">{{ hasPlaybooks ? 'Playbook aktif tersedia untuk dipilih.' : 'Belum ada Playbook aktif.' }}</p></div>
+                                <div><h4 class="font-semibold t-ink">Playbook</h4><p class="mt-1 text-sm t-ink">{{ hasPlaybooks ? 'Playbook aktif tersedia untuk dipilih.' : 'Belum ada Playbook aktif.' }}</p></div>
                             </div>
                             <Link v-if="!hasPlaybooks" :href="route('tenant.ttx.index')" class="btn btn-secondary mt-4 min-h-[44px] w-full">Buat Playbook</Link>
                         </div>
@@ -85,12 +85,12 @@ watch(() => form.exercise_id, (exerciseId) => {
                 </div>
                 <template v-else>
                     <label class="text-sm font-medium t-ink">Exercise
-                        <select v-model="form.exercise_id" required class="input mt-2 min-h-[44px] w-full" :disabled="form.processing"><option disabled value="">Pilih Exercise</option><option v-for="scenario in scenarios" :key="scenario.id" :value="scenario.id">{{ scenario.title }}</option></select>
+                        <select v-model="form.exercise_id" required aria-label="Exercise" class="input mt-2 min-h-[44px] w-full" :disabled="form.processing"><option disabled value="">Pilih Exercise</option><option v-for="scenario in scenarios" :key="scenario.id" :value="scenario.id">{{ scenario.title }}</option></select>
                         <span class="mt-1 block text-xs t-muted">Exercise dibuat dari skenario yang dipilih melalui Katalog Skenario.</span>
                         <span v-if="form.errors.exercise_id" class="field-error">{{ form.errors.exercise_id }}</span>
                     </label>
                     <label class="text-sm font-medium t-ink">Playbook
-                        <select v-model="form.playbook_id" required class="input mt-2 min-h-[44px] w-full" :disabled="form.processing"><option disabled value="">Pilih Playbook</option><option v-for="playbook in playbooks" :key="playbook.id" :value="playbook.id">{{ playbook.title }}</option></select>
+                        <select v-model="form.playbook_id" required aria-label="Playbook" class="input mt-2 min-h-[44px] w-full" :disabled="form.processing"><option disabled value="">Pilih Playbook</option><option v-for="playbook in playbooks" :key="playbook.id" :value="playbook.id">{{ playbook.title }}</option></select>
                         <span class="mt-1 block text-xs t-muted">Playbook adalah panduan respons organisasi yang menjadi referensi Exercise.</span>
                         <span v-if="form.errors.playbook_id" class="field-error">{{ form.errors.playbook_id }}</span>
                     </label>
@@ -133,7 +133,7 @@ watch(() => form.exercise_id, (exerciseId) => {
 
 <style scoped>
 .runtime-hero,.create-session,.runtime-session-card{box-shadow:0 1px 2px color-mix(in srgb,var(--brand) 8%,transparent)}
-.runtime-eyebrow{color:var(--brand);font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.runtime-eyebrow{color:var(--brand-contrast);font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .access-notice{border-color:var(--warn);background:var(--surface-2)}
 .field-error{display:block;margin-top:.375rem;color:var(--danger);font-size:.75rem}
 .form-actions{display:flex;align-items:center;justify-content:flex-end;gap:.75rem;border-top:1px solid var(--line);padding-top:1.25rem}

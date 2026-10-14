@@ -420,7 +420,7 @@ const logout = () => router.post(route('logout'));
                         >{{ unread }}</span>
                     </Link>
 
-                    <span v-if="user?.tenant_name" class="badge chip-brand hidden sm:inline-flex">
+                    <span v-if="user?.tenant_name" class="tenant-badge badge chip-brand">
                         {{ user.tenant_name }}
                     </span>
 
@@ -437,7 +437,7 @@ const logout = () => router.post(route('logout'));
                         >
                             {{ initials }}
                         </div>
-                        <div class="hidden sm:block leading-tight">
+                        <div class="hidden md:block leading-tight">
                             <div class="text-sm font-medium t-ink">{{ user?.name }}</div>
                             <div class="text-[11px] t-muted">{{ user?.role_label }}</div>
                         </div>
@@ -475,3 +475,11 @@ const logout = () => router.post(route('logout'));
         <ToastRegion />
     </div>
 </template>
+
+<style scoped>
+@media (max-width: 767px) {
+    .tenant-badge {
+        display: none;
+    }
+}
+</style>
