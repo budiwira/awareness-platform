@@ -43,6 +43,8 @@ async function mockInertiaNavigation(
     transform(data);
     await route.fulfill({ response, json: data });
   }, { times: 1 });
+  const mobileNavigation = page.getByRole('button', { name: 'Buka menu navigasi' });
+  if (await mobileNavigation.isVisible()) await mobileNavigation.click();
   await Promise.all([
     page.waitForResponse(response => `${new URL(response.url()).pathname}${new URL(response.url()).search}` === targetPath),
     trigger(),
@@ -73,7 +75,7 @@ test('landing exposes only truthful Trial and footer affordances across responsi
     for (const link of await trialLinks.all()) await expect(link).toHaveAttribute('href', '/login?view=signup');
     await expect(page.getByText('Contact Admin', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('img', { name: /Facebook|Instagram|LinkedIn|TikTok/ })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'ptisisi@sisi.co.id' })).toHaveAttribute('href', 'mailto:ptisisi@sisi.co.id');
+    await expect(page.locator('a[href="mailto:ptisisi@sisi.co.id"]')).toHaveText('ptisisi@sisi.co.id');
 
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);

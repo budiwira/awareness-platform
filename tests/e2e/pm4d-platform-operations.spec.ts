@@ -18,6 +18,8 @@ async function inertiaResponse(page: Page, path: string, transform: (props: Reco
     '/platform/packages': 'Packages',
     '/platform/billing/requests': 'Billing Requests',
   };
+  const mobileNavigation = page.getByRole('button', { name: 'Buka menu navigasi' });
+  if (await mobileNavigation.isVisible()) await mobileNavigation.click();
   await page.getByRole('link', { name: labels[path], exact: true }).click();
 }
 
@@ -71,7 +73,7 @@ test('package form exposes validation and real processing state without mutating
   await page.getByRole('button', { name: 'Buat paket baru' }).click();
   await expect(page.getByText('Nama paket wajib diisi.', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Harga (ribu rupiah per bulan)')).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.getByLabel('Modul terpilih')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Modul legacy terpilih')).toHaveAttribute('aria-invalid', 'true');
 
   await page.getByLabel('Nama paket').fill('Paket QA tanpa simpan');
   let release!: () => void;

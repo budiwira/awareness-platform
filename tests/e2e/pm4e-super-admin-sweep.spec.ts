@@ -14,18 +14,24 @@ async function inertiaResponse(page: Page, path: string, label: string, transfor
     await route.fulfill({ response, json: data });
   });
   const target = page.getByRole('link', { name: label, exact: true });
+  const mobileNavigation = page.getByRole('button', { name: 'Buka menu navigasi' });
+  if (await mobileNavigation.isVisible()) await mobileNavigation.click();
   if (!await target.isVisible()) await page.getByRole('button', { name: 'Content', exact: true }).click();
   await target.click();
 }
 
 test('shared super-admin navigation has accessible controls in light and dark mode', async ({ page }) => {
   await page.goto('/platform/modules');
+  const mobileNavigation = page.getByRole('button', { name: 'Buka menu navigasi' });
+  if (await mobileNavigation.isVisible()) await mobileNavigation.click();
   await expect(page.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
   await expect(page.locator('.app-shell > aside').locator('[aria-current="page"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ganti tema' })).toHaveCSS('min-height', '44px');
   await expect(page.getByRole('link', { name: 'Buka notifikasi' })).toHaveCSS('min-width', '44px');
+  const closeMobileNavigation = page.getByRole('button', { name: 'Tutup menu navigasi' });
+  if (await closeMobileNavigation.isVisible()) await closeMobileNavigation.click();
 
   for (const theme of ['light', 'dark']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();

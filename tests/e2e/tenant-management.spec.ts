@@ -12,20 +12,14 @@ async function noOverflow(page) {
 
 // Alter only the browser response for edge states; never seed or mutate the local database.
 async function tenantResponse(page, transform) {
+  await page.goto('/platform/dashboard');
   await page.route('**/platform/tenants', async route => {
     const response = await route.fetch();
-    const body = await response.text();
-    if (response.headers()['content-type']?.includes('application/json')) {
-      const data = JSON.parse(body); transform(data.props);
-      await route.fulfill({ response, json: data });
-    } else {
-      const match = body.match(/data-page="([^"]+)"/);
-      const decode = value => value.replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-      const data = JSON.parse(decode(match![1])); transform(data.props);
-      const encoded = JSON.stringify(data).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      await route.fulfill({ response, body: body.replace(match![0], `data-page="${encoded}"`) });
-    }
-  });
+    const data = await response.json();
+    transform(data.props);
+    await route.fulfill({ response, json: data });
+  }, { times: 1 });
+  await page.getByRole('link', { name: /Kelola tenants/ }).first().click();
 }
 
 test('real tenant list supports themes, responsive resize, filters and reachable actions', async ({ page }) => {
@@ -71,7 +65,6 @@ test('real tenant list supports themes, responsive resize, filters and reachable
 
 test('empty tenants and empty packages have actionable states', async ({ page }) => {
   await tenantResponse(page, props => { props.tenants = []; props.packages = []; });
-  await page.goto('/platform/tenants');
   await expect(page.getByText('Belum ada organisasi', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Tambah organisasi', exact: true }).click();
   await expect(page.getByLabel('Nama organisasi')).toBeFocused();
@@ -84,7 +77,6 @@ test('long names, inactive status, package filter and absent package options', a
     props.tenants = [{ ...props.tenants[0], name: 'Organisasi'.repeat(12), status: 'inactive', current_package: null, subscriptions: [] }];
     props.packages = [];
   });
-  await page.goto('/platform/tenants');
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 }); await noOverflow(page);
   }
@@ -122,6 +114,7 @@ test('tenant forms show server validation without closing the dialog', async ({ 
 });
 
 test('tenant content has no WCAG AA violations in both themes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/platform/tenants');
   for (const theme of ['light', 'dark']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();
