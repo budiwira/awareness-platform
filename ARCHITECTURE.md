@@ -146,6 +146,25 @@ aktif yang dapat melakukan transisi completion melalui kolom yang diizinkan. His
 Impor legacy ke Course Draft hanya menyalin konten dan provenance. Proses ini tidak membuat
 `CourseAssignment`, `CourseItemCompletion`, certificate, atau lineage histori learner.
 
+### Legacy standalone route inventory
+
+| Route | Classification | Final behavior |
+|---|---|---|
+| `GET /platform/cases` | Read-only history | Platform Admin melihat daftar arsip dan panduan ke Courses. |
+| `GET /platform/cases/{caseStudy}` | Read-only history | Platform Admin melihat definition/scene tanpa action mutation. |
+| `POST /platform/cases` | Retired mutation | Ditolak terkontrol; tidak membuat definition atau audit sukses. |
+| `POST /platform/cases/{caseStudy}/scenes` | Retired mutation | Ditolak terkontrol; tidak membuat scene. |
+| `POST /platform/cases/{caseStudy}/publish` | Retired mutation | Ditolak terkontrol; status tidak berubah. |
+| `POST /platform/cases/{caseStudy}/archive` | Retired mutation | Ditolak terkontrol; status tidak berubah. |
+| `GET /me/cases` | Read-only history | Hanya participation learner yang sudah ada; tidak menawarkan Start. |
+| `POST /me/cases/{caseStudy}/start` | Retired mutation | Selalu ditolak terkontrol; tidak membuat participation. |
+| `GET /me/cases/run/{participation}` | Continue existing active | Hanya pemilik `in_progress` dengan akses aktif; completed diarahkan ke hasil. |
+| `POST /me/cases/run/{participation}` | Continue existing active | Hanya transisi completion pemilik yang valid; resubmit completed tidak mengubah evidence. |
+| `GET /me/cases/result/{participation}` | Read-only history | Hanya histori `completed` milik learner; tidak memerlukan entitlement saat ini. |
+
+Primary Platform Content navigation hanya memuat Courses, CTF, dan Tabletop Scenarios.
+Direct route legacy tetap netral dan tidak mengaktifkan child Content lain.
+
 ## Theme System
 
 ### CSS Variables + localStorage
