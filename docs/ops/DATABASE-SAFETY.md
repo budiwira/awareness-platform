@@ -20,6 +20,24 @@ Application runtime credentials remain DML-only. Migrations use
 `php artisan migrate --database=pgsql_owner --force`; `scripts/migrate.ps1`
 does not rewrite `.env`.
 
+### Testing migration invocation
+
+Do not rely on `php artisan migrate --env=testing` by itself. Laravel only loads
+an environment-specific dotenv file when that file exists, so the flag does not
+prove either resolved database target. Use `scripts/migrate-testing.ps1`; it
+sets `APP_ENV`, `DB_DATABASE`, and `DB_OWNER_DATABASE` for the child process,
+runs `db:safety-check --expected=awareness_testing`, and migrates only after the
+server-reported runtime and owner identities both match `awareness_testing`.
+
+On 2026-10-15, a manual `php artisan migrate --env=testing` invocation ran
+without `.env.testing` and therefore resolved both connections to
+`awareness_dev`. It applied
+`2026_10_15_020000_add_ttx_participant_response_lock` as batch 42. The migration
+is additive function/grant DDL and was not rolled back. The unrelated Course
+migration `2026_10_15_010000_contain_legacy_case_studies` remained pending at
+the time of the incident. Never use `fresh`, `wipe`, `reset`, or an indiscriminate
+rollback to remediate this history.
+
 ### Legacy Case containment rollback
 
 Migration `2026_10_15_000000_contain_legacy_case_studies` membekukan definition write,
