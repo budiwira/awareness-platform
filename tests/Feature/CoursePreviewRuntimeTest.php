@@ -4,6 +4,11 @@ use App\Enums\UserRole;
 use App\Models\ArticleContent;
 use App\Models\AuditLog;
 use App\Models\Course;
+use App\Models\CourseCaseStudyContent;
+use App\Models\CourseCaseStudyDecision;
+use App\Models\CourseCaseStudyOption;
+use App\Models\CourseCaseStudyScene;
+use App\Models\CourseCaseStudySubmission;
 use App\Models\CourseCertificate;
 use App\Models\CourseItemCompletion;
 use App\Models\CourseModule;
@@ -87,6 +92,8 @@ function previewRuntimeCounts(): array
         'video_progress' => CourseVideoProgress::count(),
         'video_sessions' => CourseVideoPlaybackSession::count(),
         'quiz_attempts' => QuizAttempt::whereNotNull('course_assignment_id')->count(),
+        'case_submissions' => CourseCaseStudySubmission::count(),
+        'case_decisions' => CourseCaseStudyDecision::count(),
         'grants' => CourseQuizAttemptGrant::count(),
         'certificates' => CourseCertificate::count(),
         'learner_audits' => AuditLog::whereIn('action', [
@@ -97,8 +104,29 @@ function previewRuntimeCounts(): array
             'course.completed',
             'course.certificate_issued',
             'course.quiz_extra_attempt_granted',
+            'course.case_study_submitted',
         ])->count(),
     ];
+}
+
+function coursePreviewCaseFixture(): array
+{
+    $platform = User::factory()->superAdmin()->create();
+    $course = Course::forceCreate(['code' => 'preview-case-'.uniqid(), 'created_by' => $platform->id]);
+    $version = CourseVersion::forceCreate([
+        'course_id' => $course->id, 'version_number' => 1, 'state' => 'draft', 'title' => 'Preview Case Study',
+        'description' => 'Latihan keputusan tanpa persistence.', 'learning_objectives' => ['Memilih respons aman'],
+        'estimated_duration_minutes' => 10, 'created_by' => $platform->id,
+    ]);
+    $course->forceFill(['current_draft_version_id' => $version->id])->save();
+    $module = CourseModule::forceCreate(['course_version_id' => $version->id, 'title' => 'Keputusan', 'position' => 1]);
+    $item = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'case_study', 'title' => 'Respons Insiden', 'position' => 1, 'is_required' => true]);
+    CourseCaseStudyContent::forceCreate(['learning_item_id' => $item->id, 'instructions' => 'Pilih satu respons per adegan.']);
+    $scene = CourseCaseStudyScene::forceCreate(['learning_item_id' => $item->id, 'position' => 1, 'situation' => 'Email mendesak meminta kredensial.']);
+    $best = CourseCaseStudyOption::forceCreate(['scene_id' => $scene->id, 'position' => 1, 'option_text' => 'Laporkan melalui kanal resmi.', 'quality' => 'best', 'feedback' => 'Tindakan paling aman.']);
+    $poor = CourseCaseStudyOption::forceCreate(['scene_id' => $scene->id, 'position' => 2, 'option_text' => 'Kirim kredensial.', 'quality' => 'poor', 'feedback' => 'Kredensial tidak boleh dibagikan.']);
+
+    return compact('platform', 'course', 'version', 'module', 'item', 'scene', 'best', 'poor');
 }
 
 function previewCorrectDisplayedIndex(array $active, QuizQuestion $question): int
@@ -174,6 +202,47 @@ test('Platform Admin completes Article Video Quiz and Preview completion with ze
         ->and(previewRuntimeCounts())->toBe($before);
 });
 
+test('Case Study Preview hides answer metadata before submit then returns immutable educational review with zero persistence', function () {
+    $fixture = coursePreviewCaseFixture();
+    $before = previewRuntimeCounts();
+    $base = [$fixture['course'], $fixture['version']->id];
+    $show = $this->actingAs($fixture['platform'])->get(route('platform.courses.preview.show', $base))->assertOk();
+    $view = $this->postJson(route('platform.courses.preview.view', $base), [
+        'preview_state' => $show->inertiaProps('preview_state'),
+        'item_id' => $fixture['item']->id,
+    ])->assertOk();
+    expect($view->json('runtime.requested_item.case_study.state'))->toBe('ready')
+        ->and(json_encode($view->json('runtime.requested_item.case_study')))->not->toContain('quality', 'feedback', 'best', 'score');
+
+    $submitRoute = route('platform.courses.preview.case-study.submit', [...$base, $fixture['item']->id]);
+    $submitted = $this->postJson($submitRoute, [
+        'preview_state' => $view->json('preview_state'),
+        'decisions' => [['scene_id' => $fixture['scene']->id, 'selected_option_id' => $fixture['poor']->id]],
+    ])->assertOk();
+    expect($submitted->json('runtime.requested_item.case_study.state'))->toBe('completed')
+        ->and($submitted->json('runtime.requested_item.case_study.score'))->toBe(0)
+        ->and($submitted->json('runtime.requested_item.case_study.scenes.0.options.0.best'))->toBeTrue()
+        ->and($submitted->json('runtime.requested_item.case_study.scenes.0.options.1.selected'))->toBeTrue()
+        ->and($submitted->json('runtime.required_complete'))->toBeTrue();
+
+    $replayed = $this->postJson($submitRoute, [
+        'preview_state' => $submitted->json('preview_state'),
+        'decisions' => [['scene_id' => $fixture['scene']->id, 'selected_option_id' => $fixture['best']->id]],
+    ])->assertOk();
+    expect($replayed->json('runtime.requested_item.case_study.score'))->toBe(0)
+        ->and($replayed->json('runtime.requested_item.case_study.scenes.0.selected_option_id'))->toBe($fixture['poor']->id);
+
+    $this->postJson($submitRoute, [
+        'preview_state' => $replayed->json('preview_state'),
+        'decisions' => [['scene_id' => $fixture['scene']->id, 'selected_option_id' => $fixture['poor']->id]],
+        'score' => 100,
+    ])->assertUnprocessable()->assertJsonValidationErrors('score');
+
+    $reset = $this->postJson(route('platform.courses.preview.reset', $base), ['preview_state' => $replayed->json('preview_state')])->assertOk();
+    expect($reset->json('runtime.required_complete'))->toBeFalse()
+        ->and(previewRuntimeCounts())->toBe($before);
+});
+
 test('Preview token fails closed for missing malformed tampered expired foreign bound format and oversized state', function () {
     $fixture = coursePreviewFixture();
     $base = [$fixture['course'], $fixture['version']->id];
@@ -204,6 +273,14 @@ test('Preview token fails closed for missing malformed tampered expired foreign 
     $answerKeyState = app(CoursePreviewTokenService::class)->decrypt($token, $fixture['platform'], $fixture['course'], $fixture['version']);
     $answerKeyState['correct_index'] = 1;
     $this->postJson($route, ['preview_state' => Crypt::encryptString(json_encode($answerKeyState))])->assertUnprocessable();
+    $foreignCaseState = app(CoursePreviewTokenService::class)->decrypt($token, $fixture['platform'], $fixture['course'], $fixture['version']);
+    $foreignCaseState['case_studies'][(string) $fixture['article']->id] = [
+        'score' => 100,
+        'submitted_at' => now()->timestamp,
+        'decisions' => [['scene_id' => 999999, 'selected_option_id' => 999999]],
+    ];
+    $foreignCaseState['completed_item_ids'] = [$fixture['article']->id];
+    $this->postJson($route, ['preview_state' => Crypt::encryptString(json_encode($foreignCaseState))])->assertUnprocessable();
     $this->postJson($route, ['preview_state' => str_repeat('x', (int) config('course_preview.max_token_bytes') + 1)])->assertUnprocessable();
     $this->travel((int) config('course_preview.ttl_minutes') + 1)->minutes();
     $this->postJson($route, ['preview_state' => $token])->assertUnprocessable();

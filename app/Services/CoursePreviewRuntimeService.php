@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ArticleContent;
 use App\Models\Course;
+use App\Models\CourseCaseStudyContent;
 use App\Models\CourseVersion;
 use App\Models\LearningItem;
 use App\Models\QuizPlacement;
@@ -12,6 +13,7 @@ use App\Models\VideoContent;
 use App\Support\Course\VideoTelemetryEvaluation;
 use App\Support\Course\WatchedRangeSet;
 use App\Support\Scoring\ScoringCalculator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -270,6 +272,39 @@ class CoursePreviewRuntimeService
         return ['attempt_id' => $passed['attempt_id'], 'score' => $passed['score'], 'passed' => true, 'questions' => $review, 'preview_state' => $token];
     }
 
+    /**
+     * @param  array<int, array{scene_id: int, selected_option_id: int}>  $decisions
+     * @return array{runtime: array<string, mixed>, preview_state: string}
+     */
+    public function submitCaseStudy(User $actor, Course $course, CourseVersion $version, string $token, int $itemId, array $decisions): array
+    {
+        $state = $this->state($token, $actor, $course, $version);
+        $itemState = $this->itemState($version, $state, $itemId);
+        abort_unless($itemState['accessible'] || $itemState['completed'], 403, 'Item Course masih terkunci.');
+        abort_unless($itemState['item']->type === 'case_study', 422, 'Item Course bukan Case Study.');
+
+        $key = (string) $itemId;
+        if (! isset($state['case_studies'][$key])) {
+            $content = $this->caseStudyContent($itemId);
+            $selected = $this->validateCaseStudyDecisions($content, $decisions);
+            $score = (int) round($selected->sum(fn ($option): int => match ($option->quality) {
+                'best' => 100,
+                'acceptable' => 60,
+                'poor' => 0,
+                default => throw ValidationException::withMessages(['decisions' => 'Graph Case Study tidak valid.']),
+            }) / $content->scenes->count());
+            $state['case_studies'][$key] = [
+                'score' => $score,
+                'submitted_at' => now()->timestamp,
+                'decisions' => array_values($decisions),
+            ];
+            $state['completed_item_ids'][] = $itemId;
+            $state['completed_item_ids'] = array_values(array_unique($state['completed_item_ids']));
+        }
+
+        return $this->project($actor, $course, $version, $state, $itemId);
+    }
+
     /** @return array{runtime: array<string, mixed>, preview_state: string} */
     private function project(User $actor, Course $course, CourseVersion $version, array $state, ?int $requestedItemId): array
     {
@@ -298,6 +333,8 @@ class CoursePreviewRuntimeService
                 $requestedItem['video'] = $this->videoProjection($state, $item);
             } elseif ($item->type === 'quiz') {
                 $requestedItem['quiz'] = $this->quizState($state, $item);
+            } elseif ($item->type === 'case_study') {
+                $requestedItem['case_study'] = $this->caseStudyProjection($state, $item);
             }
             $ordered = $sequential['items']->values();
             $index = $ordered->search(fn (array $entry): bool => $entry['item']->id === $item->id);
@@ -322,7 +359,7 @@ class CoursePreviewRuntimeService
                     'version_number' => $version->version_number,
                     'version_state' => $version->state,
                     'expires_at' => date(DATE_ATOM, $state['expires_at']),
-                    'has_progress' => $state['completed_item_ids'] !== [] || $state['videos'] !== [] || $state['quizzes'] !== [],
+                    'has_progress' => $state['completed_item_ids'] !== [] || $state['videos'] !== [] || $state['quizzes'] !== [] || $state['case_studies'] !== [],
                     'needs_attention' => $state['needs_attention_item_id'] !== null,
                     'exit_url' => route('platform.courses.show', $course),
                 ],
@@ -502,6 +539,24 @@ class CoursePreviewRuntimeService
                 $this->invalidState();
             }
         }
+        foreach ($state['case_studies'] as $itemId => $caseState) {
+            $item = $items->get((int) $itemId);
+            $content = $item?->type === 'case_study' ? CourseCaseStudyContent::query()->with('scenes.options')->whereKey((int) $itemId)->first() : null;
+            if ($content === null || $content->scenes->isEmpty() || ! is_array($caseState)) {
+                $this->invalidState();
+            }
+            try {
+                $selected = $this->validateCaseStudyDecisions($content, $caseState['decisions']);
+            } catch (ValidationException) {
+                $this->invalidState();
+            }
+            $score = (int) round($selected->sum(fn ($option): int => match ($option->quality) {
+                'best' => 100, 'acceptable' => 60, 'poor' => 0, default => -1000,
+            }) / $content->scenes->count());
+            if ($score !== $caseState['score'] || ! in_array((int) $itemId, $state['completed_item_ids'], true)) {
+                $this->invalidState();
+            }
+        }
         if ($state['needs_attention_item_id'] !== null) {
             $attention = $items->get($state['needs_attention_item_id']);
             if ($attention?->type !== 'quiz' || ! $attention->is_required || ! isset($state['quizzes'][(string) $attention->id])) {
@@ -510,6 +565,75 @@ class CoursePreviewRuntimeService
         }
 
         return $state;
+    }
+
+    private function caseStudyContent(int $itemId): CourseCaseStudyContent
+    {
+        $content = CourseCaseStudyContent::query()->with('scenes.options')->whereKey($itemId)->firstOrFail();
+        abort_if($content->scenes->isEmpty(), 422, 'Graph Case Study tidak valid.');
+
+        return $content;
+    }
+
+    /** @param array<int, array{scene_id: int, selected_option_id: int}> $decisions */
+    private function validateCaseStudyDecisions(CourseCaseStudyContent $content, array $decisions): Collection
+    {
+        $scenes = $content->scenes->keyBy('id');
+        $submitted = collect($decisions)->keyBy(fn (array $decision): int => (int) $decision['scene_id']);
+        if ($submitted->count() !== count($decisions)
+            || $submitted->keys()->map(fn ($id): int => (int) $id)->sort()->values()->all() !== $scenes->keys()->map(fn ($id): int => (int) $id)->sort()->values()->all()) {
+            throw ValidationException::withMessages(['decisions' => 'Keputusan harus tepat satu untuk setiap scene.']);
+        }
+
+        return $scenes->mapWithKeys(function ($scene) use ($submitted): array {
+            $decision = $submitted->get($scene->id);
+            $option = $scene->options->firstWhere('id', (int) $decision['selected_option_id']);
+            if ($option === null) {
+                throw ValidationException::withMessages(['decisions' => 'Opsi yang dipilih tidak sesuai dengan scene.']);
+            }
+
+            return [$scene->id => $option];
+        });
+    }
+
+    /** @return array<string, mixed> */
+    private function caseStudyProjection(array $state, LearningItem $item): array
+    {
+        $content = $this->caseStudyContent($item->id);
+        $submitted = $state['case_studies'][(string) $item->id] ?? null;
+        if (! is_array($submitted)) {
+            return [
+                'state' => 'ready',
+                'item' => ['id' => $item->id, 'title' => $item->title, 'estimated_duration_seconds' => $item->estimated_duration_seconds, 'instructions' => $content->instructions],
+                'scenes' => $content->scenes->map(fn ($scene): array => [
+                    'id' => $scene->id, 'position' => $scene->position, 'situation' => $scene->situation,
+                    'options' => $scene->options->map(fn ($option): array => [
+                        'id' => $option->id, 'position' => $option->position, 'option_text' => $option->option_text,
+                    ])->values()->all(),
+                ])->values()->all(),
+            ];
+        }
+
+        $selectedByScene = collect($submitted['decisions'])->keyBy('scene_id');
+
+        return [
+            'state' => 'completed',
+            'submission_id' => null,
+            'score' => $submitted['score'],
+            'submitted_at' => date(DATE_ATOM, $submitted['submitted_at']),
+            'item' => ['id' => $item->id, 'title' => $item->title, 'instructions' => $content->instructions],
+            'scenes' => $content->scenes->map(function ($scene) use ($selectedByScene): array {
+                $selectedId = $selectedByScene->get($scene->id)['selected_option_id'] ?? null;
+
+                return [
+                    'id' => $scene->id, 'position' => $scene->position, 'situation' => $scene->situation, 'selected_option_id' => $selectedId,
+                    'options' => $scene->options->map(fn ($option): array => [
+                        'id' => $option->id, 'position' => $option->position, 'option_text' => $option->option_text,
+                        'quality' => $option->quality, 'feedback' => $option->feedback, 'best' => $option->quality === 'best', 'selected' => $selectedId === $option->id,
+                    ])->values()->all(),
+                ];
+            })->values()->all(),
+        ];
     }
 
     private function validQuizAttemptState(QuizPlacement $placement, mixed $attempt, bool $passed): bool

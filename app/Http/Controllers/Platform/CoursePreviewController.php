@@ -146,6 +146,25 @@ class CoursePreviewController extends Controller
         return response()->json($this->runtime->quizReview($request->user(), $course, $courseVersion, $validated['preview_state'], $item));
     }
 
+    public function submitCaseStudy(Request $request, Course $course, int $version, int $item): JsonResponse
+    {
+        $validated = $request->validate([
+            'preview_state' => $this->stateRules(),
+            'decisions' => ['required', 'array', 'min:1'],
+            'decisions.*' => ['required', 'array:scene_id,selected_option_id'],
+            'decisions.*.scene_id' => ['required', 'integer', 'min:1'],
+            'decisions.*.selected_option_id' => ['required', 'integer', 'min:1'],
+            'score' => ['prohibited'],
+            'quality' => ['prohibited'],
+            'feedback' => ['prohibited'],
+            'best' => ['prohibited'],
+            'completed' => ['prohibited'],
+        ]);
+        $courseVersion = $this->runtime->version($request->user(), $course, $version);
+
+        return response()->json($this->runtime->submitCaseStudy($request->user(), $course, $courseVersion, $validated['preview_state'], $item, $validated['decisions']));
+    }
+
     /** @return array<int, mixed> */
     private function stateRules(): array
     {

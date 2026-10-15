@@ -28,6 +28,7 @@ class CoursePreviewTokenService
             'completed_item_ids' => [],
             'videos' => [],
             'quizzes' => [],
+            'case_studies' => [],
             'needs_attention_item_id' => null,
         ];
     }
@@ -61,8 +62,8 @@ class CoursePreviewTokenService
         }
 
         if (! is_array($state)
-            || array_diff(array_keys($state), ['format', 'user_id', 'course_id', 'course_version_id', 'issued_at', 'expires_at', 'completed_item_ids', 'videos', 'quizzes', 'needs_attention_item_id']) !== []
-            || count($state) !== 10
+            || array_diff(array_keys($state), ['format', 'user_id', 'course_id', 'course_version_id', 'issued_at', 'expires_at', 'completed_item_ids', 'videos', 'quizzes', 'case_studies', 'needs_attention_item_id']) !== []
+            || count($state) !== 11
             || ($state['format'] ?? null) !== (int) config('course_preview.format')
             || ($state['user_id'] ?? null) !== (int) $actor->id
             || ($state['course_id'] ?? null) !== (int) $course->id
@@ -78,6 +79,8 @@ class CoursePreviewTokenService
             || count($state['videos']) > (int) config('course_preview.max_completed_items')
             || ! is_array($state['quizzes'] ?? null)
             || count($state['quizzes']) > (int) config('course_preview.max_completed_items')
+            || ! is_array($state['case_studies'] ?? null)
+            || count($state['case_studies']) > (int) config('course_preview.max_completed_items')
             || (! is_null($state['needs_attention_item_id'] ?? null) && ! is_int($state['needs_attention_item_id']))) {
             throw ValidationException::withMessages(['preview_state' => 'State Preview telah kedaluwarsa atau tidak sesuai konteks. Mulai ulang Preview.']);
         }
@@ -87,6 +90,7 @@ class CoursePreviewTokenService
             || count(array_unique($state['completed_item_ids'])) !== count($state['completed_item_ids'])
             || ! $this->validVideoStates($state['videos'])
             || ! $this->validQuizStates($state['quizzes'])
+            || ! $this->validCaseStudyStates($state['case_studies'])
             || $this->containsForbiddenAnswerKey($state)) {
             throw ValidationException::withMessages(['preview_state' => 'State Preview berisi item yang tidak valid. Mulai ulang Preview.']);
         }
@@ -126,6 +130,33 @@ class CoursePreviewTokenService
                 || (isset($quiz['active']) && ! $this->validAttempt($quiz['active'], false))
                 || (isset($quiz['passed']) && ! $this->validAttempt($quiz['passed'], true))) {
                 return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @param array<mixed> $caseStudies */
+    private function validCaseStudyStates(array $caseStudies): bool
+    {
+        foreach ($caseStudies as $itemId => $caseStudy) {
+            if (! ctype_digit((string) $itemId) || (int) $itemId < 1 || ! is_array($caseStudy)
+                || array_diff(array_keys($caseStudy), ['score', 'submitted_at', 'decisions']) !== []
+                || count($caseStudy) !== 3
+                || ! is_int($caseStudy['score'] ?? null) || $caseStudy['score'] < 0 || $caseStudy['score'] > 100
+                || ! is_int($caseStudy['submitted_at'] ?? null)
+                || ! is_array($caseStudy['decisions'] ?? null)
+                || array_values($caseStudy['decisions']) !== $caseStudy['decisions']) {
+                return false;
+            }
+            foreach ($caseStudy['decisions'] as $decision) {
+                if (! is_array($decision)
+                    || array_diff(array_keys($decision), ['scene_id', 'selected_option_id']) !== []
+                    || count($decision) !== 2
+                    || ! is_int($decision['scene_id'] ?? null) || $decision['scene_id'] < 1
+                    || ! is_int($decision['selected_option_id'] ?? null) || $decision['selected_option_id'] < 1) {
+                    return false;
+                }
             }
         }
 

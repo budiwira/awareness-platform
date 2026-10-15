@@ -122,6 +122,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::post('/courses/{course}/versions/{version}/preview/items/{item}/quiz/start', [PlatformCoursePreviewController::class, 'startQuiz'])->whereNumber(['version', 'item'])->name('courses.preview.quiz.start');
             Route::post('/courses/{course}/versions/{version}/preview/items/{item}/quiz/submit', [PlatformCoursePreviewController::class, 'submitQuiz'])->whereNumber(['version', 'item'])->name('courses.preview.quiz.submit');
             Route::post('/courses/{course}/versions/{version}/preview/items/{item}/quiz/review', [PlatformCoursePreviewController::class, 'reviewQuiz'])->whereNumber(['version', 'item'])->name('courses.preview.quiz.review');
+            Route::post('/courses/{course}/versions/{version}/preview/items/{item}/case-study/submit', [PlatformCoursePreviewController::class, 'submitCaseStudy'])->whereNumber(['version', 'item'])->name('courses.preview.case-study.submit');
             Route::post('/courses/{course}/modules', [PlatformCourseCurriculumController::class, 'storeModule'])->name('courses.modules.store');
             Route::put('/courses/{course}/modules/reorder', [PlatformCourseCurriculumController::class, 'reorderModules'])->name('courses.modules.reorder');
             Route::patch('/courses/{course}/modules/{module}', [PlatformCourseCurriculumController::class, 'updateModule'])->whereNumber('module')->name('courses.modules.update');
