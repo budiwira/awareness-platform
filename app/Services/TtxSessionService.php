@@ -1360,8 +1360,10 @@ class TtxSessionService
         $this->validateResponseContract($session, $data);
 
         return DB::transaction(function () use ($actor, $session, $injectId, $data) {
-            // Lock order: Session → Inject (compatible with start/advance)
-            $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            // The narrow DB capability locks Session → Inject without granting
+            // participants UPDATE authority on either row.
+            $this->lockActiveInjectForResponse($session->id, $injectId);
+            $lockedSession = TtxSession::query()->findOrFail($session->id);
             $this->assertResponseActor($actor, $lockedSession);
             $participant = $this->responseParticipant($actor, $lockedSession);
 
@@ -1374,7 +1376,6 @@ class TtxSessionService
             $lockedInject = TtxSessionInject::query()
                 ->where('session_id', $session->id)
                 ->where('id', $injectId)
-                ->lockForUpdate()
                 ->firstOrFail();
 
             if ($lockedInject->status !== TtxSessionInjectStatus::Active) {
@@ -1443,8 +1444,13 @@ class TtxSessionService
         $this->validateResponseContract($session, $data);
 
         return DB::transaction(function () use ($actor, $session, $responseId, $expectedRevision, $data) {
-            // Lock order: Session → Inject (compatible with start/advance)
-            $lockedSession = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
+            $response = TtxSessionResponse::where('id', $responseId)
+                ->where('session_id', $session->id)
+                ->firstOrFail();
+
+            // Lock order remains Session → Inject; Advance then locks Response.
+            $this->lockActiveInjectForResponse($session->id, $response->session_inject_id);
+            $lockedSession = TtxSession::query()->findOrFail($session->id);
             $this->assertResponseActor($actor, $lockedSession);
             $participant = $this->responseParticipant($actor, $lockedSession);
 
@@ -1470,7 +1476,6 @@ class TtxSessionService
             $lockedInject = TtxSessionInject::query()
                 ->where('session_id', $session->id)
                 ->where('id', $response->session_inject_id)
-                ->lockForUpdate()
                 ->firstOrFail();
 
             if ($lockedInject->status !== TtxSessionInjectStatus::Active) {
@@ -1547,6 +1552,18 @@ class TtxSessionService
 
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
+        }
+    }
+
+    private function lockActiveInjectForResponse(int $sessionId, int $injectId): void
+    {
+        $result = DB::selectOne(
+            'SELECT public.lock_ttx_active_inject_for_response(?, ?) AS locked',
+            [$sessionId, $injectId]
+        );
+
+        if (! $result || ! $result->locked) {
+            abort(409, 'Status Session atau Inject berubah. Segarkan data sebelum melanjutkan.');
         }
     }
 
