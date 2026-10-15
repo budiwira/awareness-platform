@@ -63,7 +63,14 @@ test('forgot password submits through the existing recovery endpoint', async ({ 
   const email = testInfo.project.name === 'mobile' ? 'admin@acme.local' : 'superadmin@platform.local';
   await page.goto(`${baseURL}/forgot-password`);
   await page.getByLabel('Email akun').fill(email);
+  const recoveryRequest = page.waitForResponse(response =>
+    response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/forgot-password',
+  );
   await page.getByRole('button', { name: 'Kirim tautan reset' }).click();
+  const response = await recoveryRequest;
+  expect(response.status()).toBe(302);
+  expect(response.headers().location).toContain('/forgot-password');
   await expect(page.getByRole('status')).toBeVisible();
   await expect(page).toHaveURL(/forgot-password/);
   await context.close();
