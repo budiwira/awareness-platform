@@ -57,11 +57,12 @@ test('login exposes no unsupported social provider', async ({ browser, baseURL }
   await context.close();
 });
 
-test('forgot password submits through the existing recovery endpoint', async ({ browser, baseURL }) => {
+test('forgot password submits through the existing recovery endpoint', async ({ browser, baseURL }, testInfo) => {
   const context = await browser.newContext({ storageState: emptyStorageState });
   const page = await context.newPage();
+  const email = testInfo.project.name === 'mobile' ? 'admin@acme.local' : 'superadmin@platform.local';
   await page.goto(`${baseURL}/forgot-password`);
-  await page.getByLabel('Email akun').fill('superadmin@platform.local');
+  await page.getByLabel('Email akun').fill(email);
   await page.getByRole('button', { name: 'Kirim tautan reset' }).click();
   await expect(page.getByRole('status')).toBeVisible();
   await expect(page).toHaveURL(/forgot-password/);

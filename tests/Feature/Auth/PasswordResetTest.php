@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 test('reset password link screen can be rendered', function () {
@@ -18,6 +19,24 @@ test('reset password link can be requested', function () {
     $this->post('/forgot-password', ['email' => $user->email]);
 
     Notification::assertSentTo($user, ResetPassword::class);
+
+    $context = (array) DB::selectOne("SELECT current_setting('app.auth_email', true) AS auth_email");
+    expect($context)->toBe(['auth_email' => '']);
+});
+
+test('unknown reset email preserves the existing response without leaking another account', function () {
+    Notification::fake();
+
+    $other = User::factory()->create();
+    $passwordHash = $other->password;
+
+    $this->post('/forgot-password', ['email' => 'unknown@example.test'])
+        ->assertSessionHasErrors('email');
+
+    Notification::assertNothingSent();
+    expect((array) DB::selectOne("SELECT current_setting('app.auth_email', true) AS auth_email"))
+        ->toBe(['auth_email' => ''])
+        ->and($other->fresh()->password)->toBe($passwordHash);
 });
 
 test('reset password screen can be rendered', function () {
@@ -57,4 +76,7 @@ test('password can be reset with valid token', function () {
 
         return true;
     });
+
+    expect((array) DB::selectOne("SELECT current_setting('app.auth_email', true) AS auth_email"))
+        ->toBe(['auth_email' => '']);
 });
