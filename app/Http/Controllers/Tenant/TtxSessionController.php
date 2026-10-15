@@ -88,10 +88,10 @@ class TtxSessionController extends Controller
 
     public function prepare(Request $request, TtxSession $session, TtxSessionService $service)
     {
-        Gate::authorize('prepare', $session);
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
+        Gate::authorize('prepare', $session);
         $payload = $service->preparationReadModel($request->user(), $session);
 
         if ($request->expectsJson()) {
@@ -298,10 +298,10 @@ class TtxSessionController extends Controller
 
     public function console(Request $request, TtxSession $session)
     {
-        Gate::authorize('facilitate', $session);
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
+        Gate::authorize('facilitate', $session);
 
         return Inertia::render('Tenant/Ttx/Sessions/FacilitatorConsole', [
             'sessionId' => $session->id,
@@ -310,10 +310,10 @@ class TtxSessionController extends Controller
 
     public function workspace(Request $request, TtxSession $session)
     {
-        Gate::authorize('participate', $session);
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
+        Gate::authorize('participate', $session);
 
         return Inertia::render('Tenant/Ttx/Sessions/ParticipantWorkspace', [
             'sessionId' => $session->id,
@@ -322,10 +322,10 @@ class TtxSessionController extends Controller
 
     public function debrief(Request $request, TtxSession $session, TtxSessionService $service)
     {
-        Gate::authorize('debrief', $session);
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
+        Gate::authorize('debrief', $session);
         $payload = $service->debriefReadModel($request->user(), $session);
 
         if ($request->expectsJson()) {
@@ -464,6 +464,8 @@ class TtxSessionController extends Controller
         if ($access->canReadRuntime($request->user(), $session)) {
             return null;
         }
+
+        abort_unless($access->canDiscover($request->user(), $session), 403);
 
         if ($request->expectsJson()) {
             abort(403, TtxSessionAccessService::UNAVAILABLE_MESSAGE);

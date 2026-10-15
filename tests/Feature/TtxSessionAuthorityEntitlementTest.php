@@ -135,7 +135,17 @@ test('entitlement removal preserves nonterminal discovery and state while runtim
 
     $this->get(route('tenant.ttx.sessions.workspace', $fixture['session']))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Tenant/Ttx/Sessions/Unavailable'));
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Tenant/Ttx/Sessions/Unavailable')
+            ->where('session.id', $fixture['session']->id)
+            ->missing('session.exercise_snapshot')
+            ->missing('session.injects'));
+
+    foreach ([$fixture['otherAdmin'], $fixture['unrelated']] as $actor) {
+        $this->actingAs($actor)
+            ->get(route('tenant.ttx.sessions.workspace', $fixture['session']))
+            ->assertForbidden();
+    }
 
     expect($fixture['session']->fresh()->status)->toBe($originalStatus)
         ->and($fixture['session']->fresh()->started_at?->toISOString())->toBe($originalStartedAt)

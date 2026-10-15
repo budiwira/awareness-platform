@@ -69,6 +69,13 @@ class TtxSessionAccessService
         return collect($sessions);
     }
 
+    public function canDiscover(User $actor, TtxSession $session): bool
+    {
+        return $this->discovery($actor)->contains(
+            fn (array $candidate): bool => $candidate['id'] === $session->id,
+        );
+    }
+
     /** @return array{id: int, title: string, scenario: ?string, status: string, scheduled_at: ?string} */
     public function unavailableProjection(TtxSession $session): array
     {
