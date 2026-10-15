@@ -71,6 +71,11 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   await page.goto(`/platform/courses/${fixture.courseId}`);
   const previewLink = page.getByTestId('preview-draft');
   await expect(previewLink).toContainText('Preview Draft');
+  expect(execFileSync('php', ['artisan', 'course:e2e-fixture', '--capture-preview-baseline'], {
+    cwd: process.cwd(),
+    env: { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e', DB_OWNER_DATABASE: 'awareness_e2e' },
+    encoding: 'utf-8',
+  })).toContain('baseline captured');
   const popupPromise = page.waitForEvent('popup');
   await previewLink.click();
   const preview = await popupPromise;

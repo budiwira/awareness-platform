@@ -34,7 +34,9 @@ use Illuminate\Support\Facades\Storage;
 
 class CourseE2eFixture extends Command
 {
-    protected $signature = 'course:e2e-fixture {--verify-preview : Verify Preview left learner runtime counts unchanged}';
+    protected $signature = 'course:e2e-fixture
+        {--capture-preview-baseline : Capture learner runtime counts immediately before Preview}
+        {--verify-preview : Verify Preview left learner runtime counts unchanged}';
 
     protected $description = 'Create deterministic Course browser fixtures in awareness_e2e only';
 
@@ -58,6 +60,10 @@ class CourseE2eFixture extends Command
         // Seed through the owner connection; the Playwright web server uses
         // awareness_app separately and therefore proves runtime RLS behavior.
         DB::setDefaultConnection('pgsql_owner');
+
+        if ($this->option('capture-preview-baseline')) {
+            return $this->capturePreviewCounts();
+        }
 
         if ($this->option('verify-preview')) {
             return $this->verifyPreviewCounts();
@@ -351,6 +357,23 @@ class CourseE2eFixture extends Command
         }
         file_put_contents($directory.'/course.json', json_encode($metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
         $this->info('Course E2E fixture ready and repeatable.');
+
+        return static::SUCCESS;
+    }
+
+    private function capturePreviewCounts(): int
+    {
+        $path = base_path('tests/e2e/.fixtures/course.json');
+        if (! is_file($path)) {
+            $this->error('Preview verification metadata is missing.');
+
+            return static::FAILURE;
+        }
+
+        $metadata = json_decode((string) file_get_contents($path), true, 16, JSON_THROW_ON_ERROR);
+        $metadata['previewBaselineCounts'] = $this->learnerRuntimeCounts();
+        file_put_contents($path, json_encode($metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+        $this->info('Preview learner runtime baseline captured.');
 
         return static::SUCCESS;
     }

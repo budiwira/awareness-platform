@@ -108,6 +108,7 @@ test('Case Study Builder, Preview, and learner flow stay authoritative and acces
     await assertQuality(page);
   }
 
+  expect(execFileSync('php', ['artisan', 'course:e2e-fixture', '--capture-preview-baseline'], { env: e2eEnv, encoding: 'utf8' })).toContain('baseline captured');
   await page.goto(`/platform/courses/${fixture.caseBuilderCourseId}/versions/${fixture.caseBuilderVersionId}/preview`);
   await page.getByRole('button', { name: 'Respons Phishing E2E', exact: true }).click();
   await expect(page.getByText('Kredensial tidak boleh dibagikan.')).toHaveCount(0);
