@@ -59,6 +59,12 @@ class TtxE2eFixture extends Command
 
         $this->info("✅ Safety guard passed: env={$env}, db={$dbName}");
 
+        // Schema lifecycle and deterministic fixture provisioning must run as
+        // the owner. The browser server keeps using awareness_app so RLS is
+        // exercised under the real runtime boundary instead of table-owner
+        // bypass semantics.
+        DB::setDefaultConnection('pgsql_owner');
+
         // ── MIGRATE FRESH ─────────────────────────────────────────
         // awareness_e2e must already exist with correct privileges.
         // If the database or user permissions are missing, Artisan will fail here.

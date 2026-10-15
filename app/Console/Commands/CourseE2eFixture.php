@@ -50,6 +50,11 @@ class CourseE2eFixture extends Command
 
             return static::FAILURE;
         }
+
+        // Seed through the owner connection; the Playwright web server uses
+        // awareness_app separately and therefore proves runtime RLS behavior.
+        DB::setDefaultConnection('pgsql_owner');
+
         if ($this->option('verify-preview')) {
             return $this->verifyPreviewCounts();
         }

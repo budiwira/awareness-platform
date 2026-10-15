@@ -126,6 +126,41 @@ test('case study tables use command-specific RLS and evidence has no update or d
     }
 });
 
+test('runtime evidence commit validates case study foreign keys as awareness app', function () {
+    $fixture = seedCommittedCourseCaseStudyRlsFixture();
+    $pdo = courseCaseStudyAppPdo();
+
+    try {
+        courseCaseStudySetContext($pdo, (int) $fixture['learnerId'], UserRole::User->value, (string) $fixture['tenantId']);
+        $pdo->beginTransaction();
+
+        $submissionId = (int) $pdo->query("INSERT INTO course_case_study_submissions (tenant_id, user_id, course_assignment_id, course_version_id, learning_item_id, score, submitted_at, completed_at, created_at) VALUES ('{$fixture['tenantId']}', {$fixture['learnerId']}, {$fixture['assignmentId']}, {$fixture['versionId']}, {$fixture['runtimeItemId']}, 100, now(), now(), now()) RETURNING id")->fetchColumn();
+        $pdo->exec("INSERT INTO course_case_study_decisions (submission_id, scene_id, selected_option_id, created_at) VALUES ({$submissionId}, {$fixture['runtimeSceneId']}, {$fixture['runtimeBestOptionId']}, now())");
+        $pdo->commit();
+
+        $owner = DB::connection('pgsql_owner');
+        expect($owner->table('course_case_study_submissions')->where('id', $submissionId)->count())->toBe(1)
+            ->and($owner->table('course_case_study_decisions')->where('submission_id', $submissionId)->count())->toBe(1)
+            ->and((bool) $owner->selectOne("SELECT has_column_privilege('awareness_app', 'course_case_study_submissions', 'id', 'UPDATE') AS allowed")->allowed)->toBeFalse();
+
+        foreach (['id', 'score', 'user_id', 'tenant_id', 'course_assignment_id', 'course_version_id', 'learning_item_id', 'submitted_at', 'completed_at'] as $column) {
+            expect(fn () => $pdo->exec("UPDATE course_case_study_submissions SET {$column} = {$column} WHERE id = {$submissionId}"))
+                ->toThrow(PDOException::class);
+        }
+        expect(fn () => $pdo->exec("DELETE FROM course_case_study_submissions WHERE id = {$submissionId}"))
+            ->toThrow(PDOException::class)
+            ->and(fn () => $pdo->exec("UPDATE course_case_study_decisions SET selected_option_id = selected_option_id WHERE submission_id = {$submissionId}"))
+            ->toThrow(PDOException::class)
+            ->and(fn () => $pdo->exec("DELETE FROM course_case_study_decisions WHERE submission_id = {$submissionId}"))
+            ->toThrow(PDOException::class);
+    } finally {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        cleanupCommittedCourseCaseStudyRlsFixture($fixture);
+    }
+});
+
 test('awareness app enforces authored and evidence isolation without super admin evidence bypass', function () {
     $fixture = seedCommittedCourseCaseStudyRlsFixture();
     $pdo = courseCaseStudyAppPdo();
