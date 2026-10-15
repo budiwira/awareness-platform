@@ -55,11 +55,12 @@ test('training modules filters and create action stay responsive', async ({ page
   }
 });
 
-test('case-study filters and action form remain responsive', async ({ page }) => {
+test('legacy case-study archive remains read only and responsive', async ({ page }) => {
   await page.goto('/platform/cases');
-  await page.getByRole('button', { name: /Buat Case Study/ }).click();
-  await expect(page.getByLabel('Judul')).toBeVisible();
-  await page.getByRole('button', { name: /^Published \(/ }).click();
+  await expect(page.getByText('Referensi Case Study standalone')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Buat Case Study/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Buka Course' })).toBeVisible();
+  await page.getByRole('button', { name: /^Terbit \(/ }).click();
 
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });

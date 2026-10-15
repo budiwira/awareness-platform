@@ -1,122 +1,53 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
-import { BaseAlert, BaseBadge, BaseButton, BaseInput, BaseSelect, BaseTextarea } from '@/Components';
+import { BaseAlert, BaseBadge } from '@/Components';
 
-const props = defineProps({ caseStudy: Object });
-
-const errors = computed(() => usePage().props.errors ?? {});
-const submitting = ref(false);
-
-const form = ref({
-    situation: '',
-    options: [
-        { text: '', quality: 'best', feedback: '' },
-        { text: '', quality: 'poor', feedback: '' },
-    ],
-});
-
-const addOption = () => {
-    if (form.value.options.length >= 4) return;
-    form.value.options.push({ text: '', quality: 'acceptable', feedback: '' });
-};
-
-const removeOption = (i) => {
-    if (form.value.options.length <= 2) return;
-    form.value.options.splice(i, 1);
-};
-
-const submit = () => {
-    if (submitting.value) return;
-    submitting.value = true;
-    router.post(route('platform.cases.scenes.store', props.caseStudy.id), form.value, {
-        onSuccess: () => {
-            form.value = {
-                situation: '',
-                options: [
-                    { text: '', quality: 'best', feedback: '' },
-                    { text: '', quality: 'poor', feedback: '' },
-                ],
-            };
-        },
-        onFinish: () => (submitting.value = false),
-    });
-};
-
-const qualityVariant = (q) => ({
-    best: 'success',
-    acceptable: 'warning',
-    poor: 'danger',
-}[q] ?? 'neutral');
+defineProps({ caseStudy: { type: Object, required: true } });
+const qualityVariant = (quality) => ({ best: 'success', acceptable: 'warning', poor: 'danger' }[quality] ?? 'neutral');
 </script>
 
 <template>
-    <Head :title="caseStudy.title" />
-
+    <Head :title="`Arsip: ${caseStudy.title}`" />
     <AppLayout :title="caseStudy.title">
-        <div class="mb-6">
-            <Link :href="route('platform.cases.index')" class="text-sm hover:underline focus-visible:outline-none focus-visible:ring-2" style="color: var(--brand)">
-                ← Kembali ke Daftar Case Study
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <Link :href="route('platform.cases.index')" class="inline-flex min-h-11 items-center rounded-lg px-3 text-sm t-muted transition-colors duration-150 hover:bg-app hover:text-[var(--ink)] active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]">
+                <svg class="mr-2 h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+                Kembali ke arsip
             </Link>
+            <Link :href="route('platform.courses.index')" class="btn btn-secondary inline-flex min-h-11 items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]">Buka Course</Link>
         </div>
 
-        <div class="card p-6 mb-6">
-            <h2 class="text-xl font-bold t-ink">{{ caseStudy.title }}</h2>
-            <p class="text-sm t-muted mt-1">{{ caseStudy.description }}</p>
-            <p class="text-xs t-muted mt-2">{{ caseStudy.difficulty }} · {{ caseStudy.duration_minutes }} menit · {{ caseStudy.scenes?.length ?? 0 }} scene</p>
-        </div>
+        <section class="card mb-6 p-5 sm:p-6 fade-in">
+            <p class="text-xs font-semibold uppercase tracking-wider t-muted">Arsip baca-saja</p>
+            <h2 class="mt-2 font-display text-2xl font-bold t-ink">{{ caseStudy.title }}</h2>
+            <p class="mt-2 text-sm leading-6 t-muted">{{ caseStudy.description || 'Tidak ada deskripsi.' }}</p>
+            <div class="mt-4 flex flex-wrap gap-2 text-xs t-muted">
+                <span class="rounded-full border px-3 py-1.5 b-line">{{ caseStudy.difficulty }}</span>
+                <span class="rounded-full border px-3 py-1.5 b-line">{{ caseStudy.duration_minutes }} menit</span>
+                <span class="rounded-full border px-3 py-1.5 b-line">{{ caseStudy.scenes?.length ?? 0 }} scene</span>
+            </div>
+            <BaseAlert class="mt-5" variant="info" title="Konten legacy tidak dapat diubah">
+                Untuk penggunaan baru, impor konten ini secara manual ke draf Course. Histori learner dan skor tidak ikut dipindahkan.
+            </BaseAlert>
+        </section>
 
-        <!-- Daftar scene (quality & feedback HANYA untuk super admin) -->
-        <div class="space-y-4 mb-8">
-            <div v-for="(scene, si) in caseStudy.scenes" :key="scene.id" class="card p-6">
-                <div class="font-medium t-ink mb-3">Scene {{ si + 1 }}: {{ scene.situation }}</div>
+        <section class="mb-8 space-y-4 fade-in" aria-label="Scene Case Study legacy">
+            <article v-for="(scene, sceneIndex) in caseStudy.scenes" :key="scene.id" class="card p-5 sm:p-6">
+                <p class="mb-2 text-xs font-semibold uppercase tracking-wider t-muted">Scene {{ sceneIndex + 1 }}</p>
+                <h3 class="mb-4 font-medium leading-6 t-ink">{{ scene.situation }}</h3>
                 <ul class="space-y-2">
-                    <li v-for="(opt, oi) in scene.options" :key="oi" class="text-sm border b-line rounded-lg p-3">
-                        <div class="flex items-center justify-between">
-                            <span class="t-ink">{{ String.fromCharCode(65 + oi) }}. {{ opt.text }}</span>
-                            <BaseBadge :variant="qualityVariant(opt.quality)" size="sm">
-                                {{ opt.quality }}
-                            </BaseBadge>
+                    <li v-for="(option, optionIndex) in scene.options" :key="optionIndex" class="rounded-xl border p-3 b-line">
+                        <div class="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
+                            <span class="text-sm t-ink">{{ String.fromCharCode(65 + optionIndex) }}. {{ option.text }}</span>
+                            <BaseBadge :variant="qualityVariant(option.quality)" size="sm">{{ option.quality }}</BaseBadge>
                         </div>
-                        <p class="text-xs t-muted mt-1">{{ opt.feedback }}</p>
+                        <p class="mt-2 text-xs leading-5 t-muted">{{ option.feedback }}</p>
                     </li>
                 </ul>
-            </div>
-            <div v-if="(caseStudy.scenes?.length ?? 0) === 0" class="card"><EmptyState title="Belum ada scene" message="Tambahkan scene pertama melalui formulir di bawah." /></div>
-        </div>
-
-        <!-- Form tambah scene -->
-        <div class="card p-6">
-            <div class="font-semibold t-ink mb-4">Tambah Scene</div>
-            <form @submit.prevent="submit" class="space-y-4">
-                <BaseTextarea v-model="form.situation" label="Situasi" :rows="2" required :error="errors.situation" :disabled="submitting" />
-
-                <div>
-                    <label class="text-sm t-muted">Opsi Keputusan (2–4)</label>
-                    <div class="mt-1 space-y-3">
-                        <div v-for="(opt, i) in form.options" :key="i" class="border b-line rounded-lg p-3 space-y-2">
-                            <BaseInput v-model="opt.text" :label="'Opsi ' + String.fromCharCode(65 + i)" required :placeholder="'Teks opsi ' + String.fromCharCode(65 + i)" :disabled="submitting" />
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                                <BaseSelect v-model="opt.quality" label="Kualitas" :disabled="submitting">
-                                    <option value="best">Best (terbaik)</option>
-                                    <option value="acceptable">Acceptable (dapat diterima)</option>
-                                    <option value="poor">Poor (buruk)</option>
-                                </BaseSelect>
-                                <BaseInput v-model="opt.feedback" label="Feedback" required placeholder="Feedback setelah dipilih" :disabled="submitting" />
-                            </div>
-                            <BaseButton v-if="form.options.length > 2" size="sm" variant="danger" :disabled="submitting" @click="removeOption(i)">Hapus opsi</BaseButton>
-                        </div>
-                    </div>
-                    <BaseButton class="mt-2" size="sm" variant="secondary" :disabled="submitting || form.options.length >= 4" @click="addOption">+ Tambah Opsi</BaseButton>
-                    <BaseAlert v-if="errors.options" variant="danger" class="mt-2">{{ errors.options }}</BaseAlert>
-                </div>
-
-                <div class="flex justify-end">
-                    <BaseButton type="submit" :loading="submitting">{{ submitting ? 'Menyimpan...' : 'Simpan Scene' }}</BaseButton>
-                </div>
-            </form>
-        </div>
+            </article>
+            <div v-if="(caseStudy.scenes?.length ?? 0) === 0" class="card"><EmptyState title="Arsip tanpa scene" message="Case Study legacy ini tidak memiliki scene tersimpan." /></div>
+        </section>
     </AppLayout>
 </template>

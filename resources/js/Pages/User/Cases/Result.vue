@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import BaseAlert from '@/Components/BaseAlert.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
 
 defineProps({ case_title: String, score: Number, breakdown: Array });
@@ -11,6 +12,9 @@ const qualityBadge = (quality) => ({ best: 'success', acceptable: 'warning', poo
     <Head :title="'Hasil: ' + case_title" />
     <AppLayout :title="'Hasil: ' + case_title">
         <div class="mx-auto max-w-3xl">
+            <BaseAlert class="mb-6 fade-in" variant="info" title="Histori Case Study legacy">
+                Hasil ini bersifat baca-saja. Skor tetap tercatat dalam Awareness Score legacy dan tidak dipindahkan ke Course.
+            </BaseAlert>
             <div class="card mb-6 p-6 text-center sm:p-8">
                 <div class="mx-auto mb-3 flex h-24 w-24 items-center justify-center rounded-full text-2xl font-bold" :style="score >= 70 ? 'background: var(--status-completed-bg); color: var(--status-completed-fg)' : 'background: var(--danger-bg); color: var(--danger)'">{{ score }}</div>
                 <p class="text-sm t-muted">Skor keputusan Anda</p>

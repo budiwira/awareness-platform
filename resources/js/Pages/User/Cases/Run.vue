@@ -27,7 +27,9 @@ const submit = () => {
             <Link :href="route('user.cases.index')" class="inline-flex min-h-11 items-center text-sm t-muted transition-colors hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2">← Kembali ke Daftar Case</Link>
         </div>
         <div class="card mb-6 p-5 sm:p-6">
-            <p class="text-sm t-muted">Pilih keputusan yang menurut Anda paling tepat untuk setiap situasi.</p>
+            <h2 class="font-display text-xl font-semibold t-ink">Lanjutkan partisipasi legacy</h2>
+            <p class="mt-2 text-sm t-muted">Pilih keputusan yang menurut Anda paling tepat untuk setiap situasi. Setelah dikumpulkan, hasil menjadi histori baca-saja dan tidak dapat diulang.</p>
+            <BaseAlert variant="info" class="mt-4">Aktivitas ini melanjutkan partisipasi yang sudah ada. Case Study standalone baru tidak lagi tersedia.</BaseAlert>
             <BaseAlert v-if="errors.answers" variant="danger" class="mt-3">{{ errors.answers }}</BaseAlert>
         </div>
         <form class="space-y-6" @submit.prevent="submit">
@@ -42,7 +44,7 @@ const submit = () => {
                     </label>
                 </div>
             </fieldset>
-            <div class="flex justify-end"><BaseButton type="submit" :loading="submitting">{{ submitting ? 'Mengirim...' : 'Kumpulkan Keputusan' }}</BaseButton></div>
+            <div class="flex justify-end"><BaseButton type="submit" :loading="submitting" :disabled="submitting">{{ submitting ? 'Mengirim...' : 'Kumpulkan Keputusan' }}</BaseButton></div>
         </form>
     </AppLayout>
 </template>
