@@ -243,6 +243,10 @@ test('grant validates role tenant reason subscription and authoritative request 
     $this->actingAs($fixture['learner'])->post($route, ['reason' => 'Tidak berwenang'])->assertForbidden();
     $this->actingAs($fixture['admin'])->post($route, ['reason' => '   '])->assertSessionHasErrors('reason');
     $this->actingAs($fixture['admin'])->post($route, ['reason' => 'Valid', 'quantity' => 4])->assertSessionHasErrors('quantity');
+    $this->actingAs($fixture['admin'])->post(
+        route('tenant.course-assignments.quiz-attempt-grants.store', [$fixture['assignment'], $fixture['next']->id]),
+        ['reason' => 'Item bukan blocker'],
+    )->assertUnprocessable();
 
     $foreign = courseQuizRuntimeFixture();
     $this->actingAs($foreign['admin'])->post($route, ['reason' => 'Lintas tenant'])->assertForbidden();
@@ -266,7 +270,9 @@ test('Tenant Admin Needs Attention page is own-tenant allowlisted and contains n
             ->has('assignments', 1)
             ->where('assignments.0.assignment_id', $fixture['assignment']->id)
             ->where('assignments.0.learning_item_id', $fixture['item']->id)
-            ->where('assignments.0.attempts_used', 1));
+            ->where('assignments.0.quiz_title', 'Quiz wajib')
+            ->where('assignments.0.attempts_used', 1)
+            ->where('assignments.0.attempt_limit', 1));
     expect($response->getContent())->not->toContain('correct_index')
         ->not->toContain('explanation')
         ->not->toContain('Jawaban kedua benar');

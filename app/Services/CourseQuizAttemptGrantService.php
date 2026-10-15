@@ -6,9 +6,7 @@ use App\Enums\CourseAssignmentStatus;
 use App\Enums\UserRole;
 use App\Models\CourseAssignment;
 use App\Models\CourseQuizAttemptGrant;
-use App\Models\LearningItem;
 use App\Models\QuizAttempt;
-use App\Models\QuizPlacement;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
@@ -16,8 +14,6 @@ use Illuminate\Validation\ValidationException;
 
 class CourseQuizAttemptGrantService
 {
-    public function __construct(private readonly CourseSequentialAccessService $sequential) {}
-
     public function grant(User $actor, CourseAssignment $assignment, int $itemId, string $reason): CourseQuizAttemptGrant
     {
         abort_unless(
@@ -41,22 +37,16 @@ class CourseQuizAttemptGrantService
                 ->firstOrFail();
             abort_unless($locked->status === CourseAssignmentStatus::NeedsAttention, 409, 'Penugasan tidak lagi memerlukan tambahan attempt.');
 
-            $state = $this->sequential->itemState($locked, $itemId);
-            abort_if($state === null, 404);
-            /** @var LearningItem $item */
-            $item = $state['item'];
-            abort_unless($item->type === 'quiz' && $item->is_required && $state['current'], 422, 'Item bukan Quiz wajib yang sedang terblokir.');
-            abort_if($state['completed'], 422, 'Quiz sudah selesai.');
-            $placement = QuizPlacement::query()->where('learning_item_id', $itemId)->firstOrFail();
-            $used = QuizAttempt::query()
+            $blockedAttempt = QuizAttempt::query()
                 ->where('course_assignment_id', $locked->id)
-                ->where('learning_item_id', $itemId)
-                ->count();
-            $total = $placement->base_attempt_limit + CourseQuizAttemptGrant::query()
-                ->where('course_assignment_id', $locked->id)
-                ->where('learning_item_id', $itemId)
-                ->count();
-            abort_unless($used >= $total, 409, 'Budget attempt belum habis.');
+                ->whereIn('status', ['submitted', 'expired'])
+                ->latest('id')
+                ->first();
+            abort_unless(
+                $blockedAttempt !== null && (int) $blockedAttempt->learning_item_id === $itemId,
+                422,
+                'Item bukan Quiz wajib yang sedang terblokir.',
+            );
 
             $grant = CourseQuizAttemptGrant::forceCreate([
                 'tenant_id' => $locked->tenant_id,

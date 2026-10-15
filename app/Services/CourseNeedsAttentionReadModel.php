@@ -6,13 +6,10 @@ use App\Enums\CourseAssignmentStatus;
 use App\Enums\UserRole;
 use App\Models\CourseAssignment;
 use App\Models\QuizAttempt;
-use App\Models\QuizPlacement;
 use App\Models\User;
 
 class CourseNeedsAttentionReadModel
 {
-    public function __construct(private readonly CourseSequentialAccessService $sequential) {}
-
     /** @return array<int, array<string, mixed>> */
     public function list(User $actor): array
     {
@@ -25,29 +22,29 @@ class CourseNeedsAttentionReadModel
             ->latest('updated_at')
             ->get()
             ->map(function (CourseAssignment $assignment): ?array {
-                $item = $this->sequential->state($assignment)['continue_item'];
-                if ($item === null || $item->type !== 'quiz') {
-                    return null;
-                }
-                $placement = QuizPlacement::query()->where('learning_item_id', $item->id)->first();
-                if ($placement === null) {
+                $blockedAttempt = QuizAttempt::query()
+                    ->where('course_assignment_id', $assignment->id)
+                    ->whereIn('status', ['submitted', 'expired'])
+                    ->latest('id')
+                    ->first();
+                if ($blockedAttempt === null || $blockedAttempt->learning_item_id === null) {
                     return null;
                 }
                 $used = QuizAttempt::query()
                     ->where('course_assignment_id', $assignment->id)
-                    ->where('learning_item_id', $item->id)
+                    ->where('learning_item_id', $blockedAttempt->learning_item_id)
+                    ->whereIn('status', ['submitted', 'expired'])
                     ->count();
-                $total = $placement->base_attempt_limit + $assignment->quizAttemptGrants()->where('learning_item_id', $item->id)->count();
 
                 return [
                     'assignment_id' => $assignment->id,
-                    'learning_item_id' => $item->id,
+                    'learning_item_id' => $blockedAttempt->learning_item_id,
                     'learner' => ['id' => $assignment->learner_id, 'name' => $assignment->learner->name],
                     'course_title' => $assignment->courseVersion->title,
                     'version_number' => $assignment->courseVersion->version_number,
-                    'quiz_title' => $item->title,
+                    'quiz_title' => 'Quiz wajib',
                     'attempts_used' => $used,
-                    'attempt_limit' => $total,
+                    'attempt_limit' => $used,
                     'status' => $assignment->status->value,
                     'needs_attention_at' => $assignment->updated_at?->toIso8601String(),
                 ];
