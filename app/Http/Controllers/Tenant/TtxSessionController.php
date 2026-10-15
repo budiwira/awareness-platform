@@ -465,7 +465,11 @@ class TtxSessionController extends Controller
             return null;
         }
 
-        abort_unless($access->canDiscover($request->user(), $session), 403);
+        abort_unless(
+            $session->wasResolvedThroughRuntimeDiscovery()
+                || $access->canDiscover($request->user(), $session),
+            403,
+        );
 
         if ($request->expectsJson()) {
             abort(403, TtxSessionAccessService::UNAVAILABLE_MESSAGE);

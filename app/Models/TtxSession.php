@@ -46,6 +46,8 @@ use Illuminate\Support\Facades\DB;
  */
 class TtxSession extends Model
 {
+    private bool $resolvedThroughRuntimeDiscovery = false;
+
     protected $fillable = [
         'tenant_id',
         'exercise_id',
@@ -170,7 +172,7 @@ class TtxSession extends Model
             return null;
         }
 
-        return $this->newInstance([
+        $session = $this->newInstance([
             'id' => (int) $safe->id,
             'tenant_id' => $actor->tenant_id,
             'title' => $safe->title,
@@ -179,5 +181,14 @@ class TtxSession extends Model
             'scheduled_at' => $safe->scheduled_at,
             'created_by' => $actor->isTenantAdmin() ? $actor->id : null,
         ], true);
+
+        $session->resolvedThroughRuntimeDiscovery = true;
+
+        return $session;
+    }
+
+    public function wasResolvedThroughRuntimeDiscovery(): bool
+    {
+        return $this->resolvedThroughRuntimeDiscovery;
     }
 }
