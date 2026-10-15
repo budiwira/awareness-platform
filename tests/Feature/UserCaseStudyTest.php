@@ -8,6 +8,7 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserFeatureAccess;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function makeCaseFixture(): array
@@ -93,6 +94,9 @@ test('best decisions score 100 and complete participation', function () {
 
     $this->assertDatabaseHas('case_participations', ['id' => $participation->id, 'score' => 100, 'status' => 'completed']);
     $this->assertDatabaseHas('audit_logs', ['action' => 'case.completed']);
+    expect(DB::table('course_case_study_submissions')->count())->toBe(0)
+        ->and(DB::table('course_item_completions')->count())->toBe(0)
+        ->and(DB::table('course_assignments')->count())->toBe(0);
 });
 
 test('poor decisions score 0', function () {

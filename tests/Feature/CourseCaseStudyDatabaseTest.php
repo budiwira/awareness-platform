@@ -3,6 +3,8 @@
 use App\Enums\CourseAssignmentStatus;
 use App\Enums\UserRole;
 use App\Models\ArticleContent;
+use App\Models\CaseParticipation;
+use App\Models\CaseStudy;
 use App\Models\Course;
 use App\Models\CourseAssignment;
 use App\Models\CourseCaseStudyContent;
@@ -294,5 +296,41 @@ test('course case study submissions remain outside legacy awareness score semant
     $caseSignal = collect($result['breakdown'])->firstWhere('key', 'case');
 
     expect($caseSignal['score'])->toBe(0)
+        ->and(CourseCaseStudySubmission::count())->toBe(1);
+});
+
+test('legacy case score remains authoritative without double counting Course Case submissions', function () {
+    $graph = courseCaseStudyGraph();
+    $actors = courseCaseStudyAssignment($graph);
+    $legacyCase = CaseStudy::create([
+        'title' => 'Legacy Score Boundary',
+        'difficulty' => 'beginner',
+        'duration_minutes' => 10,
+    ]);
+    $legacyParticipation = CaseParticipation::create([
+        'tenant_id' => $actors['tenant']->id,
+        'user_id' => $actors['learner']->id,
+        'case_study_id' => $legacyCase->id,
+        'status' => 'completed',
+        'score' => 60,
+        'decisions' => ['legacy' => 0],
+        'completed_at' => now(),
+    ]);
+    CourseCaseStudySubmission::forceCreate([
+        'tenant_id' => $actors['tenant']->id,
+        'user_id' => $actors['learner']->id,
+        'course_assignment_id' => $actors['assignment']->id,
+        'course_version_id' => $graph['version']->id,
+        'learning_item_id' => $graph['item']->id,
+        'score' => 100,
+        'submitted_at' => now(),
+        'completed_at' => now(),
+    ]);
+
+    $result = (new AwarenessScore)->compute(
+        collect(), collect(), collect([$legacyParticipation]), collect(), collect()
+    );
+
+    expect(collect($result['breakdown'])->firstWhere('key', 'case')['score'])->toBe(60)
         ->and(CourseCaseStudySubmission::count())->toBe(1);
 });
