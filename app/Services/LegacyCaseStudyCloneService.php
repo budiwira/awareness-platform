@@ -32,7 +32,7 @@ class LegacyCaseStudyCloneService
                 ->where('course_version_id', $version->id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $source = CaseStudy::query()->whereKey($source->id)->sharedLock()->firstOrFail();
+            $source = CaseStudy::query()->whereKey($source->id)->firstOrFail();
             $source->load(['scenes' => fn ($query) => $query->orderBy('order')]);
             $definition = $this->validatedDefinition($source);
 
