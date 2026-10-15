@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Enums\UserRole;
 use App\Models\ArticleContent;
+use App\Models\CaseScene;
+use App\Models\CaseStudy;
 use App\Models\Course;
 use App\Models\CourseCaseStudyContent;
 use App\Models\CourseCaseStudyOption;
@@ -73,6 +75,14 @@ class CourseE2eFixture extends Command
         $caseLearner = User::updateOrCreate(
             ['email' => 'course-case-learner@e2e.local'],
             ['name' => 'E2E Case Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+        $caseUnknownLearner = User::updateOrCreate(
+            ['email' => 'course-case-unknown@e2e.local'],
+            ['name' => 'E2E Case Unknown Outcome', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+        $caseSequentialLearner = User::updateOrCreate(
+            ['email' => 'course-case-sequential@e2e.local'],
+            ['name' => 'E2E Case Sequential Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
         );
         $emptyTenant = Tenant::updateOrCreate(
             ['slug' => 'course-empty-e2e'],
@@ -179,6 +189,28 @@ class CourseE2eFixture extends Command
         $caseBuilderModule = $caseBuilderVersion->modules()->sole();
         $caseBuilderItem = $caseBuilderModule->learningItems()->where('type', 'case_study')->sole();
 
+        $validLegacy = CaseStudy::updateOrCreate(
+            ['title' => 'Legacy Phishing E2E Valid'],
+            ['description' => 'Konten legacy valid untuk browser import.', 'difficulty' => 'intermediate', 'duration_minutes' => 8, 'is_active' => true, 'status' => 'published'],
+        );
+        CaseScene::updateOrCreate(
+            ['case_study_id' => $validLegacy->id, 'order' => 1],
+            ['situation' => 'Pesan meminta kredensial secara mendesak.', 'options' => [
+                ['text' => 'Laporkan melalui kanal resmi.', 'quality' => 'best', 'feedback' => 'Verifikasi melalui kanal resmi membatasi risiko.'],
+                ['text' => 'Kirim kredensial.', 'quality' => 'poor', 'feedback' => 'Kredensial tidak boleh dibagikan.'],
+            ]],
+        );
+        $invalidLegacy = CaseStudy::updateOrCreate(
+            ['title' => 'Legacy Phishing E2E Invalid'],
+            ['description' => 'Konten legacy invalid untuk penolakan browser.', 'difficulty' => 'intermediate', 'duration_minutes' => 8, 'is_active' => true, 'status' => 'published'],
+        );
+        CaseScene::updateOrCreate(
+            ['case_study_id' => $invalidLegacy->id, 'order' => 1],
+            ['situation' => 'Definisi ini sengaja tidak valid.', 'options' => [
+                ['text' => 'Hanya satu opsi.', 'quality' => 'best', 'feedback' => 'Tidak cukup opsi.'],
+            ]],
+        );
+
         $caseRuntimeCourse = Course::where('code', 'course-e2e-case-runtime')->first();
         if ($caseRuntimeCourse === null) {
             $caseRuntimeCourse = DB::transaction(function () use ($platform): Course {
@@ -210,8 +242,44 @@ class CourseE2eFixture extends Command
         if ($caseAssignment === null) {
             $caseAssignment = app(CourseAssignmentService::class)->create($admin, $caseLearner->id, $caseRuntimeCourse->id);
         }
+        $caseUnknownAssignment = $caseRuntimeCourse->assignments()->where('learner_id', $caseUnknownLearner->id)->first();
+        if ($caseUnknownAssignment === null) {
+            $caseUnknownAssignment = app(CourseAssignmentService::class)->create($admin, $caseUnknownLearner->id, $caseRuntimeCourse->id);
+        }
         $caseRuntimeVersion = $caseRuntimeCourse->currentPublishedVersion()->sole();
         $caseRuntimeItem = LearningItem::query()->whereIn('course_module_id', $caseRuntimeVersion->modules()->select('id'))->where('type', 'case_study')->sole();
+        $caseRuntimeScene = $caseRuntimeItem->caseStudyContent->scenes()->with('options')->sole();
+
+        $caseSequentialCourse = Course::where('code', 'course-e2e-case-sequential')->first();
+        if ($caseSequentialCourse === null) {
+            $caseSequentialCourse = DB::transaction(function () use ($platform): Course {
+                $course = Course::forceCreate(['code' => 'course-e2e-case-sequential', 'next_version_number' => 2, 'created_by' => $platform->id]);
+                $version = CourseVersion::forceCreate([
+                    'course_id' => $course->id, 'version_number' => 1, 'state' => 'draft', 'title' => 'Case Study Sequential E2E',
+                    'description' => 'Course khusus validasi unlock server-authoritative.', 'learning_objectives' => ['Melanjutkan materi secara berurutan'],
+                    'estimated_duration_minutes' => 10, 'created_by' => $platform->id,
+                ]);
+                $module = CourseModule::forceCreate(['course_version_id' => $version->id, 'title' => 'Urutan Keputusan', 'position' => 1]);
+                $case = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'case_study', 'title' => 'Gerbang Keputusan E2E', 'position' => 1, 'is_required' => true, 'estimated_duration_seconds' => 180]);
+                CourseCaseStudyContent::forceCreate(['learning_item_id' => $case->id, 'instructions' => 'Selesaikan keputusan untuk membuka materi berikutnya.']);
+                $scene = CourseCaseStudyScene::forceCreate(['learning_item_id' => $case->id, 'position' => 1, 'situation' => 'Akun layanan menunjukkan aktivitas anomali.']);
+                CourseCaseStudyOption::forceCreate(['scene_id' => $scene->id, 'position' => 1, 'option_text' => 'Blokir sesi dan investigasi.', 'quality' => 'best', 'feedback' => 'Pembatasan cepat mengurangi dampak.']);
+                CourseCaseStudyOption::forceCreate(['scene_id' => $scene->id, 'position' => 2, 'option_text' => 'Abaikan aktivitas tersebut.', 'quality' => 'poor', 'feedback' => 'Aktivitas anomali harus ditangani.']);
+                $article = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'article', 'title' => 'Panduan Lanjutan E2E', 'position' => 2, 'is_required' => true, 'estimated_duration_seconds' => 60]);
+                ArticleContent::forceCreate(['learning_item_id' => $article->id, 'content_html' => '<p>Materi ini hanya terbuka setelah keputusan tersimpan.</p>']);
+                $version->forceFill(['state' => 'published', 'published_by' => $platform->id, 'published_at' => now()])->save();
+                $course->forceFill(['current_published_version_id' => $version->id])->save();
+
+                return $course;
+            });
+        }
+        $package->courses()->syncWithoutDetaching([$caseSequentialCourse->id => ['created_by' => $platform->id, 'created_at' => now()]]);
+        $caseSequentialAssignment = $caseSequentialCourse->assignments()->where('learner_id', $caseSequentialLearner->id)->first();
+        if ($caseSequentialAssignment === null) {
+            $caseSequentialAssignment = app(CourseAssignmentService::class)->create($admin, $caseSequentialLearner->id, $caseSequentialCourse->id);
+        }
+        $caseSequentialItems = LearningItem::query()->join('course_modules', 'course_modules.id', '=', 'learning_items.course_module_id')
+            ->where('course_modules.course_version_id', $caseSequentialCourse->current_published_version_id)->pluck('learning_items.id', 'learning_items.type');
 
         $metadata = [
             'adminEmail' => $admin->email,
@@ -228,12 +296,22 @@ class CourseE2eFixture extends Command
             'previewVideoItemId' => $previewItems['video'],
             'previewQuizItemId' => $previewItems['quiz'],
             'caseLearnerEmail' => $caseLearner->email,
+            'caseUnknownLearnerEmail' => $caseUnknownLearner->email,
+            'caseSequentialLearnerEmail' => $caseSequentialLearner->email,
             'caseBuilderCourseId' => $caseBuilderCourse->id,
             'caseBuilderVersionId' => $caseBuilderVersion->id,
             'caseBuilderModuleId' => $caseBuilderModule->id,
             'caseBuilderItemId' => $caseBuilderItem->id,
             'caseAssignmentId' => $caseAssignment->id,
+            'caseUnknownAssignmentId' => $caseUnknownAssignment->id,
+            'caseSequentialAssignmentId' => $caseSequentialAssignment->id,
+            'caseSequentialItemId' => $caseSequentialItems['case_study'],
+            'caseSequentialArticleItemId' => $caseSequentialItems['article'],
             'caseRuntimeItemId' => $caseRuntimeItem->id,
+            'caseRuntimeSceneId' => $caseRuntimeScene->id,
+            'caseRuntimePoorOptionId' => $caseRuntimeScene->options->firstWhere('quality', 'poor')->id,
+            'validLegacyCaseStudyId' => $validLegacy->id,
+            'invalidLegacyCaseStudyId' => $invalidLegacy->id,
             'previewBaselineCounts' => $this->learnerRuntimeCounts(),
         ];
         $directory = base_path('tests/e2e/.fixtures');
