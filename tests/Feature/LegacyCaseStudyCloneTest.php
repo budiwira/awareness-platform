@@ -14,6 +14,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 
 /** @param list<array<string, string>>|null $options */
 function legacyCaseDefinition(?array $options = null): CaseStudy
@@ -95,6 +96,30 @@ test('Platform legacy clone endpoint resolves only validated source and target c
 
     expect($target['module']->learningItems()->count())->toBe(1)
         ->and(CourseContentImport::query()->count())->toBe(1);
+});
+
+test('Course Curriculum exposes an allowlisted legacy import catalog only to an authorized Platform Admin', function () {
+    $actor = User::factory()->superAdmin()->create();
+    $target = legacyCloneTarget($actor);
+    $source = legacyCaseDefinition();
+
+    $this->actingAs($actor)->get(route('platform.courses.curriculum.show', $target['course']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Platform/Courses/Curriculum')
+            ->where('legacyCaseStudies.0.id', $source->id)
+            ->where('legacyCaseStudies.0.title', 'Legacy Phishing')
+            ->where('legacyCaseStudies.0.difficulty', 'intermediate')
+            ->where('legacyCaseStudies.0.duration_minutes', 12)
+            ->where('legacyCaseStudies.0.status', 'published')
+            ->missing('legacyCaseStudies.0.description')
+            ->missing('legacyCaseStudies.0.scenes')
+            ->has('readiness.blocking_errors'));
+
+    $tenantAdmin = User::factory()->tenantAdmin()->create();
+    $learner = User::factory()->create(['role' => UserRole::User]);
+    $this->actingAs($tenantAdmin)->get(route('platform.courses.curriculum.show', $target['course']))->assertForbidden();
+    $this->actingAs($learner)->get(route('platform.courses.curriculum.show', $target['course']))->assertForbidden();
 });
 
 test('legacy clone rejects invalid source definitions without normalization or partial destination', function (array $options, string $message) {

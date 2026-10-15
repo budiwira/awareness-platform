@@ -9,9 +9,10 @@ import BaseInput from '@/Components/BaseInput.vue';
 import BaseSelect from '@/Components/BaseSelect.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
 import CourseArticleEditor from '@/Components/CourseArticleEditor.vue';
+import CourseCaseStudyEditor from '@/Components/CourseCaseStudyEditor.vue';
 import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
-const props = defineProps({ course: Object, version: Object, module: Object, item: { type: Object, default: null }, type: String });
+const props = defineProps({ course: Object, version: Object, module: Object, item: { type: Object, default: null }, type: String, readiness: { type: Object, default: null } });
 const emit = defineEmits(['close']);
 const kind = computed(() => props.item?.type ?? props.type);
 const editing = computed(() => Boolean(props.item));
@@ -44,6 +45,7 @@ const form = useForm({
     purpose: props.item?.quiz?.purpose ?? 'knowledge_check', base_attempt_limit: props.item?.quiz?.base_attempt_limit ?? 1,
     passing_score: props.item?.quiz?.passing_score ?? 70,
     duration_minutes: props.item?.quiz?.duration_minutes ?? null, learner_instructions: props.item?.quiz?.learner_instructions ?? '',
+    instructions: props.item?.case_study?.instructions ?? '',
 });
 const selectedPurpose = computed(() => purposeOptions.find((option) => option.value === form.purpose));
 const captionForm = useForm({ language_code: 'id', label: '', media_asset_id: null, is_default: false });
@@ -59,6 +61,7 @@ function itemPayload() {
         external_video_id: form.source_type === 'private' ? null : form.external_video_id,
         duration_seconds: form.duration_seconds, poster_media_asset_id: form.poster_media_asset_id,
     };
+    if (kind.value === 'case_study') return { ...common, instructions: form.instructions || null };
     return { ...common, purpose: form.purpose, base_attempt_limit: form.base_attempt_limit, passing_score: form.passing_score, duration_minutes: form.duration_minutes, learner_instructions: form.learner_instructions };
 }
 function requestClose() {
@@ -175,6 +178,22 @@ function reorderQuestion(index, direction) {
 
         <section v-if="kind === 'quiz'" class="mt-6 space-y-5"><h3 class="font-display text-lg t-ink">Pengaturan Quiz</h3><div class="grid gap-5 sm:grid-cols-2"><div><BaseSelect id="quiz-purpose" v-model="form.purpose" label="Tujuan Quiz"><option v-for="option in purposeOptions" :key="option.value" :value="option.value">{{ option.label }}</option></BaseSelect><p class="mt-2 text-xs t-muted">{{ selectedPurpose?.description }}</p></div><BaseInput id="attempt-limit" v-model.number="form.base_attempt_limit" type="number" label="Batas percobaan" :error="form.errors.base_attempt_limit" required /><BaseInput id="passing-score" v-model.number="form.passing_score" type="number" label="Nilai lulus (%)" :error="form.errors.passing_score" required /><BaseInput id="quiz-duration" v-model.number="form.duration_minutes" type="number" label="Durasi Quiz (menit)" :error="form.errors.duration_minutes" /><BaseTextarea id="quiz-instructions" v-model="form.learner_instructions" label="Instruksi learner" class="sm:col-span-2" :error="form.errors.learner_instructions" /></div>
             <div v-if="editing" class="border-t pt-5" style="border-color:var(--line)"><div class="flex items-center justify-between"><h3 class="font-display text-lg t-ink">Questions</h3><BaseBadge variant="neutral">{{ questions.length }}</BaseBadge></div><BaseAlert v-if="questionError" class="mt-3" variant="danger">{{ questionError }}</BaseAlert><div v-if="questions.length" class="mt-3 space-y-3"><article v-for="(question, index) in questions" :key="question.id" class="rounded-2xl border p-4" style="border-color:var(--line)"><div class="flex items-start gap-3"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-sm font-bold">{{ index + 1 }}</span><div class="min-w-0 flex-1"><h4 class="font-semibold t-ink">{{ question.question }}</h4><ol class="mt-2 space-y-1 text-sm t-muted"><li v-for="(option, optionIndex) in question.options" :key="optionIndex" :class="optionIndex === question.correct_index ? 'font-semibold t-ink' : ''">{{ String.fromCharCode(65 + optionIndex) }}. {{ option }} <span v-if="optionIndex === question.correct_index">· Jawaban benar</span></li></ol><p v-if="question.explanation" class="mt-2 text-xs t-muted">{{ question.explanation }}</p></div></div><div class="mt-3 flex flex-wrap justify-end gap-2"><BaseButton size="sm" variant="ghost" :disabled="index === 0" @click="reorderQuestion(index, -1)">Naik</BaseButton><BaseButton size="sm" variant="ghost" :disabled="index === questions.length - 1" @click="reorderQuestion(index, 1)">Turun</BaseButton><BaseButton size="sm" variant="secondary" @click="editQuestion(question)">Edit</BaseButton><BaseButton size="sm" variant="danger" @click="deleteQuestion(question)">Hapus</BaseButton></div></article></div><div class="mt-4 rounded-2xl bg-[var(--surface-2)] p-4"><h4 class="font-semibold t-ink">{{ questionEditing ? 'Edit pertanyaan' : 'Tambah pertanyaan' }}</h4><div class="mt-3 grid gap-3"><BaseTextarea id="question-text" v-model="questionForm.question" label="Pertanyaan" /><fieldset><legend class="text-sm t-muted">Pilihan dan jawaban benar</legend><div class="mt-2 space-y-2"><div v-for="(_, index) in questionForm.options" :key="index" class="flex items-center gap-2"><input v-model.number="questionForm.correct_index" type="radio" :value="index" :aria-label="`Jadikan pilihan ${index + 1} jawaban benar`"><BaseInput :id="`option-${index}`" v-model="questionForm.options[index]" :label="`Pilihan ${index + 1}`" class="flex-1" /><BaseButton variant="ghost" :disabled="questionForm.options.length <= 2" @click="removeOption(index)">Hapus</BaseButton></div></div><BaseButton class="mt-2" size="sm" variant="secondary" :disabled="questionForm.options.length >= 6" @click="addOption">Tambah pilihan</BaseButton></fieldset><BaseTextarea id="question-explanation" v-model="questionForm.explanation" label="Penjelasan (opsional)" /></div><div class="mt-4 flex justify-end gap-2"><BaseButton v-if="questionEditing" variant="ghost" @click="resetQuestion">Batal edit</BaseButton><BaseButton :loading="questionBusy" @click="saveQuestion">{{ questionEditing ? 'Update pertanyaan' : 'Tambah pertanyaan' }}</BaseButton></div></div></div>
+        </section>
+
+        <section v-if="kind === 'case_study'" class="mt-6 space-y-5">
+            <div>
+                <h3 class="font-display text-lg t-ink">Pengaturan Case Study</h3>
+                <p class="mt-1 text-sm leading-6 t-muted">Draf boleh disimpan tanpa adegan. Kesiapan publikasi tetap ditentukan oleh pemeriksaan server.</p>
+            </div>
+            <BaseTextarea id="case-study-instructions" v-model="form.instructions" label="Instruksi learner (opsional)" :error="form.errors.instructions" />
+            <CourseCaseStudyEditor
+                v-if="editing"
+                :course="course"
+                :module="module"
+                :item="item"
+                :readiness="readiness"
+            />
+            <BaseAlert v-else variant="info">Simpan item terlebih dahulu, lalu buka kembali editor untuk menambahkan adegan dan opsi respons.</BaseAlert>
         </section>
 
         <div class="editor-actions mt-7 flex flex-col-reverse gap-2 border-t pt-5 sm:flex-row sm:justify-end" :inert="imageMetadataOpen" style="border-color:var(--line)"><BaseButton variant="ghost" :disabled="form.processing" @click="requestClose">Batal</BaseButton><BaseButton type="submit" :loading="form.processing">{{ form.processing ? 'Menyimpan…' : `Simpan ${kind}` }}</BaseButton></div>

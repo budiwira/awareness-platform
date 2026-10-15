@@ -27,6 +27,7 @@ use App\Models\CourseVersion;
 use App\Services\CourseAuthoringReadModel;
 use App\Services\CourseAuthoringService;
 use App\Services\CourseCaseStudyAuthoringService;
+use App\Services\CourseReadinessService;
 use App\Services\CurriculumOrderingService;
 use App\Services\LegacyCaseStudyCloneService;
 use Illuminate\Http\RedirectResponse;
@@ -43,6 +44,7 @@ class CourseCurriculumController extends Controller
         private readonly CurriculumOrderingService $ordering,
         private readonly CourseAuthoringReadModel $readModels,
         private readonly LegacyCaseStudyCloneService $legacyCaseStudies,
+        private readonly CourseReadinessService $readiness,
     ) {}
 
     public function show(Request $request, Course $course): Response
@@ -55,6 +57,22 @@ class CourseCurriculumController extends Controller
         return Inertia::render('Platform/Courses/Curriculum', [
             'course' => $this->readModels->overview($request->user(), $course),
             'curriculum' => $this->readModels->curriculum($request->user(), $course, $version),
+            'readiness' => $version->state === 'draft'
+                ? $this->readiness->assess($request->user(), $version)
+                : null,
+            'legacyCaseStudies' => $version->state === 'draft'
+                ? CaseStudy::query()
+                    ->select(['id', 'title', 'difficulty', 'duration_minutes', 'status'])
+                    ->orderBy('title')
+                    ->get()
+                    ->map(fn (CaseStudy $caseStudy): array => [
+                        'id' => $caseStudy->id,
+                        'title' => $caseStudy->title,
+                        'difficulty' => $caseStudy->difficulty,
+                        'duration_minutes' => $caseStudy->duration_minutes,
+                        'status' => $caseStudy->status,
+                    ])->all()
+                : [],
         ]);
     }
 
