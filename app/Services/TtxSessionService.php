@@ -523,7 +523,7 @@ class TtxSessionService
             abort_unless(Gate::forUser($actor)->allows('manageFacilitators', $lockedSession), 403);
             app(TtxSessionAccessService::class)->authorizeMutation($actor);
             $this->assertMembershipMutable($lockedSession);
-            $membership = $lockedSession->facilitatorMemberships()->where('user_id', $userId)->lockForUpdate()->firstOrFail();
+            $membership = $lockedSession->facilitatorMemberships()->where('user_id', $userId)->firstOrFail();
             $membership->delete();
             Audit::log('ttx.cofacilitator_removed', $membership, ['session_id' => $lockedSession->id, 'user_id' => $userId]);
         });

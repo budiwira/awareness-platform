@@ -103,6 +103,28 @@ final class TtxSessionCoFacilitatorConcurrencyTest extends TestCase
     }
 
     #[Test]
+    public function duplicate_remove_genuinely_overlaps_and_deletes_the_membership_once(): void
+    {
+        TtxSessionFacilitator::on('pgsql_owner')->forceCreate([
+            'tenant_id' => $this->fixture['tenant']->id,
+            'ttx_session_id' => $this->fixture['session']->id,
+            'user_id' => $this->fixture['coFacilitator']->id,
+            'assigned_by' => $this->fixture['creator']->id,
+            'assigned_at' => now(),
+        ]);
+
+        [$blocked, $results] = $this->overlap([
+            ['remove-cofacilitator', $this->fixture['creator']->id],
+            ['remove-cofacilitator', $this->fixture['creator']->id],
+        ]);
+
+        $this->assertSame(2, $blocked);
+        $this->assertSame(['not_found', 'ok'], collect($results)->pluck('status')->sort()->values()->all());
+        $this->assertSame(0, TtxSessionFacilitator::on('pgsql_owner')->where('ttx_session_id', $this->fixture['session']->id)->count());
+        $this->assertSame(1, DB::connection('pgsql_owner')->table('audit_logs')->where('action', 'ttx.cofacilitator_removed')->where('properties->session_id', $this->fixture['session']->id)->count());
+    }
+
+    #[Test]
     public function two_starts_genuinely_overlap_and_release_the_first_inject_once(): void
     {
         $this->fixture['session']->forceFill(['status' => TtxSessionStatus::Ready])->save();
@@ -129,12 +151,10 @@ final class TtxSessionCoFacilitatorConcurrencyTest extends TestCase
         $readyPaths = collect($operations)->keys()->map(fn (int $index) => sys_get_temp_dir()."/{$prefix}-{$index}.ready")->all();
         $locker = $this->ownerPdo("{$prefix}-locker");
         $observer = $this->adminPdo("{$prefix}-observer");
-        $workerEnvironment = collect($operations)->every(fn (array $operation): bool => $operation[0] === 'start')
-            ? [
-                'DB_USERNAME' => env('DB_APP_USERNAME'),
-                'DB_PASSWORD' => env('DB_APP_PASSWORD'),
-            ]
-            : null;
+        $workerEnvironment = [
+            'DB_USERNAME' => env('DB_APP_USERNAME'),
+            'DB_PASSWORD' => env('DB_APP_PASSWORD'),
+        ];
         $processes = [];
         try {
             $locker->beginTransaction();

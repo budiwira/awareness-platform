@@ -4,6 +4,7 @@ use App\Models\TtxSession;
 use App\Models\User;
 use App\Services\TtxSessionService;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -52,6 +53,12 @@ try {
     echo json_encode([
         'operation' => $operation,
         'status' => $exception->getStatusCode() === 409 ? 'conflict' : 'forbidden',
+        'message' => $exception->getMessage(),
+    ], JSON_THROW_ON_ERROR);
+} catch (ModelNotFoundException $exception) {
+    echo json_encode([
+        'operation' => $operation,
+        'status' => 'not_found',
         'message' => $exception->getMessage(),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $exception) {
