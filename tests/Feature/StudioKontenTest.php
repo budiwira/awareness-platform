@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CaseParticipation;
 use App\Models\CaseStudy;
 use App\Models\CtfChallenge;
 use App\Models\Package;
@@ -115,7 +116,7 @@ test('user only sees published ctf challenges', function () {
     expect($challenges[0]['title'])->toBe('Published Challenge');
 });
 
-test('user only sees published case studies', function () {
+test('user only sees legacy case studies with an existing participation', function () {
     $tenant = Tenant::factory()->create();
     $Package = Package::create(['name' => 'Cs-'.uniqid(), 'slug' => 'cs-'.uniqid(), 'price_monthly' => 100, 'max_users' => 100, 'features' => ['case_studies'], 'includes_all_modules' => false, 'is_active' => true]);
     Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $Package->id, 'status' => 'active', 'started_at' => now()]);
@@ -128,13 +129,18 @@ test('user only sees published case studies', function () {
         'status' => 'draft',
         'is_active' => true,
     ]);
-
-    CaseStudy::create([
+    $published = CaseStudy::create([
         'title' => 'Published Case',
         'difficulty' => 'beginner',
         'duration_minutes' => 15,
         'status' => 'published',
         'is_active' => true,
+    ]);
+    CaseParticipation::create([
+        'tenant_id' => $tenant->id,
+        'user_id' => $user->id,
+        'case_study_id' => $published->id,
+        'status' => 'in_progress',
     ]);
 
     $response = $this->actingAs($user)->get(route('user.cases.index'));
@@ -167,7 +173,7 @@ test('user cannot submit flag to draft ctf challenge', function () {
     $this->assertDatabaseMissing('ctf_solves', ['user_id' => $user->id]);
 });
 
-test('user cannot start draft case study', function () {
+test('user cannot start a new standalone case study', function () {
     $tenant = Tenant::factory()->create();
     $Package = Package::create(['name' => 'Sd-'.uniqid(), 'slug' => 'sd-'.uniqid(), 'price_monthly' => 100, 'max_users' => 100, 'features' => ['case_studies'], 'includes_all_modules' => false, 'is_active' => true]);
     Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $Package->id, 'status' => 'active', 'started_at' => now()]);
@@ -183,7 +189,7 @@ test('user cannot start draft case study', function () {
 
     $this->actingAs($user)
         ->post(route('user.cases.start', $case))
-        ->assertRedirect(route('user.cases.index'));
+        ->assertStatus(409);
 
     $this->assertDatabaseMissing('case_participations', ['user_id' => $user->id]);
 });

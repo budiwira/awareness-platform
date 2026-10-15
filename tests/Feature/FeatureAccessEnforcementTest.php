@@ -54,11 +54,11 @@ beforeEach(function () {
     ]);
 });
 
-test('revoked user blocked from cases index (403)', function () {
+test('revoked user can still access the legacy history index', function () {
     app(UserAccessManager::class)->revokeFeatureAccess($this->user, 'case_studies', $this->admin);
 
     $response = $this->actingAs($this->user)->get(route('user.cases.index'));
-    $response->assertStatus(403);
+    $response->assertOk();
 });
 
 test('non-revoked user can access cases index', function () {
