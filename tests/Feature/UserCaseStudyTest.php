@@ -32,12 +32,41 @@ function makeCaseFixture(): array
     return [$user, $case, $scene];
 }
 
+function makeLegacyCaseParticipation(User $user, CaseStudy $case, array $attributes = []): CaseParticipation
+{
+    return CaseParticipation::create(array_merge([
+        'user_id' => $user->id,
+        'tenant_id' => $user->tenant_id,
+        'case_study_id' => $case->id,
+        'status' => 'in_progress',
+    ], $attributes));
+}
+
+test('learner cannot start a new standalone case study', function () {
+    [$user, $case] = makeCaseFixture();
+
+    $this->actingAs($user)->post(route('user.cases.start', $case))->assertStatus(409);
+
+    expect(CaseParticipation::where('user_id', $user->id)->exists())->toBeFalse();
+});
+
+test('legacy index only lists existing participation and marks continuation access', function () {
+    [$user, $case] = makeCaseFixture();
+    CaseStudy::create(['title' => 'Tidak Pernah Dimulai', 'difficulty' => 'beginner', 'duration_minutes' => 10]);
+    $participation = makeLegacyCaseParticipation($user, $case);
+
+    $this->actingAs($user)->get(route('user.cases.index'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('User/Cases/Index')
+            ->has('cases', 1)
+            ->where('cases.0.id', $case->id)
+            ->where('cases.0.participation.id', $participation->id)
+            ->where('cases.0.participation.can_continue', true));
+});
+
 test('run payload never contains quality or feedback', function () {
     [$user, $case, $scene] = makeCaseFixture();
 
-    $this->actingAs($user)->post(route('user.cases.start', $case));
-
-    $participation = CaseParticipation::first();
+    $participation = makeLegacyCaseParticipation($user, $case);
 
     $this->actingAs($user)
         ->get(route('user.cases.run', $participation))
@@ -54,8 +83,7 @@ test('run payload never contains quality or feedback', function () {
 test('best decisions score 100 and complete participation', function () {
     [$user, $case, $scene] = makeCaseFixture();
 
-    $this->actingAs($user)->post(route('user.cases.start', $case));
-    $participation = CaseParticipation::first();
+    $participation = makeLegacyCaseParticipation($user, $case);
 
     $this->actingAs($user)
         ->post(route('user.cases.submit', $participation), [
@@ -70,8 +98,7 @@ test('best decisions score 100 and complete participation', function () {
 test('poor decisions score 0', function () {
     [$user, $case, $scene] = makeCaseFixture();
 
-    $this->actingAs($user)->post(route('user.cases.start', $case));
-    $participation = CaseParticipation::first();
+    $participation = makeLegacyCaseParticipation($user, $case);
 
     $this->actingAs($user)
         ->post(route('user.cases.submit', $participation), [
@@ -85,8 +112,7 @@ test('poor decisions score 0', function () {
 test('unanswered scenes rejected', function () {
     [$user, $case, $scene] = makeCaseFixture();
 
-    $this->actingAs($user)->post(route('user.cases.start', $case));
-    $participation = CaseParticipation::first();
+    $participation = makeLegacyCaseParticipation($user, $case);
 
     $this->actingAs($user)
         ->post(route('user.cases.submit', $participation), ['answers' => []])
@@ -97,22 +123,16 @@ test('user cannot run another user participation', function () {
     [$user, $case, $scene] = makeCaseFixture();
     $other = User::factory()->create(['tenant_id' => $user->tenant_id]);
 
-    $participation = CaseParticipation::create([
-        'user_id' => $user->id,
-        'tenant_id' => $user->tenant_id,
-        'case_study_id' => $case->id,
-        'status' => 'in_progress',
-    ]);
+    $participation = makeLegacyCaseParticipation($user, $case);
 
     $this->actingAs($other)->get(route('user.cases.run', $participation))->assertForbidden();
 });
 
 test('learner cannot view case study result or best answers before completion', function () {
     [$user, $case, $scene] = makeCaseFixture();
-    $this->actingAs($user)->post(route('user.cases.start', $case))->assertRedirect();
-    $participation = CaseParticipation::where('user_id', $user->id)->firstOrFail();
+    $participation = makeLegacyCaseParticipation($user, $case);
 
-    $this->getJson(route('user.cases.result', $participation))
+    $this->actingAs($user)->getJson(route('user.cases.result', $participation))
         ->assertForbidden()->assertJsonMissingPath('breakdown')
         ->assertDontSee($scene->options[0]['text'], false)
         ->assertDontSee($scene->options[0]['feedback'], false);
@@ -121,9 +141,8 @@ test('learner cannot view case study result or best answers before completion', 
 
 test('learner can view own completed case study result with existing feedback', function () {
     [$user, $case, $scene] = makeCaseFixture();
-    $this->actingAs($user)->post(route('user.cases.start', $case))->assertRedirect();
-    $participation = CaseParticipation::where('user_id', $user->id)->firstOrFail();
-    $this->post(route('user.cases.submit', $participation), ['answers' => [$scene->id => 0]])
+    $participation = makeLegacyCaseParticipation($user, $case);
+    $this->actingAs($user)->post(route('user.cases.submit', $participation), ['answers' => [$scene->id => 0]])
         ->assertRedirect(route('user.cases.result', $participation));
 
     $this->get(route('user.cases.result', $participation))->assertOk()
@@ -160,7 +179,7 @@ test('unauthorized role cannot view case study result', function ($role) {
         ->assertForbidden()->assertJsonMissingPath('breakdown');
 })->with(['tenant_admin', 'super_admin']);
 
-test('completed case study result still requires entitlement and user access', function ($revoked) {
+test('completed legacy history remains available after entitlement or user access is revoked', function ($revoked) {
     [$user, $case, $scene] = makeCaseFixture();
     $participation = CaseParticipation::create([
         'user_id' => $user->id, 'tenant_id' => $user->tenant_id, 'case_study_id' => $case->id,
@@ -175,6 +194,40 @@ test('completed case study result still requires entitlement and user access', f
         Subscription::where('tenant_id', $user->tenant_id)->update(['status' => 'cancelled']);
     }
 
-    $this->actingAs($user)->getJson(route('user.cases.result', $participation))
-        ->assertForbidden()->assertJsonMissingPath('breakdown');
+    $this->actingAs($user)->get(route('user.cases.result', $participation))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('User/Cases/Result')->where('score', 100));
 })->with(['no entitlement' => false, 'access revoked' => true]);
+
+test('in progress legacy participation cannot continue after entitlement or user access is revoked', function ($revoked) {
+    [$user, $case, $scene] = makeCaseFixture();
+    $participation = makeLegacyCaseParticipation($user, $case);
+    if ($revoked) {
+        UserFeatureAccess::create([
+            'user_id' => $user->id, 'tenant_id' => $user->tenant_id,
+            'feature_key' => 'case_studies', 'is_allowed' => false,
+        ]);
+    } else {
+        Subscription::where('tenant_id', $user->tenant_id)->update(['status' => 'cancelled']);
+    }
+
+    $this->actingAs($user)->get(route('user.cases.run', $participation))->assertForbidden();
+    $this->actingAs($user)->post(route('user.cases.submit', $participation), [
+        'answers' => [$scene->id => 0],
+    ])->assertForbidden();
+    expect($participation->fresh()->status)->toBe('in_progress');
+})->with(['no entitlement' => false, 'access revoked' => true]);
+
+test('completed legacy participation cannot be submitted again', function () {
+    [$user, $case, $scene] = makeCaseFixture();
+    $participation = makeLegacyCaseParticipation($user, $case, [
+        'status' => 'completed', 'score' => 100, 'decisions' => [$scene->id => 0], 'completed_at' => now(),
+    ]);
+
+    $this->actingAs($user)->post(route('user.cases.submit', $participation), [
+        'answers' => [$scene->id => 1],
+    ])->assertRedirect(route('user.cases.result', $participation));
+
+    expect($participation->fresh()->score)->toBe(100)
+        ->and($participation->fresh()->decisions)->toBe([(string) $scene->id => 0]);
+});

@@ -21,89 +21,49 @@ class CaseStudyController extends Controller
 
     public function index(Request $request)
     {
-        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
-            return $redirect;
-        }
+        abort_unless($request->user()->isUser(), 403);
 
-        $tenant = $request->user()->tenant;
-        $entitlement = app(TenantEntitlement::class);
-
-        if (! $tenant || ! $entitlement->hasFeature($tenant, 'case_studies')) {
-            return Inertia::render('Shared/FeatureLocked', [
-                'title' => 'Fitur Studi Kasus Terkunci',
-                'message' => 'Organisasi Anda belum mengaktifkan fitur Studi Kasus.',
-                'cta' => 'Hubungi admin organisasi untuk upgrade',
-            ])->toResponse(request())->setStatusCode(403);
-        }
-
-        // Per-user feature access check
-        if (! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies')) {
-            return Inertia::render('Shared/FeatureLocked', [
-                'title' => 'Akses Dibatasi',
-                'message' => 'Admin telah membatasi akses Anda ke fitur Studi Kasus.',
-                'cta' => 'Hubungi admin organisasi',
-            ])->toResponse(request())->setStatusCode(403);
-        }
-
-        $participations = CaseParticipation::where('user_id', $request->user()->id)
+        $canContinue = $this->hasActiveLegacyAccess($request);
+        $cases = CaseParticipation::query()
+            ->where('user_id', $request->user()->id)
+            ->with(['caseStudy' => fn ($query) => $query->withCount('scenes')])
+            ->orderByDesc('created_at')
             ->get()
-            ->keyBy('case_study_id');
-
-        $cases = CaseStudy::where('is_active', true)
-            ->where('status', 'published')
-            ->withCount('scenes')
-            ->orderBy('title')
-            ->get()
-            ->map(function ($c) use ($participations) {
-                $p = $participations->get($c->id);
-
+            ->filter(fn (CaseParticipation $participation) => $participation->caseStudy !== null)
+            ->map(function (CaseParticipation $participation) use ($canContinue) {
+                $caseStudy = $participation->caseStudy;
                 return [
-                    'id' => $c->id,
-                    'title' => $c->title,
-                    'description' => $c->description,
-                    'difficulty' => $c->difficulty,
-                    'duration_minutes' => $c->duration_minutes,
-                    'scenes_count' => $c->scenes_count,
-                    'participation' => $p ? [
-                        'id' => $p->id,
-                        'status' => $p->status,
-                        'score' => $p->score,
-                    ] : null,
+                    'id' => $caseStudy->id,
+                    'title' => $caseStudy->title,
+                    'description' => $caseStudy->description,
+                    'difficulty' => $caseStudy->difficulty,
+                    'duration_minutes' => $caseStudy->duration_minutes,
+                    'scenes_count' => $caseStudy->scenes_count,
+                    'participation' => [
+                        'id' => $participation->id,
+                        'status' => $participation->status,
+                        'score' => $participation->score,
+                        'can_continue' => $participation->status === 'in_progress' && $canContinue,
+                    ],
                 ];
-            });
+            })->values();
 
         return Inertia::render('User/Cases/Index', ['cases' => $cases]);
     }
 
-    public function start(Request $request, CaseStudy $caseStudy)
+    public function start(Request $request, string $caseStudy)
     {
-        app(ExpiredTrialAccess::class)->denyMutation($request);
-        $tenant = $request->user()->tenant;
-        $entitlement = app(TenantEntitlement::class);
-        if (! $tenant || ! $entitlement->hasFeature($tenant, 'case_studies')) {
-            abort(403, 'Organisasi Anda belum mengaktifkan fitur Studi Kasus.');
-        }
-
-        // Per-user feature access check
-        if (! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies')) {
-            abort(403, 'Admin telah membatasi akses Anda ke fitur Studi Kasus.');
-        }
-
-        if (! $caseStudy->is_active || $caseStudy->status !== 'published') {
-            return redirect()->route('user.cases.index');
-        }
-
-        $participation = CaseParticipation::firstOrCreate(
-            ['user_id' => $request->user()->id, 'case_study_id' => $caseStudy->id],
-            ['tenant_id' => $request->user()->tenant_id, 'status' => 'in_progress']
-        );
-
-        return redirect()->route('user.cases.run', $participation);
+        abort_unless($request->user()->isUser(), 403);
+        abort(409, 'Case Study standalone baru tidak lagi tersedia. Gunakan Course untuk pembelajaran baru.');
     }
 
     public function run(Request $request, CaseParticipation $participation)
     {
         $this->ensureOwner($request, $participation);
+        if ($participation->status === 'completed') {
+            return redirect()->route('user.cases.result', $participation);
+        }
+
         if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
             return $redirect;
         }
@@ -117,10 +77,6 @@ class CaseStudyController extends Controller
         // Per-user feature access check
         if (! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies')) {
             abort(403, 'Admin telah membatasi akses Anda ke fitur Studi Kasus.');
-        }
-
-        if ($participation->status === 'completed') {
-            return redirect()->route('user.cases.result', $participation);
         }
 
         $participation->load('caseStudy.scenes');
@@ -207,17 +163,6 @@ class CaseStudyController extends Controller
         $this->ensureOwner($request, $participation);
         abort_unless($participation->status === 'completed', 403, 'Selesaikan studi kasus terlebih dahulu untuk melihat hasil.');
 
-        $tenant = $request->user()->tenant;
-        $entitlement = app(TenantEntitlement::class);
-        if (! app(ExpiredTrialAccess::class)->expired($tenant) && (! $tenant || ! $entitlement->hasFeature($tenant, 'case_studies'))) {
-            abort(403, 'Organisasi Anda belum mengaktifkan fitur Studi Kasus.');
-        }
-
-        // Per-user feature access check
-        if (! app(ExpiredTrialAccess::class)->expired($tenant) && ! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies')) {
-            abort(403, 'Admin telah membatasi akses Anda ke fitur Studi Kasus.');
-        }
-
         $participation->load('caseStudy.scenes');
 
         // Setelah selesai, feedback boleh ditampilkan (user sudah berkomitmen)
@@ -246,8 +191,18 @@ class CaseStudyController extends Controller
 
     private function ensureOwner(Request $request, CaseParticipation $participation): void
     {
-        if ($participation->user_id !== $request->user()->id) {
+        if (! $request->user()->isUser() || $participation->user_id !== $request->user()->id) {
             abort(403, 'Anda tidak berhak mengakses partisipasi ini.');
         }
+    }
+
+    private function hasActiveLegacyAccess(Request $request): bool
+    {
+        $tenant = $request->user()->tenant;
+
+        return $tenant !== null
+            && ! app(ExpiredTrialAccess::class)->expired($tenant)
+            && app(TenantEntitlement::class)->hasFeature($tenant, 'case_studies')
+            && app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'case_studies');
     }
 }

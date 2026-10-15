@@ -4,8 +4,6 @@ namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\CaseStudy;
-use App\Support\Audit\Audit;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 
@@ -35,22 +33,9 @@ class CaseStudyController extends Controller
         return Inertia::render('Platform/CaseStudies/Index', ['cases' => $cases]);
     }
 
-    public function store(Request $request)
+    public function store()
     {
-        Gate::authorize('create', CaseStudy::class);
-
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:2000'],
-            'difficulty' => ['required', 'in:beginner,intermediate,advanced'],
-            'duration_minutes' => ['required', 'integer', 'min:1'],
-            'status' => ['nullable', 'in:draft,published'],
-        ]);
-
-        $case = CaseStudy::create($validated);
-        Audit::log('case.created', $case, ['title' => $case->title]);
-
-        return redirect()->route('platform.cases.show', $case)->with('success', 'Case study berhasil dibuat.');
+        $this->denyLegacyMutation();
     }
 
     public function show(CaseStudy $caseStudy)
@@ -64,58 +49,23 @@ class CaseStudyController extends Controller
 
     public function publish(CaseStudy $caseStudy)
     {
-        Gate::authorize('update', $caseStudy);
-
-        $caseStudy->status = 'published';
-        $caseStudy->save();
-
-        $caseStudy->refresh();
-        if ($caseStudy->status !== 'published') {
-            return back()->withErrors(['action' => 'Status gagal diperbarui (RLS/permission).']);
-        }
-
-        Audit::log('case.published', $caseStudy, ['title' => $caseStudy->title]);
-
-        return back()->with('success', 'Case study berhasil diterbitkan.');
+        $this->denyLegacyMutation();
     }
 
     public function archive(CaseStudy $caseStudy)
     {
-        Gate::authorize('update', $caseStudy);
-
-        $caseStudy->status = 'archived';
-        $caseStudy->save();
-
-        $caseStudy->refresh();
-        if ($caseStudy->status !== 'archived') {
-            return back()->withErrors(['action' => 'Status gagal diperbarui (RLS/permission).']);
-        }
-
-        Audit::log('case.archived', $caseStudy, ['title' => $caseStudy->title]);
-
-        return back()->with('success', 'Case study berhasil diarsipkan.');
+        $this->denyLegacyMutation();
     }
 
-    public function storeScene(Request $request, CaseStudy $caseStudy)
+    public function storeScene(CaseStudy $caseStudy)
     {
-        Gate::authorize('create', CaseStudy::class);
+        $this->denyLegacyMutation();
+    }
 
-        $validated = $request->validate([
-            'situation' => ['required', 'string', 'max:5000'],
-            'options' => ['required', 'array', 'min:2', 'max:4'],
-            'options.*.text' => ['required', 'string', 'max:255'],
-            'options.*.quality' => ['required', 'in:best,acceptable,poor'],
-            'options.*.feedback' => ['required', 'string', 'max:1000'],
-        ]);
+    private function denyLegacyMutation(): never
+    {
+        Gate::authorize('viewAny', CaseStudy::class);
 
-        $caseStudy->scenes()->create([
-            'situation' => $validated['situation'],
-            'options' => $validated['options'],
-            'order' => $caseStudy->scenes()->count() + 1,
-        ]);
-
-        Audit::log('case.scene_added', $caseStudy);
-
-        return redirect()->route('platform.cases.show', $caseStudy);
+        abort(409, 'Case Study standalone kini hanya tersedia sebagai arsip baca-saja. Gunakan Course untuk konten baru.');
     }
 }

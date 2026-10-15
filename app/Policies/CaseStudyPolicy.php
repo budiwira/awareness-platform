@@ -14,16 +14,16 @@ class CaseStudyPolicy
 
     public function create(User $user): bool
     {
-        return $user->role->value === 'super_admin';
+        return false;
     }
 
     public function update(User $user, CaseStudy $caseStudy): bool
     {
-        return $user->role->value === 'super_admin';
+        return false;
     }
 
     public function delete(User $user, CaseStudy $caseStudy): bool
     {
-        return $user->role->value === 'super_admin';
+        return false;
     }
 }
