@@ -6,6 +6,7 @@ import BaseAlert from '@/Components/BaseAlert.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
 import BaseButton from '@/Components/BaseButton.vue';
 import BaseInput from '@/Components/BaseInput.vue';
+import BaseSelect from '@/Components/BaseSelect.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
 import CourseBuilderShell from '@/Components/CourseBuilderShell.vue';
 import CourseContentEditor from '@/Components/CourseContentEditor.vue';

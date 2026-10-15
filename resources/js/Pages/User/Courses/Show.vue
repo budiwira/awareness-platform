@@ -153,6 +153,7 @@ const confirmSubmitCaseStudy = async () => {
         }
         decision.value = null;
     } catch (error) {
+        decision.value = null;
         if (!error.response) {
             caseUnknown.value = true;
             caseError.value = 'Status pengiriman belum dapat dipastikan. Periksa status terbaru sebelum mencoba lagi.';
