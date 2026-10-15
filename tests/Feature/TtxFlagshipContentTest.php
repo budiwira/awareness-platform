@@ -18,6 +18,7 @@ function seedFlagshipFixture(): array
         'slug' => 'pt-demo',
     ]);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    grantTtxTestEntitlement($tenant);
 
     (new TtxContentSeeder)->run();
 

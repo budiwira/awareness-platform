@@ -639,7 +639,7 @@ test('PENDING inject cannot be responded to', function () {
         'decision' => 'Pending response',
     ]);
 
-    $response->assertStatus(422);
+    $response->assertConflict();
 });
 
 test('LOCKED inject cannot be mutated', function () {
@@ -665,7 +665,7 @@ test('LOCKED inject cannot be mutated', function () {
         'decision' => 'Locked response',
     ]);
 
-    $response->assertStatus(422);
+    $response->assertConflict();
 });
 
 // ─── SESSION STATUS ───────────────────────────────────────
@@ -687,7 +687,7 @@ test('DEBRIEF session cannot mutate responses', function () {
         'decision' => 'During debrief',
     ]);
 
-    $update->assertStatus(422);
+    $update->assertConflict();
 });
 
 test('COMPLETED session cannot mutate responses', function () {
@@ -707,7 +707,7 @@ test('COMPLETED session cannot mutate responses', function () {
         'decision' => 'After completion',
     ]);
 
-    $update->assertStatus(422);
+    $update->assertConflict();
 });
 
 // ─── VALIDATION ───────────────────────────────────────────
@@ -949,7 +949,7 @@ test('response update is rejected when inject becomes LOCKED after response was 
         'decision' => 'Should not work',
     ]);
 
-    $update->assertStatus(422);
+    $update->assertConflict();
 });
 
 test('response create is rejected when inject becomes LOCKED before creation', function () {
@@ -963,7 +963,7 @@ test('response create is rejected when inject becomes LOCKED before creation', f
         'decision' => 'Should not work',
     ]);
 
-    $create->assertStatus(422);
+    $create->assertConflict();
 });
 
 test('response create is rejected when session transitions to DEBRIEF', function () {
@@ -977,7 +977,7 @@ test('response create is rejected when session transitions to DEBRIEF', function
         'decision' => 'Should not work',
     ]);
 
-    $create->assertStatus(422);
+    $create->assertConflict();
 });
 
 test('response update is rejected when session transitions to DEBRIEF', function () {
@@ -997,7 +997,7 @@ test('response update is rejected when session transitions to DEBRIEF', function
         'decision' => 'Should not work',
     ]);
 
-    $update->assertStatus(422);
+    $update->assertConflict();
 });
 
 test('concurrent duplicate create produces one response and controlled conflict', function () {
@@ -1479,7 +1479,7 @@ test('response update after progression is rejected', function () {
         'decision' => 'Should not work',
     ]);
 
-    $update->assertStatus(422);
+    $update->assertConflict();
 });
 
 test('rejected update after progression does not alter response content', function () {
@@ -1584,7 +1584,7 @@ test('response update cannot commit after concurrent progression has locked the 
         'decision' => 'Should not work',
     ]);
 
-    $update->assertStatus(422);
+    $update->assertConflict();
 });
 
 test('repeated advance after entering DEBRIEF remains rejected', function () {
@@ -2391,11 +2391,11 @@ test('paused session keeps existing response readable but rejects create and upd
     $this->putJson(route('tenant.ttx.sessions.responses.update', [$session, $response]), [
         'expected_revision' => $revision,
         'decision' => 'Tidak boleh tersimpan',
-    ])->assertUnprocessable()->assertJsonValidationErrors('session');
+    ])->assertConflict();
     $this->postJson(route('tenant.ttx.sessions.responses.store', $session), [
         'session_inject_id' => $sessionInject->id,
         'decision' => 'Duplikat saat jeda',
-    ])->assertUnprocessable()->assertJsonValidationErrors('session');
+    ])->assertConflict();
 
     expect($response->fresh()->decision)->toBe('Keputusan sebelum jeda')
         ->and($response->fresh()->revision)->toBe($revision);

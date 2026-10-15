@@ -261,7 +261,7 @@ test('participant team response preserves create update lock and optimistic conc
     $this->actingAs($participant)->putJson(route('tenant.ttx.sessions.responses.update', [$session, $responseId]), [
         'expected_revision' => 2,
         'decision' => 'Tidak boleh berubah',
-    ])->assertUnprocessable();
+    ])->assertConflict();
 });
 
 test('response mutation cannot bypass membership or tenant boundary', function (string $actor) {

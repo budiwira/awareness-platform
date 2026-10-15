@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tenant;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\CancelTtxSessionRequest;
 use App\Http\Requests\Tenant\RemoveTtxSessionFacilitatorRequest;
@@ -88,6 +89,7 @@ class TtxSessionController extends Controller
 
     public function prepare(Request $request, TtxSession $session, TtxSessionService $service)
     {
+        abort_unless($request->user()->isTenantAdmin(), 403);
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
@@ -298,6 +300,7 @@ class TtxSessionController extends Controller
 
     public function console(Request $request, TtxSession $session)
     {
+        abort_unless($request->user()->isTenantAdmin(), 403);
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
@@ -310,6 +313,7 @@ class TtxSessionController extends Controller
 
     public function workspace(Request $request, TtxSession $session)
     {
+        abort_unless($request->user()->role === UserRole::User, 403);
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
@@ -322,6 +326,7 @@ class TtxSessionController extends Controller
 
     public function debrief(Request $request, TtxSession $session, TtxSessionService $service)
     {
+        abort_unless($request->user()->isTenantAdmin(), 403);
         if ($response = $this->unavailableRuntimeResponse($request, $session)) {
             return $response;
         }
