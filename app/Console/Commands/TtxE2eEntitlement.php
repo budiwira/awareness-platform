@@ -8,6 +8,7 @@ use App\Models\Tenant;
 use App\Support\Database\DatabaseSafetyException;
 use App\Support\Database\DestructiveDatabaseGuard;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class TtxE2eEntitlement extends Command
 {
@@ -31,6 +32,8 @@ class TtxE2eEntitlement extends Command
 
             return static::FAILURE;
         }
+
+        DB::setDefaultConnection('pgsql_owner');
 
         $state = (string) $this->argument('state');
         if (! in_array($state, ['entitled', 'removed', 'restored'], true)) {
