@@ -78,7 +78,7 @@ function submit() {
     const options = { preserveScroll: true, onSuccess: () => emit('close') };
     form.transform(() => data);
     if (!editing.value) form.post(route('platform.courses.items.store', [props.course.id, props.module.id]), options);
-    else form.patch(route(`platform.courses.items.${kind.value}.update`, [props.course.id, props.module.id, props.item.id]), options);
+    else form.patch(route(`platform.courses.items.${kind.value === 'case_study' ? 'case-study' : kind.value}.update`, [props.course.id, props.module.id, props.item.id]), options);
 }
 async function upload(file, mediaKind) {
     uploadState.value = { loading: true, error: '', success: '' };

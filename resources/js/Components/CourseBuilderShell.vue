@@ -45,7 +45,7 @@ const tabs = computed(() => [
         </header>
         <nav class="card sticky top-16 z-10 overflow-x-auto p-2" aria-label="Navigasi Course Builder">
             <div class="flex min-w-max gap-1" role="tablist">
-                <Link v-for="tab in tabs" :key="tab.key" :href="tab.href" role="tab" :aria-selected="active === tab.key" class="inline-flex min-h-11 items-center rounded-2xl px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :class="active === tab.key ? 'bg-[var(--brand)] text-white' : 't-muted hover:bg-[var(--surface-2)] hover:t-ink'">{{ tab.label }}</Link>
+                <Link v-for="tab in tabs" :key="tab.key" :href="tab.href" role="tab" :aria-selected="active === tab.key" class="inline-flex min-h-11 items-center rounded-2xl px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :class="active === tab.key ? 'bg-[var(--nav-active-bg)] text-[var(--nav-active-text)]' : 't-muted hover:bg-[var(--surface-2)] hover:t-ink'">{{ tab.label }}</Link>
             </div>
         </nav>
         <slot />

@@ -5,6 +5,9 @@ namespace App\Console\Commands;
 use App\Enums\UserRole;
 use App\Models\ArticleContent;
 use App\Models\Course;
+use App\Models\CourseCaseStudyContent;
+use App\Models\CourseCaseStudyOption;
+use App\Models\CourseCaseStudyScene;
 use App\Models\CourseModule;
 use App\Models\CourseVersion;
 use App\Models\LearningItem;
@@ -61,6 +64,10 @@ class CourseE2eFixture extends Command
         $existingLearner = User::updateOrCreate(
             ['email' => 'course-existing@e2e.local'],
             ['name' => 'E2E Existing Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+        $caseLearner = User::updateOrCreate(
+            ['email' => 'course-case-learner@e2e.local'],
+            ['name' => 'E2E Case Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
         );
         $emptyTenant = Tenant::updateOrCreate(
             ['slug' => 'course-empty-e2e'],
@@ -143,6 +150,64 @@ class CourseE2eFixture extends Command
         $previewItems = LearningItem::query()->join('course_modules', 'course_modules.id', '=', 'learning_items.course_module_id')->where('course_modules.course_version_id', $previewVersion->id)->pluck('learning_items.id', 'learning_items.type');
         QuizPlacement::query()->where('learning_item_id', $previewItems['quiz'])->update(['base_attempt_limit' => 2]);
 
+        $caseBuilderCourse = Course::where('code', 'course-e2e-case-builder')->first();
+        if ($caseBuilderCourse === null) {
+            $caseBuilderCourse = DB::transaction(function () use ($platform): Course {
+                $course = Course::forceCreate(['code' => 'course-e2e-case-builder', 'next_version_number' => 2, 'created_by' => $platform->id]);
+                $version = CourseVersion::forceCreate([
+                    'course_id' => $course->id, 'version_number' => 1, 'state' => 'draft', 'title' => 'Case Study Builder E2E',
+                    'description' => 'Draf khusus validasi authoring dan Preview Case Study.', 'learning_objectives' => ['Memilih respons aman'],
+                    'estimated_duration_minutes' => 10, 'created_by' => $platform->id,
+                ]);
+                $course->forceFill(['current_draft_version_id' => $version->id])->save();
+                $module = CourseModule::forceCreate(['course_version_id' => $version->id, 'title' => 'Keputusan Insiden', 'position' => 1]);
+                $item = LearningItem::forceCreate([
+                    'course_module_id' => $module->id, 'type' => 'case_study', 'title' => 'Respons Phishing E2E',
+                    'position' => 1, 'is_required' => true, 'estimated_duration_seconds' => 300,
+                ]);
+                CourseCaseStudyContent::forceCreate(['learning_item_id' => $item->id, 'instructions' => 'Pilih respons paling aman untuk setiap situasi.']);
+
+                return $course;
+            });
+        }
+        $caseBuilderVersion = $caseBuilderCourse->currentDraftVersion()->sole();
+        $caseBuilderModule = $caseBuilderVersion->modules()->sole();
+        $caseBuilderItem = $caseBuilderModule->learningItems()->where('type', 'case_study')->sole();
+
+        $caseRuntimeCourse = Course::where('code', 'course-e2e-case-runtime')->first();
+        if ($caseRuntimeCourse === null) {
+            $caseRuntimeCourse = DB::transaction(function () use ($platform): Course {
+                $course = Course::forceCreate(['code' => 'course-e2e-case-runtime', 'next_version_number' => 2, 'created_by' => $platform->id]);
+                $version = CourseVersion::forceCreate([
+                    'course_id' => $course->id, 'version_number' => 1, 'state' => 'draft', 'title' => 'Case Study Learner E2E',
+                    'description' => 'Course khusus validasi keputusan learner.', 'learning_objectives' => ['Merespons insiden'],
+                    'estimated_duration_minutes' => 10, 'created_by' => $platform->id,
+                ]);
+                $module = CourseModule::forceCreate(['course_version_id' => $version->id, 'title' => 'Simulasi Keputusan', 'position' => 1]);
+                $item = LearningItem::forceCreate([
+                    'course_module_id' => $module->id, 'type' => 'case_study', 'title' => 'Respons Kebocoran E2E',
+                    'position' => 1, 'is_required' => true, 'estimated_duration_seconds' => 300,
+                ]);
+                CourseCaseStudyContent::forceCreate(['learning_item_id' => $item->id, 'instructions' => 'Pilih satu respons pada setiap adegan.']);
+                $scene = CourseCaseStudyScene::forceCreate(['learning_item_id' => $item->id, 'position' => 1, 'situation' => 'Token API terlihat di repositori publik.']);
+                CourseCaseStudyOption::forceCreate(['scene_id' => $scene->id, 'position' => 1, 'option_text' => 'Rotasi token dan laporkan insiden.', 'quality' => 'best', 'feedback' => 'Respons cepat membatasi dampak kebocoran.']);
+                CourseCaseStudyOption::forceCreate(['scene_id' => $scene->id, 'position' => 2, 'option_text' => 'Biarkan token tetap aktif.', 'quality' => 'poor', 'feedback' => 'Token yang terekspos harus segera dicabut.']);
+                DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+                DB::statement('SET CONSTRAINTS ALL DEFERRED');
+                $version->forceFill(['state' => 'published', 'published_by' => $platform->id, 'published_at' => now()])->save();
+                $course->forceFill(['current_published_version_id' => $version->id])->save();
+
+                return $course;
+            });
+        }
+        $package->courses()->syncWithoutDetaching([$caseRuntimeCourse->id => ['created_by' => $platform->id, 'created_at' => now()]]);
+        $caseAssignment = $caseRuntimeCourse->assignments()->where('learner_id', $caseLearner->id)->first();
+        if ($caseAssignment === null) {
+            $caseAssignment = app(CourseAssignmentService::class)->create($admin, $caseLearner->id, $caseRuntimeCourse->id);
+        }
+        $caseRuntimeVersion = $caseRuntimeCourse->currentPublishedVersion()->sole();
+        $caseRuntimeItem = LearningItem::query()->whereIn('course_module_id', $caseRuntimeVersion->modules()->select('id'))->where('type', 'case_study')->sole();
+
         $metadata = [
             'adminEmail' => $admin->email,
             'emptyAdminEmail' => $emptyAdmin->email,
@@ -157,6 +222,13 @@ class CourseE2eFixture extends Command
             'previewArticleItemId' => $previewItems['article'],
             'previewVideoItemId' => $previewItems['video'],
             'previewQuizItemId' => $previewItems['quiz'],
+            'caseLearnerEmail' => $caseLearner->email,
+            'caseBuilderCourseId' => $caseBuilderCourse->id,
+            'caseBuilderVersionId' => $caseBuilderVersion->id,
+            'caseBuilderModuleId' => $caseBuilderModule->id,
+            'caseBuilderItemId' => $caseBuilderItem->id,
+            'caseAssignmentId' => $caseAssignment->id,
+            'caseRuntimeItemId' => $caseRuntimeItem->id,
             'previewBaselineCounts' => $this->learnerRuntimeCounts(),
         ];
         $directory = base_path('tests/e2e/.fixtures');
@@ -197,6 +269,8 @@ class CourseE2eFixture extends Command
             'video_progress' => DB::table('course_video_progress')->count(),
             'video_sessions' => DB::table('course_video_playback_sessions')->count(),
             'quiz_attempts' => DB::table('quiz_attempts')->whereNotNull('course_assignment_id')->count(),
+            'case_submissions' => DB::table('course_case_study_submissions')->count(),
+            'case_decisions' => DB::table('course_case_study_decisions')->count(),
             'attempt_grants' => DB::table('course_quiz_attempt_grants')->count(),
             'certificates' => DB::table('course_certificates')->count(),
             'learner_audits' => DB::table('audit_logs')->whereIn('action', [
@@ -207,6 +281,7 @@ class CourseE2eFixture extends Command
                 'course.completed',
                 'course.certificate_issued',
                 'course.quiz_extra_attempt_granted',
+                'course.case_study_submitted',
             ])->count(),
         ];
     }
