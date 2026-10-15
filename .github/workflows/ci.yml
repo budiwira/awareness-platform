@@ -91,17 +91,17 @@ jobs:
           DB_OWNER_DATABASE: awareness_testing
           DB_USERNAME: awareness_dev
           DB_PASSWORD: LocalDevOnly!123
-        run: php artisan migrate --force
-
-      - name: Grant runtime role (termasuk tabel yang dibuat kemudian)
-        env:
-          PGPASSWORD: postgres
+          DB_OWNER_USERNAME: awareness_dev
+          DB_OWNER_PASSWORD: LocalDevOnly!123
+          DB_ADMIN_USERNAME: postgres
+          DB_ADMIN_PASSWORD: postgres
+          DB_CTF_AUTHORING_USERNAME: awareness_ctf_authoring
+          DB_CTF_AUTHORING_PASSWORD: CtfAuthoringTest!123
+          DB_CTF_GRADER_USERNAME: awareness_ctf_grader
+          DB_CTF_GRADER_PASSWORD: CtfGraderTest!123
         run: |
-          psql -h 127.0.0.1 -U postgres -d awareness_testing -c "GRANT USAGE ON SCHEMA public TO awareness_app;"
-          psql -h 127.0.0.1 -U postgres -d awareness_testing -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO awareness_app;"
-          psql -h 127.0.0.1 -U postgres -d awareness_testing -c "GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO awareness_app;"
-          psql -h 127.0.0.1 -U postgres -d awareness_testing -c "ALTER DEFAULT PRIVILEGES FOR ROLE awareness_dev IN SCHEMA public GRANT ALL ON TABLES TO awareness_app;"
-          psql -h 127.0.0.1 -U postgres -d awareness_testing -c "ALTER DEFAULT PRIVILEGES FOR ROLE awareness_dev IN SCHEMA public GRANT ALL ON SEQUENCES TO awareness_app;"
+          php artisan ctf:provision-db-roles
+          php artisan migrate --database=pgsql_owner --force
 
       - name: Pest suite
         run: php artisan test

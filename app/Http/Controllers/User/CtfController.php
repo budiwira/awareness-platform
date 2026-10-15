@@ -10,6 +10,7 @@ use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class CtfController extends Controller
@@ -97,7 +98,7 @@ class CtfController extends Controller
         }
 
         // Verifikasi server-side: trim + case-insensitive
-        $correct = strcasecmp(trim($validated['flag']), trim($challenge->flag)) === 0;
+        $correct = $challenge->verifiesLegacyFlag($validated['flag']);
 
         if (! $correct) {
             Audit::log('ctf.failed_attempt', $challenge);
@@ -105,13 +106,30 @@ class CtfController extends Controller
             return redirect()->back()->withErrors(['flag' => 'Flag salah. Coba lagi.']);
         }
 
-        CtfSolve::create([
-            'user_id' => $user->id,
-            'tenant_id' => $user->tenant_id, // server-side
-            'challenge_id' => $challenge->id,
-            'points' => $challenge->points,
-            'solved_at' => now(),
-        ]);
+        $grader = DB::connection('pgsql_ctf_grader');
+        $created = $grader->transaction(function () use ($grader, $user, $challenge): int {
+            $grader->select(
+                "SELECT set_config('app.tenant_id', ?, true), set_config('app.user_id', ?, true)",
+                [(string) $user->tenant_id, (string) $user->id],
+            );
+
+            return $grader->table('ctf_solves')->insertOrIgnore([
+                'user_id' => $user->id,
+                'tenant_id' => $user->tenant_id,
+                'challenge_id' => $challenge->id,
+                'points' => $challenge->points,
+                'awarded_points_snapshot' => $challenge->points,
+                'grading_version' => 'legacy-bcrypt-v1',
+                'provenance' => 'legacy_runtime',
+                'solved_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        if ($created === 0) {
+            return redirect()->route('user.ctf.index');
+        }
 
         Audit::log('ctf.solved', $challenge, ['points' => $challenge->points]);
 

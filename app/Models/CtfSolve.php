@@ -23,9 +23,26 @@ class CtfSolve extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['user_id', 'tenant_id', 'challenge_id', 'points', 'solved_at'];
+    protected $fillable = [
+        'user_id',
+        'tenant_id',
+        'challenge_id',
+        'challenge_version_id',
+        'points',
+        'awarded_points_snapshot',
+        'grading_version',
+        'provenance',
+        'solved_at',
+    ];
 
     protected $casts = ['solved_at' => 'datetime'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (CtfSolve $solve): void {
+            $solve->awarded_points_snapshot ??= $solve->points;
+        });
+    }
 
     public function user(): BelongsTo
     {
