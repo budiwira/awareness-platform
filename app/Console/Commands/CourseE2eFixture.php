@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\UserRole;
 use App\Models\ArticleContent;
 use App\Models\CaseScene;
+use App\Models\CaseParticipation;
 use App\Models\CaseStudy;
 use App\Models\Course;
 use App\Models\CourseCaseStudyContent;
@@ -20,6 +21,7 @@ use App\Models\QuizPlacement;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\UserFeatureAccess;
 use App\Models\VideoCaptionTrack;
 use App\Models\VideoContent;
 use App\Services\CourseAssignmentService;
@@ -83,6 +85,14 @@ class CourseE2eFixture extends Command
         $caseSequentialLearner = User::updateOrCreate(
             ['email' => 'course-case-sequential@e2e.local'],
             ['name' => 'E2E Case Sequential Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+        $legacyInProgressLearner = User::updateOrCreate(
+            ['email' => 'legacy-in-progress@e2e.local'],
+            ['name' => 'E2E Legacy In Progress', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+        $legacyHistoryLearner = User::updateOrCreate(
+            ['email' => 'legacy-history@e2e.local'],
+            ['name' => 'E2E Legacy History', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
         );
         $emptyTenant = Tenant::updateOrCreate(
             ['slug' => 'course-empty-e2e'],
@@ -200,6 +210,19 @@ class CourseE2eFixture extends Command
                 ['text' => 'Kirim kredensial.', 'quality' => 'poor', 'feedback' => 'Kredensial tidak boleh dibagikan.'],
             ]],
         );
+        $legacyScene = $validLegacy->scenes()->where('order', 1)->sole();
+        $legacyInProgress = CaseParticipation::updateOrCreate(
+            ['user_id' => $legacyInProgressLearner->id, 'case_study_id' => $validLegacy->id],
+            ['tenant_id' => $tenant->id, 'status' => 'in_progress', 'score' => null, 'decisions' => null, 'completed_at' => null],
+        );
+        $legacyHistory = CaseParticipation::updateOrCreate(
+            ['user_id' => $legacyHistoryLearner->id, 'case_study_id' => $validLegacy->id],
+            ['tenant_id' => $tenant->id, 'status' => 'completed', 'score' => 100, 'decisions' => [$legacyScene->id => 0], 'completed_at' => now()],
+        );
+        UserFeatureAccess::updateOrCreate(
+            ['user_id' => $legacyHistoryLearner->id, 'feature_key' => 'case_studies'],
+            ['tenant_id' => $tenant->id, 'is_allowed' => false, 'granted_by' => $admin->id, 'granted_at' => now()],
+        );
         $invalidLegacy = CaseStudy::updateOrCreate(
             ['title' => 'Legacy Phishing E2E Invalid'],
             ['description' => 'Konten legacy invalid untuk penolakan browser.', 'difficulty' => 'intermediate', 'duration_minutes' => 8, 'is_active' => true, 'status' => 'published'],
@@ -312,6 +335,11 @@ class CourseE2eFixture extends Command
             'caseRuntimePoorOptionId' => $caseRuntimeScene->options->firstWhere('quality', 'poor')->id,
             'validLegacyCaseStudyId' => $validLegacy->id,
             'invalidLegacyCaseStudyId' => $invalidLegacy->id,
+            'legacyInProgressLearnerEmail' => $legacyInProgressLearner->email,
+            'legacyHistoryLearnerEmail' => $legacyHistoryLearner->email,
+            'legacyInProgressParticipationId' => $legacyInProgress->id,
+            'legacyHistoryParticipationId' => $legacyHistory->id,
+            'legacySceneId' => $legacyScene->id,
             'previewBaselineCounts' => $this->learnerRuntimeCounts(),
         ];
         $directory = base_path('tests/e2e/.fixtures');
