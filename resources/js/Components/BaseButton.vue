@@ -51,7 +51,7 @@ const classes = computed(() => [
 .base-btn--danger:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--danger-bg); }
 .base-btn--sm { min-height: 44px; padding: var(--sp-1) var(--sp-3); font-size: .875rem; }
 .base-btn--lg { min-height: 52px; padding: var(--sp-3) var(--sp-5); }
-.base-btn.is-disabled, .base-btn:disabled {
+.base-btn.base-btn.is-disabled, .base-btn.base-btn:disabled {
   background: var(--surface-2);
   border-color: var(--line);
   color: var(--muted);
