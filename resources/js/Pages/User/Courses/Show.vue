@@ -106,6 +106,7 @@ const externalUrl = computed(() => {
 const previousItem = computed(() => runtime.value.navigation?.previous ?? null);
 const nextItem = computed(() => runtime.value.navigation?.next ?? null);
 const quiz = computed(() => runtime.value.requested_item?.type === 'quiz' ? runtime.value.requested_item.quiz : null);
+const caseStudy = computed(() => runtime.value.requested_item?.type === 'case_study' ? runtime.value.requested_item.case_study : null);
 const runtimeStatus = computed(() => props.previewMode
     ? (runtime.value.preview.needs_attention ? 'needs_attention' : (runtime.value.required_complete ? 'completed' : 'in_progress'))
     : runtime.value.assignment.status);
@@ -117,6 +118,70 @@ const quizBusy = ref(false);
 const currentQuestion = ref(0);
 const answers = ref({});
 const remainingSeconds = ref(null);
+const caseDecisions = ref({});
+const caseBusy = ref(false);
+const caseError = ref('');
+const caseUnknown = ref(false);
+
+const caseDecisionPayload = () => (caseStudy.value?.scenes ?? []).map((scene) => ({
+    scene_id: scene.id,
+    selected_option_id: Number(caseDecisions.value[scene.id]),
+}));
+const caseComplete = computed(() => (caseStudy.value?.scenes ?? []).every((scene) => Number(caseDecisions.value[scene.id]) > 0));
+const submitCaseStudy = () => {
+    if (!caseBusy.value && caseComplete.value) decision.value = 'case-study';
+};
+const applyCaseStudyProjection = (projection) => {
+    runtime.value.requested_item.case_study = projection;
+    runtime.value.requested_item.completed = projection.state === 'completed';
+    if (projection.state === 'completed') {
+        caseDecisions.value = Object.fromEntries(projection.scenes.map((scene) => [scene.id, scene.selected_option_id]));
+    }
+};
+const confirmSubmitCaseStudy = async () => {
+    if (caseBusy.value) return;
+    caseBusy.value = true;
+    caseError.value = '';
+    caseUnknown.value = false;
+    try {
+        if (props.previewMode) {
+            await previewPost('platform.courses.preview.case-study.submit', [runtime.value.requested_item.id], { decisions: caseDecisionPayload() });
+        } else {
+            const { data } = await axios.post(route('user.courses.items.case-study.submit', [runtime.value.assignment.id, runtime.value.requested_item.id]), { decisions: caseDecisionPayload() });
+            applyCaseStudyProjection(data);
+            router.reload({ only: ['runtime'], preserveScroll: true });
+        }
+        decision.value = null;
+    } catch (error) {
+        if (!error.response) {
+            caseUnknown.value = true;
+            caseError.value = 'Status pengiriman belum dapat dipastikan. Periksa status terbaru sebelum mencoba lagi.';
+        } else {
+            caseError.value = error.response?.data?.errors?.decisions?.[0] ?? error.response?.data?.message ?? 'Keputusan Case Study tidak dapat dikirim.';
+        }
+    } finally {
+        caseBusy.value = false;
+    }
+};
+const reconcileCaseStudy = async () => {
+    if (caseBusy.value) return;
+    caseBusy.value = true;
+    caseError.value = '';
+    try {
+        if (props.previewMode) {
+            await previewPost('platform.courses.preview.view', [], { item_id: runtime.value.requested_item.id });
+        } else {
+            const { data } = await axios.get(route('user.courses.items.case-study.show', [runtime.value.assignment.id, runtime.value.requested_item.id]));
+            applyCaseStudyProjection(data);
+        }
+        caseUnknown.value = false;
+        if (caseStudy.value?.state !== 'completed') caseError.value = 'Submission belum tercatat. Tinjau pilihan Anda sebelum mengirim kembali.';
+    } catch (error) {
+        caseError.value = error.response?.data?.message ?? 'Status Case Study belum dapat diperiksa. Coba lagi.';
+    } finally {
+        caseBusy.value = false;
+    }
+};
 
 const syncQuizTimer = () => {
     if (!quizAttempt.value?.deadline_at) {
@@ -169,7 +234,11 @@ const confirmSubmitQuiz = async () => {
         quizBusy.value = false;
     }
 };
-const confirmDecision = () => decision.value === 'reset' ? confirmResetPreview() : confirmSubmitQuiz();
+const confirmDecision = () => {
+    if (decision.value === 'reset') return confirmResetPreview();
+    if (decision.value === 'case-study') return confirmSubmitCaseStudy();
+    return confirmSubmitQuiz();
+};
 const loadQuizReview = async (attemptId = quizResult.value?.attempt_id ?? quiz.value?.passed_attempt_id) => {
     quizBusy.value = true;
     quizError.value = '';
@@ -315,6 +384,9 @@ watch(() => runtime.value.requested_item?.id, () => {
     quizReview.value = null;
     quizError.value = '';
     answers.value = {};
+    caseDecisions.value = {};
+    caseError.value = '';
+    caseUnknown.value = false;
 });
 onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', handleVisibility);
@@ -554,6 +626,58 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
                 </article>
+                <article v-else-if="runtime.requested_item?.type === 'case_study'" class="card overflow-hidden fade-in">
+                    <div class="flex flex-wrap items-start justify-between gap-3 border-b b-line p-6 sm:px-8">
+                        <div class="max-w-3xl">
+                            <p class="text-xs font-semibold uppercase tracking-wide t-muted">Case Study</p>
+                            <h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
+                            <p v-if="caseStudy.item.instructions" class="mt-2 text-sm leading-6 t-muted">{{ caseStudy.item.instructions }}</p>
+                        </div>
+                        <BaseBadge :variant="caseStudy.state === 'completed' ? 'completed' : 'neutral'">{{ caseStudy.state === 'completed' ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
+                    </div>
+
+                    <div class="space-y-6 p-6 sm:p-8">
+                        <div v-if="caseError" class="rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">
+                            <p>{{ caseError }}</p>
+                            <button v-if="caseUnknown" type="button" class="btn btn-secondary mt-3" :disabled="caseBusy" @click="reconcileCaseStudy">{{ caseBusy ? 'Memeriksa…' : 'Periksa status terbaru' }}</button>
+                        </div>
+
+                        <template v-if="caseStudy.state === 'ready'">
+                            <p class="text-sm leading-6 t-muted">Pilih satu respons untuk setiap adegan. Kualitas respons dan feedback edukatif baru ditampilkan setelah submission berhasil.</p>
+                            <fieldset v-for="(scene, sceneIndex) in caseStudy.scenes" :key="scene.id" class="case-runtime-scene">
+                                <legend class="font-display text-lg font-semibold leading-7 t-ink"><span class="mr-2 text-sm t-muted">{{ sceneIndex + 1 }}.</span>{{ scene.situation }}</legend>
+                                <div class="mt-4 space-y-3">
+                                    <label v-for="option in scene.options" :key="option.id" class="case-runtime-option">
+                                        <input v-model="caseDecisions[scene.id]" type="radio" :name="`case-scene-${scene.id}`" :value="option.id" class="h-5 w-5 shrink-0" style="accent-color: var(--brand)">
+                                        <span>{{ option.option_text }}</span>
+                                    </label>
+                                </div>
+                            </fieldset>
+                            <div class="flex flex-wrap items-center justify-between gap-3 border-t b-line pt-5">
+                                <p class="text-sm t-muted">{{ Object.keys(caseDecisions).length }} / {{ caseStudy.scenes.length }} adegan dipilih</p>
+                                <button type="button" class="btn btn-primary" :disabled="caseBusy || !caseComplete" @click="submitCaseStudy">{{ caseBusy ? 'Mengirim keputusan…' : 'Kirim keputusan' }}</button>
+                            </div>
+                        </template>
+
+                        <template v-else>
+                            <section class="rounded-2xl border p-5 b-line" aria-live="polite">
+                                <p class="text-xs font-semibold uppercase tracking-wide t-muted">Hasil pembelajaran</p>
+                                <div class="mt-2 flex flex-wrap items-end justify-between gap-3"><h3 class="font-display text-xl font-semibold t-ink">Review keputusan</h3><p class="text-sm t-muted">Skor pembelajaran <strong class="tabular-nums t-ink">{{ caseStudy.score }}</strong> / 100</p></div>
+                                <p class="mt-2 text-sm leading-6 t-muted">Skor ini bersifat edukatif. Case Study selesai setelah semua keputusan berhasil dikirim; tidak ada status lulus atau gagal.</p>
+                            </section>
+                            <section v-for="(scene, sceneIndex) in caseStudy.scenes" :key="scene.id" class="case-runtime-scene" :aria-labelledby="`case-review-${scene.id}`">
+                                <h3 :id="`case-review-${scene.id}`" class="font-display text-lg font-semibold leading-7 t-ink"><span class="mr-2 text-sm t-muted">{{ sceneIndex + 1 }}.</span>{{ scene.situation }}</h3>
+                                <div class="mt-4 space-y-3">
+                                    <article v-for="option in scene.options" :key="option.id" class="case-review-option" :class="{ 'case-review-selected': option.selected }">
+                                        <div class="flex flex-wrap items-center gap-2"><strong class="t-ink">{{ option.option_text }}</strong><BaseBadge v-if="option.selected" variant="brand" size="sm">Pilihan Anda</BaseBadge><BaseBadge v-if="option.best" variant="success" size="sm">Best response</BaseBadge></div>
+                                        <p class="mt-2 text-xs font-semibold uppercase tracking-wide t-muted">Kualitas: {{ option.quality === 'best' ? 'Best' : option.quality === 'acceptable' ? 'Acceptable' : 'Poor' }}</p>
+                                        <p class="mt-2 text-sm leading-6 t-muted">{{ option.feedback }}</p>
+                                    </article>
+                                </div>
+                            </section>
+                        </template>
+                    </div>
+                </article>
                 <div v-else-if="runtime.requested_item" class="card p-8 text-center fade-in">
                     <h2 class="font-display text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
                     <p class="mt-2 text-sm t-muted">Runtime {{ runtime.requested_item.type }} akan tersedia pada fase berikutnya.</p>
@@ -575,13 +699,15 @@ onBeforeUnmount(() => {
         </div>
         <ConfirmationDialog
             :show="decision !== null"
-            :title="decision === 'reset' ? 'Reset progres Preview?' : 'Kirim jawaban Quiz?'"
+            :title="decision === 'reset' ? 'Reset progres Preview?' : decision === 'case-study' ? 'Kirim keputusan Case Study?' : 'Kirim jawaban Quiz?'"
             :description="decision === 'reset'
                 ? 'Seluruh progres sementara Preview akan dihapus. Course dan data learner tidak akan berubah.'
-                : 'Jawaban akan dikirim untuk dinilai dan tidak dapat diubah setelah pengiriman berhasil.'"
-            :confirm-label="decision === 'reset' ? 'Reset progres Preview' : 'Kirim jawaban Quiz'"
-            :processing-label="decision === 'reset' ? 'Mereset…' : 'Mengirim jawaban…'"
-            :processing="decision === 'reset' ? actionBusy : quizBusy"
+                : decision === 'case-study'
+                    ? 'Keputusan akan dikirim sekali dan tidak dapat diubah setelah submission berhasil. Review edukatif akan terbuka setelah server mengonfirmasi hasil.'
+                    : 'Jawaban akan dikirim untuk dinilai dan tidak dapat diubah setelah pengiriman berhasil.'"
+            :confirm-label="decision === 'reset' ? 'Reset progres Preview' : decision === 'case-study' ? 'Kirim keputusan' : 'Kirim jawaban Quiz'"
+            :processing-label="decision === 'reset' ? 'Mereset…' : decision === 'case-study' ? 'Mengirim keputusan…' : 'Mengirim jawaban…'"
+            :processing="decision === 'reset' ? actionBusy : decision === 'case-study' ? caseBusy : quizBusy"
             :destructive="decision === 'reset'"
             @cancel="decision = null"
             @confirm="confirmDecision"
@@ -601,6 +727,14 @@ onBeforeUnmount(() => {
 .quiz-option:hover { border-color: var(--brand); background: var(--brand-soft); }
 .quiz-option:active { transform: scale(.995); }
 .quiz-option:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .course-item-link, .video-stage * { transition: none !important; } }
+.case-runtime-scene { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; background: var(--surface); }
+.case-runtime-option { display: flex; min-height: 44px; cursor: pointer; align-items: center; gap: .75rem; border: 1px solid var(--line); border-radius: 1rem; padding: .85rem 1rem; color: var(--ink); background: var(--surface-2); transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease; }
+.case-runtime-option:hover { border-color: var(--brand); background: var(--brand-soft); }
+.case-runtime-option:active { transform: scale(.995); }
+.case-runtime-option:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.case-review-option { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; background: var(--surface-2); }
+.case-review-selected { border-color: var(--brand); background: var(--brand-soft); }
+@media (min-width: 640px) { .case-runtime-scene { padding: 1.25rem; } }
+@media (prefers-reduced-motion: reduce) { .course-item-link, .video-stage *, .case-runtime-option { transition: none !important; } }
 @media (max-width: 640px) { .preview-banner { align-items: stretch; flex-direction: column; } }
 </style>

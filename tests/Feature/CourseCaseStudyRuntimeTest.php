@@ -29,6 +29,7 @@ use App\Support\Scoring\AwarenessScore;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** @return array<string, mixed> */
@@ -120,6 +121,14 @@ test('pre-submit learner HTTP projection allowlists content and keeps answer met
 
     $inertia = app(CourseLearnerReadModel::class)->course($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
     expect(json_encode($inertia, JSON_THROW_ON_ERROR))->not->toContain('Token lama harus dicabut.');
+
+    $page = $this->actingAs($fixture['learner'])->get(route('user.courses.items.show', [$fixture['assignment'], $fixture['item']->id]));
+    $page->assertOk()->assertInertia(fn (AssertableInertia $inertiaPage) => $inertiaPage
+        ->component('User/Courses/Show')
+        ->where('runtime.requested_item.type', 'case_study')
+        ->where('runtime.requested_item.case_study.state', 'ready')
+        ->where('runtime.requested_item.case_study.scenes.0.options.0.option_text', 'Rotasi token segera.'));
+    expect($page->getContent())->not->toContain('Token lama harus dicabut.', 'quality', 'feedback');
 });
 
 test('runtime authorization denies wrong learner roles tenancy ancestry locking cancellation and expired entitlement', function () {
