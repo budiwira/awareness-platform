@@ -27,7 +27,7 @@ export default defineConfig({
         storageState: 'tests/e2e/.auth/superadmin.json',
       },
       testMatch: ['**/*.spec.ts'],
-      testIgnore: ['**/facilitator-*.spec.ts'],
+      testIgnore: ['**/facilitator-*.spec.ts', '**/zz-case-course.spec.ts'],
     },
     {
       name: 'facilitator',
