@@ -2,6 +2,7 @@
 
 use App\Models\CtfChallenge;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('super admin can create challenge with flag', function () {
@@ -17,7 +18,9 @@ test('super admin can create challenge with flag', function () {
         ])
         ->assertRedirect(route('platform.ctf.index'));
 
-    $this->assertDatabaseHas('ctf_challenges', ['title' => 'Email Misterius', 'flag' => 'FLAG{jangan_klik_link}']);
+    $challenge = CtfChallenge::where('title', 'Email Misterius')->firstOrFail();
+    expect($challenge->flag_hash)->not->toBe('FLAG{jangan_klik_link}')
+        ->and(Hash::check(CtfChallenge::normalizeLegacyFlag('FLAG{jangan_klik_link}'), $challenge->flag_hash))->toBeTrue();
     $this->assertDatabaseHas('audit_logs', ['action' => 'ctf.created']);
 });
 
@@ -30,7 +33,7 @@ test('flag is never exposed in index payload', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Platform/Ctf/Index')
-            ->has('challenges', 1, fn (Assert $c) => $c->missing('flag')->etc())
+            ->has('challenges', 1, fn (Assert $c) => $c->missing('flag')->missing('flag_hash')->etc())
         );
 });
 

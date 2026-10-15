@@ -6,12 +6,43 @@ use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+
+$GLOBALS['ctf_committed_fixtures'] = [];
+
+afterEach(function (): void {
+    $runtime = DB::connection();
+    while ($runtime->transactionLevel() > 0) {
+        $runtime->rollBack();
+    }
+
+    $owner = DB::connection('pgsql_owner');
+
+    foreach (array_reverse($GLOBALS['ctf_committed_fixtures']) as $fixture) {
+        [$tenant, $user, $challenge, $package, $subscription] = $fixture;
+        $owner->statement('ALTER TABLE ctf_solves DISABLE TRIGGER ctf_solves_immutable');
+        try {
+            $owner->table('ctf_solves')->where('user_id', $user->id)->delete();
+        } finally {
+            $owner->statement('ALTER TABLE ctf_solves ENABLE TRIGGER ctf_solves_immutable');
+        }
+        CtfChallenge::on('pgsql_owner')->whereKey($challenge->id)->delete();
+        Subscription::on('pgsql_owner')->whereKey($subscription->id)->delete();
+        Package::on('pgsql_owner')->whereKey($package->id)->delete();
+        User::on('pgsql_owner')->whereKey($user->id)->forceDelete();
+        Tenant::on('pgsql_owner')->whereKey($tenant->id)->delete();
+    }
+
+    $GLOBALS['ctf_committed_fixtures'] = [];
+});
 
 function makeCtfFixture(): array
 {
-    $tenant = Tenant::factory()->create();
-    $Package = Package::create([
+    $tenant = Tenant::factory()->make();
+    $tenant->setConnection('pgsql_owner');
+    $tenant->save();
+    $Package = Package::on('pgsql_owner')->create([
         'name' => 'Ent-'.uniqid(),
         'slug' => 'ent-'.uniqid(),
         'price_monthly' => 100,
@@ -20,15 +51,17 @@ function makeCtfFixture(): array
         'includes_all_modules' => false,
         'is_active' => true,
     ]);
-    Subscription::create([
+    $subscription = Subscription::on('pgsql_owner')->create([
         'tenant_id' => $tenant->id,
         'package_id' => $Package->id,
         'status' => 'active',
         'started_at' => now(),
     ]);
-    $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $user = User::factory()->make(['tenant_id' => $tenant->id]);
+    $user->setConnection('pgsql_owner');
+    $user->save();
 
-    $challenge = CtfChallenge::create([
+    $challenge = CtfChallenge::on('pgsql_owner')->create([
         'title' => 'Email Misterius',
         'category' => 'phishing',
         'difficulty' => 'beginner',
@@ -36,6 +69,8 @@ function makeCtfFixture(): array
         'flag' => 'FLAG{jangan_klik_link}',
         'is_active' => true,
     ]);
+
+    $GLOBALS['ctf_committed_fixtures'][] = [$tenant, $user, $challenge, $Package, $subscription];
 
     return [$user, $challenge];
 }
@@ -48,7 +83,7 @@ test('challenge payload never contains flag', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('User/Ctf/Index')
-            ->has('challenges', 1, fn (Assert $c) => $c->missing('flag')->etc())
+            ->has('challenges', 1, fn (Assert $c) => $c->missing('flag')->missing('flag_hash')->etc())
         );
 });
 
@@ -92,7 +127,7 @@ test('wrong flag creates no solve and logs failed attempt', function () {
 test('duplicate solve is prevented', function () {
     [$user, $challenge] = makeCtfFixture();
 
-    CtfSolve::create([
+    CtfSolve::on('pgsql_owner')->create([
         'user_id' => $user->id,
         'tenant_id' => $user->tenant_id,
         'challenge_id' => $challenge->id,
