@@ -33,7 +33,7 @@ test.describe('Facilitator console smoke', () => {
     expect(url).not.toContain('/login');
   });
 
-  test('console route returns 403 for non-facilitator (superadmin)', async ({ browser }) => {
+  test('console route hides tenant session from platform admin', async ({ browser }) => {
     // Load superadmin storageState
     const saState = JSON.parse(
       readFileSync(resolve(__dirname, '.auth/superadmin.json'), 'utf-8'),
@@ -48,8 +48,8 @@ test.describe('Facilitator console smoke', () => {
       `/ttx/sessions/${metadata.readySessionId}/console`,
     );
 
-    // SuperAdmin is NOT a facilitator participant → 403
-    expect(response?.status()).toBe(403);
+    // Runtime RLS hides tenant session evidence before controller authorization.
+    expect(response?.status()).toBe(404);
 
     await context.close();
   });
