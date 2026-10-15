@@ -21,6 +21,7 @@ use App\Models\TtxSessionTeam;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use App\Support\RichContentSanitizer;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -666,22 +667,56 @@ class TtxSessionService
         return DB::transaction(function () use ($actor, $session) {
             $session = TtxSession::query()->lockForUpdate()->findOrFail($session->id);
             $this->assertRuntimeActor($actor, $session);
+            app(TtxSessionAccessService::class)->authorizeMutation($actor);
             if ($session->status !== TtxSessionStatus::Ready) {
                 abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
             }
-            $injects = $session->injects()->lockForUpdate()->get();
-            if ($injects->isEmpty() || ! $injects->every(fn ($inject) => $inject->status === TtxSessionInjectStatus::Pending)) {
-                abort(409, 'Status Inject berubah. Segarkan data sebelum melanjutkan.');
+
+            $observedInjects = $session->injects()->orderBy('id')->get();
+            $observedGraph = $this->pendingStartInjectGraph($session, $observedInjects);
+            $session->setRelation('injects', $observedInjects);
+            if (! $this->readiness($session)['ready']) {
+                abort(409, 'Status Session berubah. Segarkan data sebelum melanjutkan.');
             }
-            $first = $injects->sortBy('order')->first();
+
             $now = now();
             $session->update(['status' => TtxSessionStatus::InProgress, 'started_at' => $now]);
+
+            $lockedInjects = $session->injects()->orderBy('id')->lockForUpdate()->get();
+            $lockedGraph = $this->pendingStartInjectGraph($session, $lockedInjects);
+            if ($lockedGraph !== $observedGraph) {
+                abort(409, 'Status Inject berubah. Segarkan data sebelum melanjutkan.');
+            }
+
+            $first = $lockedInjects->first();
             $first->update(['status' => TtxSessionInjectStatus::Active, 'released_at' => $now, 'released_by' => $actor->id]);
             Audit::log('ttx.session_started', $session);
             Audit::log('ttx.inject_released', $first, ['session_id' => $session->id, 'initial' => true]);
 
             return $session->fresh();
         });
+    }
+
+    /**
+     * @param  Collection<int, TtxSessionInject>  $injects
+     * @return list<array{id: int, tenant_id: string, session_id: int, order: int, status: string}>
+     */
+    private function pendingStartInjectGraph(TtxSession $session, Collection $injects): array
+    {
+        if ($injects->isEmpty() || ! $injects->every(fn (TtxSessionInject $inject): bool => $inject->tenant_id === $session->tenant_id
+            && $inject->session_id === $session->id
+            && $inject->status === TtxSessionInjectStatus::Pending
+        )) {
+            abort(409, 'Status Inject berubah. Segarkan data sebelum melanjutkan.');
+        }
+
+        return $injects->map(fn (TtxSessionInject $inject): array => [
+            'id' => $inject->id,
+            'tenant_id' => $inject->tenant_id,
+            'session_id' => $inject->session_id,
+            'order' => $inject->order,
+            'status' => $inject->status->value,
+        ])->all();
     }
 
     public function advanceInject(

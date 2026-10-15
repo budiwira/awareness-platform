@@ -26,6 +26,7 @@ try {
     $actor = User::query()->findOrFail((int) $actorId);
     $session = TtxSession::query()->findOrFail((int) $sessionId);
     Auth::login($actor);
+    request()->setUserResolver(fn (): User => $actor);
     file_put_contents($readyPath, 'ready');
 
     $service = app(TtxSessionService::class);

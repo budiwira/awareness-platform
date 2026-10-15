@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Models\TtxExercise;
 use App\Models\TtxInject;
 use App\Models\TtxSession;
+use App\Models\TtxSessionInject;
 use App\Models\TtxSessionResponse;
 use App\Models\User;
 use App\Services\TtxSessionService;
@@ -71,6 +72,73 @@ test('facilitator can create, prepare, start, and progress a session from immuta
     $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.session_ready']);
     $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.session_started']);
     $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.inject_released']);
+});
+
+test('start revalidates and locks the same multi-inject graph before one exactly-once release', function () {
+    [, $admin, $participant, $exercise] = ttxRuntimeFixture();
+    TtxInject::create([
+        'tenant_id' => $exercise->tenant_id,
+        'exercise_id' => $exercise->id,
+        'order' => 2,
+        'title' => 'Follow-up inject',
+        'description' => 'Follow-up description',
+    ]);
+    $this->actingAs($admin);
+    $service = app(TtxSessionService::class);
+    $session = $service->create($admin, $exercise, 'RLS-safe start');
+    assignRuntimeLearner($service, $admin, $session, $participant);
+    $service->markReady($admin, $session);
+
+    $started = $service->start($admin, $session->fresh());
+    $injects = $started->injects()->get();
+
+    expect($started->status)->toBe(TtxSessionStatus::InProgress)
+        ->and($injects->pluck('status')->all())->toBe([
+            TtxSessionInjectStatus::Active,
+            TtxSessionInjectStatus::Pending,
+        ])
+        ->and(DB::table('audit_logs')->where('action', 'ttx.session_started')->where('subject_id', (string) $session->id)->count())->toBe(1)
+        ->and(DB::table('audit_logs')->where('action', 'ttx.inject_released')->where('properties->session_id', $session->id)->count())->toBe(1);
+
+    expect(fn () => $service->start($admin, $session->fresh()))->toThrow(HttpException::class);
+    expect($session->fresh()->injects()->where('status', TtxSessionInjectStatus::Active)->count())->toBe(1)
+        ->and(DB::table('audit_logs')->where('action', 'ttx.session_started')->where('subject_id', (string) $session->id)->count())->toBe(1)
+        ->and(DB::table('audit_logs')->where('action', 'ttx.inject_released')->where('properties->session_id', $session->id)->count())->toBe(1);
+});
+
+test('activation failure rolls the start transaction and audits back completely', function () {
+    [, $admin, $participant, $exercise] = ttxRuntimeFixture();
+    $this->actingAs($admin);
+    $service = app(TtxSessionService::class);
+    $session = $service->create($admin, $exercise, 'Atomic start rollback');
+    assignRuntimeLearner($service, $admin, $session, $participant);
+    $service->markReady($admin, $session);
+    $targetInjectId = $session->injects()->sole()->id;
+    $dispatcher = TtxSessionInject::getEventDispatcher();
+    $event = 'eloquent.updating: '.TtxSessionInject::class;
+    $existingListeners = $dispatcher->getListeners($event);
+
+    $dispatcher->listen($event, function (TtxSessionInject $inject) use ($targetInjectId): void {
+        if ($inject->id === $targetInjectId && $inject->status === TtxSessionInjectStatus::Active) {
+            throw new RuntimeException('Forced activation failure for transaction rollback proof.');
+        }
+    });
+
+    try {
+        expect(fn () => $service->start($admin, $session->fresh()))->toThrow(RuntimeException::class);
+    } finally {
+        $dispatcher->forget($event);
+        foreach ($existingListeners as $listener) {
+            $dispatcher->listen($event, $listener);
+        }
+    }
+
+    expect($session->fresh()->status)->toBe(TtxSessionStatus::Ready)
+        ->and($session->fresh()->started_at)->toBeNull()
+        ->and($session->fresh()->injects()->sole()->status)->toBe(TtxSessionInjectStatus::Pending)
+        ->and($session->fresh()->injects()->sole()->released_at)->toBeNull()
+        ->and(DB::table('audit_logs')->where('action', 'ttx.session_started')->where('subject_id', (string) $session->id)->count())->toBe(0)
+        ->and(DB::table('audit_logs')->where('action', 'ttx.inject_released')->where('properties->session_id', $session->id)->count())->toBe(0);
 });
 
 test('TTX snapshots sanitize new writes and historical dirty projections without rewriting history', function () {
