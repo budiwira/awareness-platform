@@ -4,8 +4,8 @@ namespace App\Console\Commands;
 
 use App\Enums\UserRole;
 use App\Models\ArticleContent;
-use App\Models\CaseScene;
 use App\Models\CaseParticipation;
+use App\Models\CaseScene;
 use App\Models\CaseStudy;
 use App\Models\Course;
 use App\Models\CourseCaseStudyContent;
@@ -210,7 +210,10 @@ class CourseE2eFixture extends Command
                 ['text' => 'Kirim kredensial.', 'quality' => 'poor', 'feedback' => 'Kredensial tidak boleh dibagikan.'],
             ]],
         );
-        $legacyScene = $validLegacy->scenes()->where('order', 1)->sole();
+        $legacyScene = CaseScene::query()
+            ->where('case_study_id', $validLegacy->id)
+            ->where('order', 1)
+            ->sole();
         $legacyInProgress = CaseParticipation::updateOrCreate(
             ['user_id' => $legacyInProgressLearner->id, 'case_study_id' => $validLegacy->id],
             ['tenant_id' => $tenant->id, 'status' => 'in_progress', 'score' => null, 'decisions' => null, 'completed_at' => null],

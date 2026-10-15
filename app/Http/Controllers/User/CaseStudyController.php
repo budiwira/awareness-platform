@@ -4,7 +4,6 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\CaseParticipation;
-use App\Models\CaseStudy;
 use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
@@ -32,6 +31,7 @@ class CaseStudyController extends Controller
             ->filter(fn (CaseParticipation $participation) => $participation->caseStudy !== null)
             ->map(function (CaseParticipation $participation) use ($canContinue) {
                 $caseStudy = $participation->caseStudy;
+
                 return [
                     'id' => $caseStudy->id,
                     'title' => $caseStudy->title,

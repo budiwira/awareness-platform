@@ -200,7 +200,7 @@ test('completed legacy history remains available after entitlement or user acces
 
     $this->actingAs($user)->get(route('user.cases.result', $participation))
         ->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('User/Cases/Result')->where('score', 100));
+        ->component('User/Cases/Result')->where('score', 100));
 })->with(['no entitlement' => false, 'access revoked' => true]);
 
 test('in progress legacy participation cannot continue after entitlement or user access is revoked', function ($revoked) {
