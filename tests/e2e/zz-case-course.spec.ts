@@ -74,12 +74,14 @@ test('Case Study Builder, Preview, and learner flow stay authoritative and acces
   ]);
   await expect(editor.getByText('Siap terbit')).toBeVisible();
   await expect(editor.getByText('Email mendesak meminta kata sandi.')).toBeVisible();
-  await editor.getByRole('button', { name: 'Pindahkan opsi 2 ke atas' }).click();
+  await editor.getByRole('button', { name: 'Pindahkan opsi 2 ke atas' }).focus();
+  await page.keyboard.press('Enter');
   await expect(editor.getByText('Klik tautan dan kirim kata sandi.')).toBeVisible();
 
   const importButton = page.getByRole('button', { name: 'Impor Case Study Legacy' });
   await editor.getByRole('button', { name: 'Simpan case_study' }).click();
-  await importButton.click();
+  await expect(editor).toBeHidden();
+  await importButton.press('Enter');
   const importDialog = page.getByRole('dialog', { name: 'Impor Case Study Legacy' });
   await expect(importDialog).toContainText('Riwayat submission, keputusan learner, skor, dan completion legacy tidak ikut dipindahkan.');
   await page.locator('select#legacy-case-study').selectOption(String(fixture.validLegacyCaseStudyId));
@@ -210,7 +212,31 @@ test('Case Study completion unlocks the next required item from server state', a
   await expect(futureItem.locator('xpath=ancestor::span[@aria-disabled="true"]')).toBeVisible();
   await page.getByRole('radio', { name: 'Abaikan aktivitas tersebut.' }).check();
   await page.getByRole('button', { name: 'Kirim keputusan', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Kirim keputusan Case Study?' }).getByRole('button', { name: 'Kirim keputusan', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Kirim keputusan Case Study?' });
+  let submissionRequests = 0;
+  let releaseSubmission: (() => void) | undefined;
+  const submissionGate = new Promise<void>(resolve => { releaseSubmission = resolve; });
+  const submitUrl = `**/me/courses/${fixture.caseSequentialAssignmentId}/items/${fixture.caseSequentialItemId}/case-study/submit`;
+  await page.route(submitUrl, async route => {
+    submissionRequests += 1;
+    await submissionGate;
+    await route.continue();
+  }, { times: 1 });
+
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toBeHidden();
+  expect(submissionRequests).toBe(0);
+
+  await page.getByRole('button', { name: 'Kirim keputusan', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const confirmSubmit = confirmation.getByRole('button', { name: 'Kirim keputusan', exact: true });
+  await confirmSubmit.focus();
+  await page.keyboard.press('Enter');
+  await expect(confirmation.getByRole('button', { name: 'Mengirim keputusan…' })).toBeDisabled();
+  expect(submissionRequests).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toBeVisible();
+  releaseSubmission?.();
   await expect(page.getByRole('heading', { name: 'Review keputusan' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('link', { name: 'Panduan Lanjutan E2E', exact: true })).toHaveAttribute('href', new RegExp(`/items/${fixture.caseSequentialArticleItemId}$`));
