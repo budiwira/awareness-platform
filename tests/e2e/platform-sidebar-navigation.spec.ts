@@ -61,7 +61,7 @@ test('Platform sidebar exposes semantic hierarchy, keyboard operation, and deep 
   await page.keyboard.press('Enter');
   await expect(content).toHaveAttribute('aria-expanded', 'true');
 
-  const children = ['Courses', 'Case Studies', 'CTF', 'Tabletop Scenarios'];
+  const children = ['Courses', 'CTF', 'Tabletop Scenarios'];
   for (const label of children) {
     const child = sidebar.getByRole('link', { name: label, exact: true });
     await expect(child).toBeVisible();
@@ -69,15 +69,22 @@ test('Platform sidebar exposes semantic hierarchy, keyboard operation, and deep 
   }
   await expect(sidebar.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Case Studies', exact: true })).toHaveCount(0);
 
   await content.press('Space');
   await expect(content).toHaveAttribute('aria-expanded', 'false');
 
   await expectActiveContentRoute(page, '/platform/courses', 'Courses');
-  await expectActiveContentRoute(page, '/platform/cases', 'Case Studies');
   await expectActiveContentRoute(page, '/platform/ctf', 'CTF');
   await expectActiveContentRoute(page, '/platform/ttx/scenarios', 'Tabletop Scenarios');
   await expectActiveContentRoute(page, '/platform/courses/1/curriculum', 'Courses');
+
+  const legacyResponse = await page.goto('/platform/cases');
+  expect(legacyResponse?.ok()).toBe(true);
+  await expect(page.getByText('Referensi Case Study standalone')).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Case Studies', exact: true })).toHaveCount(0);
 });
 
 test('Platform sidebar remains responsive, themed, and accessible at 390, 768, and 1440', async ({ page, isMobile }) => {
@@ -109,6 +116,7 @@ test('Platform sidebar remains responsive, themed, and accessible at 390, 768, a
       await expect(navigation.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'true');
       await expect(navigation.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
       await expect(navigation.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
+      await expect(navigation.getByRole('link', { name: 'Case Studies', exact: true })).toHaveCount(0);
       const activeCourse = navigation.getByRole('link', { name: 'Courses', exact: true });
       await expect(activeCourse).toHaveAttribute('aria-current', 'page');
       await expect(activeCourse).toHaveCSS('min-height', '44px');
@@ -134,15 +142,16 @@ test('mobile Content navigation closes on visit and preserves Escape, focus, and
   await expect(dialog.getByRole('button', { name: 'Tutup menu navigasi' })).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('hidden');
   await dialog.getByRole('button', { name: 'Content', exact: true }).click();
-  await dialog.getByRole('link', { name: 'Case Studies', exact: true }).click();
-  await expect(page).toHaveURL(/\/platform\/cases$/);
+  await dialog.getByRole('link', { name: 'Courses', exact: true }).click();
+  await expect(page).toHaveURL(/\/platform\/courses$/);
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
 
   await trigger.click();
   dialog = page.getByRole('dialog', { name: 'SecurAware' });
   await expect(dialog.getByRole('button', { name: 'Content', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  await expect(dialog.getByRole('link', { name: 'Case Studies', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(dialog.getByRole('link', { name: 'Courses', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(dialog.getByRole('link', { name: 'Case Studies', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();

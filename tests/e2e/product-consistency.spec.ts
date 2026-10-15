@@ -52,6 +52,7 @@ test('Course-first journey preserves explicit legacy compatibility', async ({ pa
   await expect(platformNav.getByRole('link', { name: 'Courses', exact: true })).toBeVisible();
   await expect(platformNav.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
   await expect(platformNav.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
+  await expect(platformNav.getByRole('link', { name: 'Case Studies', exact: true })).toHaveCount(0);
   await verifyThemesAndWidths(page);
 
   await page.goto('/platform/courses');

@@ -160,7 +160,6 @@ const menus = computed(() => {
             ]},
             { section: 'Content', collapsible: true, icon: 'content', items: [
                 { label: 'Courses', route: 'platform.courses.index', icon: 'courses' },
-                { label: 'Case Studies', route: 'platform.cases.index', icon: 'cases' },
                 { label: 'CTF', route: 'platform.ctf.index', icon: 'ctf' },
                 { label: 'Tabletop Scenarios', route: 'platform.ttx.scenarios.index', icon: 'tabletop' },
             ]},
