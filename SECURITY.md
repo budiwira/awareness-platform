@@ -143,6 +143,26 @@ RLS adalah safety net. Application layer tetap enforce:
 
 **Defense-in-Depth**: Jika developer lupa filter `tenant_id`, RLS blocks unauthorized access.
 
+### Case Study Security Boundary
+
+Course-native Case Study adalah jalur kanonis. Published `CourseVersion` immutable;
+submission hanya satu per assignment/item, immutable setelah tersimpan, dan seluruh skor
+diturunkan server-side. Payload learner tidak menerima kualitas option atau feedback sebelum
+submit. Otorisasi memverifikasi learner, tenant, assignment, version, module, dan item ancestry,
+dengan RLS sebagai boundary database tambahan.
+
+Standalone Case Study adalah kompatibilitas legacy. Runtime role tidak memiliki privilege
+untuk membuat atau mengubah definisi maupun membuat participation baru. RLS hanya memberi
+learner akses ke participation miliknya; cross-user/cross-tenant ditolak, completed history
+baca-saja, dan completion `in_progress` dibatasi ke kolom status, score, decisions,
+completed_at, serta updated_at. Platform Admin dapat membaca definisi untuk referensi dan
+impor konten, tetapi tidak otomatis dapat membaca evidence participation learner.
+
+Migration `2026_10_15_000000_contain_legacy_case_studies` memiliki rollback yang mengembalikan
+grant, policy, dan perilaku foreign key legacy yang lebih permisif. Menjalankan `down()` untuk
+migration tersebut adalah security downgrade yang harus menjadi keputusan operasional sadar,
+bukan langkah pemulihan rutin.
+
 ### SQL Injection Prevention
 
 1. **Eloquent ORM**: Parameter binding otomatis

@@ -48,16 +48,17 @@ Platform komprehensif untuk melatih, menguji, dan mengukur tingkat kesadaran kea
 - Motion: prefers-reduced-motion support
 
 ### Content Library
-- Training modules dengan rich content
+- Course dengan Article, Video, Quiz, dan Case Study sebagai Learning Item
 - Quiz dengan multiple choice, randomization, dan passing threshold
-- Case study interaktif
+- Case Study Course-native dengan keputusan dan review edukatif
+- Standalone Case Study hanya dipertahankan untuk histori/kompatibilitas legacy
 - CTF challenges
 - Tabletop Exercise (TTX) dengan Prepare, respons tim, kontrol fasilitator, Debrief/AAR, dan Result
 
 ### Role-Based Access Control
 - **Super Admin**: Platform management, tenant creation, content library, cross-tenant reports
 - **Tenant Admin**: User management, training assignment, campaign management, tenant reports, billing
-- **User**: Training access, quiz, case studies, CTF, personal dashboard, awareness score
+- **User**: Assigned Course, histori Case Study legacy milik sendiri, CTF, personal dashboard, awareness score
 
 ## Tech Stack
 
@@ -85,6 +86,9 @@ Platform menggunakan **shared database with RLS** approach:
 - CTF engagement (15%)
 - TTX performance (15%)
 - Phishing awareness (15%)
+
+Komponen Case Study hanya menggunakan skor `CaseParticipation` standalone legacy. Skor Case
+Study di dalam Course bersifat informasional dan tidak dihitung ulang ke Awareness Score.
 
 Entitlement-aware: sinyal dari fitur yang tidak ter-entitle di-exclude dan bobot di-renormalisasi.
 

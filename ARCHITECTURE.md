@@ -84,7 +84,7 @@ Awareness Score dihitung dari 6 sinyal independen:
 |--------|--------|--------|
 | Training Completion | 20% | (Completed / Total Assigned) × 100 |
 | Quiz Performance | 20% | Average of best scores per quiz |
-| Case Study Performance | 15% | Average score of completed cases |
+| Case Study Performance | 15% | Average score of completed legacy standalone participations |
 | CTF Engagement | 15% | (Points Earned / Total Points) × 100 |
 | TTX Performance | 15% | Average TTX scores |
 | Phishing Awareness | 15% | 100 - (Click Rate × 0.5) |
@@ -124,6 +124,27 @@ Jika tenant plan tidak include fitur (e.g., CTF), signal tersebut:
 - Pure function: deterministic given inputs
 - Testable: unit test per signal
 - Auditable: formula didokumentasikan
+
+Course-native Case Study submissions tidak menjadi input sinyal ini. Nilai Course Case
+Study bersifat informasional di dalam perjalanan Course; ketika learner memiliki kedua
+jenis evidence, hanya `CaseParticipation` legacy yang masuk ke Case Study Performance.
+
+## Case Study Architecture
+
+Model kanonis untuk authoring dan aktivitas baru adalah `Course -> CourseVersion ->
+CourseModule -> LearningItem(type=case_study)`. Konten scene dan option berada di graph
+Course, sedangkan submission unik per assignment/item, dinilai server-side, tidak dapat
+diubah setelah submit, dan tidak membocorkan kualitas/feedback sebelum submit. Published
+`CourseVersion` tetap immutable.
+
+Tabel `case_studies`, `case_scenes`, dan `case_participations` adalah boundary kompatibilitas
+legacy. Definisi dibekukan, start baru ditolak, dan hard delete dibatasi oleh grant/RLS serta
+foreign key `RESTRICT`. Hanya learner pemilik dengan partisipasi `in_progress` dan akses
+aktif yang dapat melakukan transisi completion melalui kolom yang diizinkan. Histori
+`completed` tetap baca-saja untuk pemiliknya, termasuk setelah entitlement saat ini dicabut.
+
+Impor legacy ke Course Draft hanya menyalin konten dan provenance. Proses ini tidak membuat
+`CourseAssignment`, `CourseItemCompletion`, certificate, atau lineage histori learner.
 
 ## Theme System
 

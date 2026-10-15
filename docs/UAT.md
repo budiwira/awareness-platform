@@ -38,7 +38,8 @@ Kolom Hasil: **PASS / FAIL**. Jika FAIL, catat bug di tabel Bug Log.
 | B1 | Buat tenant baru | Muncul di daftar + audit log | |
 | B2 | Buat training module | Muncul di Content Library | |
 | B3 | Buat quiz + pertanyaan | Muncul, bisa dibuka | |
-| B4 | Buat case study + scene | Muncul dengan opsi kualitas | |
+| B4 | Content → Courses → Course Draft → tambah Learning Item Case Study | Scene dan opsi tersimpan pada draft; Course adalah satu-satunya jalur authoring utama | |
+| B4a | Buka `/platform/cases` langsung | Arsip legacy baca-saja, ada panduan dan CTA Courses, tanpa create/edit/delete; tidak ada item Case Studies di primary Content navigation | |
 | B5 | Buat CTF challenge | Flag TIDAK terlihat di halaman | |
 | B6 | Platform Reports | Acme & Beta tampil + rata-rata awareness | |
 | B7 | Plans & Billing | 4 plan tampil; bisa buat plan baru | |
@@ -64,7 +65,8 @@ Kolom Hasil: **PASS / FAIL**. Jika FAIL, catat bug di tabel Bug Log.
 |---|---|---|---|
 | D1 | Lihat training & tandai selesai | Status berubah | |
 | D2 | Kerjakan quiz lulus | Modul completed + skor tercatat | |
-| D3 | Kerjakan case study | Skor + halaman hasil tampil | |
+| D3 | Kerjakan Case Study dalam Course | Keputusan tersimpan satu kali; review dan skor informasional tampil | |
+| D3a | Buka halaman Case Studies legacy | Tanpa histori: tidak ada Start; in-progress: Continue; completed: histori baca-saja tanpa retry/restart | |
 | D4 | CTF flag salah | Error "Flag salah" | |
 | D5 | CTF flag benar | Solved + poin bertambah | |
 | D6 | My Score | Ring + breakdown 5 komponen tampil | |
@@ -79,6 +81,8 @@ Kolom Hasil: **PASS / FAIL**. Jika FAIL, catat bug di tabel Bug Log.
 | D2 | User buka assignment user lain (URL langsung) | 403/404 | |
 | E3 | psql: role app tanpa context | 0 baris di tabel tenant | |
 | E4 | Audit log: coba update sebagai app | Ditolak (immutability) | |
+| E5 | Uji direct URL legacy lintas learner/tenant | 403/404; hanya pemilik dapat melihat histori atau menyelesaikan participation miliknya | |
+| E6 | Bandingkan Awareness Score dengan legacy + Course Case evidence | Hanya skor legacy masuk sinyal Case; tidak ada double counting | |
 
 ---
 

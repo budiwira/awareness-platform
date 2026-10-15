@@ -20,6 +20,15 @@ Application runtime credentials remain DML-only. Migrations use
 `php artisan migrate --database=pgsql_owner --force`; `scripts/migrate.ps1`
 does not rewrite `.env`.
 
+### Legacy Case containment rollback
+
+Migration `2026_10_15_000000_contain_legacy_case_studies` membekukan definition write,
+menolak participation baru, membatasi completion update, dan mengganti foreign key legacy
+menjadi `RESTRICT`. Implementasi `down()` sengaja merekonstruksi posture lama yang lebih
+permisif agar rollback historis tetap eksplisit. Karena itu, rollback migration ini membuka
+kembali privilege/policy mutation dan perilaku delete legacy: perlakukan sebagai **security
+downgrade** yang memerlukan persetujuan operasional, bukan prosedur troubleshooting rutin.
+
 ## Verified backup
 
 Task execution is not backup success. `scripts/backup.ps1` emits

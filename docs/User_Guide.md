@@ -2,7 +2,10 @@
 
 ## Super Admin
 1. **Tenants** → buat organisasi (slug otomatis).
-2. **Content Library** → buat modul; **Quizzes** → tambah pertanyaan.
+2. **Content → Courses** → buat Course Draft → tambahkan Learning Item **Case Study**.
+   Menu Platform **Case Studies** standalone sudah dipensiunkan. URL legacy tetap tersedia
+   sebagai arsip baca-saja dan menyediakan tautan kembali ke Courses. **Impor Case Study
+   Legacy** pada Course Draft hanya menyalin konten, bukan histori learner.
 3. **Plans & Billing** → kelola paket.
 4. **Reports** → pantau awareness lintas organisasi.
 5. **Tabletop Scenarios** → buat draft revision dan susun inject, lalu terbitkan
@@ -30,7 +33,10 @@
 
 ## User
 1. **Training** → baca materi → quiz (skor lulus 70).
-2. **Case Studies** → pilih keputusan terbaik per scene.
+2. **Course Saya** → buka Case Study di dalam Course dan kirim keputusan satu kali. Halaman
+   **Case Studies** legacy hanya menampilkan partisipasi lama: aktivitas yang masih berjalan
+   dapat dilanjutkan selama akses aktif, sedangkan hasil selesai tetap menjadi histori
+   baca-saja tanpa retry/restart.
 3. **CTF** → submit flag; poin masuk skor.
 4. **Tabletop — My Exercises** → buka briefing tim, lalu isi keputusan, alasan,
    tindakan segera, dan koordinasi/handoff untuk inject aktif. Respons dapat

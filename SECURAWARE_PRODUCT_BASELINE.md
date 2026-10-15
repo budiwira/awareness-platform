@@ -195,6 +195,37 @@ The existing Module Pre/Post capability is technically hardened. That assessment
 
 **CURRENT UX: REQUIRES RECONCILIATION**
 
+### Course-native Case Study decision
+
+The canonical Case Study model is:
+
+```text
+Course
+  -> CourseVersion
+     -> CourseModule
+        -> LearningItem(type=case_study)
+```
+
+Platform authoring and new learner activity MUST use this Course-native model. Published
+Course versions and submitted learner decisions are immutable. Scoring is derived by the
+server, answer metadata remains hidden before submission, and tenant/user ancestry is
+enforced by application authorization and PostgreSQL RLS.
+
+The standalone `CaseStudy` domain is retained only for compatibility and history. New
+standalone authoring, definition mutation, and learner starts are retired. Existing
+in-progress participation may finish through its established path while access remains
+active, and completed history remains readable by its learner owner. Legacy content may be
+copied manually into a Course Draft, but participation, decisions, scores, completion, and certificate history are never
+migrated or fabricated.
+
+Legacy standalone scores retain their existing Awareness Score contribution. Course-native
+Case Study scores are informational and do not enter that legacy signal, preventing double
+counting.
+
+**COURSE-NATIVE CASE STUDY: LOCKED CANONICAL MODEL**
+
+**STANDALONE CASE STUDY: LEGACY COMPATIBILITY / HISTORY ONLY**
+
 ## 7. Tabletop Exercise
 
 ### Deterministic foundation
