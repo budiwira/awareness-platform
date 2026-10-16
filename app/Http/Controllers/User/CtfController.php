@@ -47,6 +47,7 @@ class CtfController extends Controller
 
         $challenges = CtfChallenge::where('is_active', true)
             ->where('status', 'published')
+            ->whereNotNull('current_published_version_id')
             ->orderBy('points')
             ->get()
             ->map(fn ($c) => [
@@ -79,7 +80,7 @@ class CtfController extends Controller
             abort(403, 'Admin telah membatasi akses Anda ke fitur CTF.');
         }
 
-        if (! $challenge->is_active || $challenge->status !== 'published') {
+        if (! $challenge->is_active || $challenge->status !== 'published' || ! $challenge->current_published_version_id) {
             return redirect()->route('user.ctf.index');
         }
 
@@ -117,6 +118,7 @@ class CtfController extends Controller
                 'user_id' => $user->id,
                 'tenant_id' => $user->tenant_id,
                 'challenge_id' => $challenge->id,
+                'challenge_version_id' => $challenge->current_published_version_id,
                 'points' => $challenge->points,
                 'awarded_points_snapshot' => $challenge->points,
                 'grading_version' => 'legacy-bcrypt-v1',
