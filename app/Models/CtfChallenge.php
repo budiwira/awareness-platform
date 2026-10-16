@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Ctf\CtfFlagNormalizer;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -50,7 +51,7 @@ class CtfChallenge extends Model
 
     public static function normalizeLegacyFlag(string $flag): string
     {
-        return strtolower(trim($flag));
+        return CtfFlagNormalizer::legacy($flag);
     }
 
     public function setFlagAttribute(string $flag): void

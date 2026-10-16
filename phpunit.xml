@@ -38,6 +38,7 @@
         <env name="DB_CTF_AUTHORING_PASSWORD" value="CtfAuthoringTest!123"/>
         <env name="DB_CTF_GRADER_USERNAME" value="awareness_ctf_grader"/>
         <env name="DB_CTF_GRADER_PASSWORD" value="CtfGraderTest!123"/>
+        <env name="CTF_FLAG_VERIFICATION_KEY_V1" value="ctf-test-verification-key-v1-only-32-bytes"/>
         <!-- <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/> -->
         <env name="DB_URL" value=""/>
