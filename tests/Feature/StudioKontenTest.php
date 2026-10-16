@@ -121,7 +121,7 @@ test('user only sees published and versioned ctf challenges', function () {
         'provenance' => 'authored',
         'published_at' => now(),
     ]);
-    $published->update(['current_published_version_id' => $publishedVersion->id]);
+    $published->forceFill(['current_published_version_id' => $publishedVersion->id])->save();
 
     $response = $this->actingAs($user)->get(route('user.ctf.index'));
 
