@@ -3,6 +3,7 @@
 use App\Models\CaseParticipation;
 use App\Models\CaseStudy;
 use App\Models\CtfChallenge;
+use App\Models\CtfChallengeVersion;
 use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
@@ -83,7 +84,7 @@ test('tenant admin cannot access platform modules routes', function () {
     $this->actingAs($admin)->get(route('platform.modules.create'))->assertForbidden();
 });
 
-test('user only sees published ctf challenges', function () {
+test('user only sees published and versioned ctf challenges', function () {
     $tenant = Tenant::factory()->create();
     $Package = Package::create(['name' => 'Cf-'.uniqid(), 'slug' => 'cf-'.uniqid(), 'price_monthly' => 100, 'max_users' => 100, 'features' => ['ctf'], 'includes_all_modules' => false, 'is_active' => true]);
     Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $Package->id, 'status' => 'active', 'started_at' => now()]);
@@ -99,7 +100,7 @@ test('user only sees published ctf challenges', function () {
         'is_active' => true,
     ]);
 
-    CtfChallenge::create([
+    $published = CtfChallenge::create([
         'title' => 'Published Challenge',
         'category' => 'general',
         'difficulty' => 'beginner',
@@ -108,6 +109,19 @@ test('user only sees published ctf challenges', function () {
         'status' => 'published',
         'is_active' => true,
     ]);
+    $publishedVersion = CtfChallengeVersion::create([
+        'challenge_id' => $published->id,
+        'version_number' => 1,
+        'state' => 'published',
+        'title' => $published->title,
+        'description' => $published->description,
+        'category' => $published->category,
+        'difficulty' => $published->difficulty,
+        'points' => $published->points,
+        'provenance' => 'authored',
+        'published_at' => now(),
+    ]);
+    $published->update(['current_published_version_id' => $publishedVersion->id]);
 
     $response = $this->actingAs($user)->get(route('user.ctf.index'));
 
