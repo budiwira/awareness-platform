@@ -70,6 +70,13 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)->by('course-video:'.hash('sha256', $identity));
         });
 
+        RateLimiter::for('ctf-submissions', function (string $tenantId, int $userId, int $versionId): Limit {
+            $identity = implode(':', [$tenantId, $userId, $versionId]);
+
+            return Limit::perMinute((int) config('ctf.submissions_per_minute', 5))
+                ->by('ctf-submission:'.hash('sha256', $identity));
+        });
+
         Gate::policy(Course::class, CoursePolicy::class);
         Gate::policy(CourseVersion::class, CourseVersionPolicy::class);
         Gate::policy(TtxSession::class, TtxSessionPolicy::class);

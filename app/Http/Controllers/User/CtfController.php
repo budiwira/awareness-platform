@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Exceptions\CtfGradingUnavailableException;
 use App\Http\Controllers\Controller;
 use App\Models\CtfChallenge;
 use App\Models\CtfSolve;
+use App\Services\CtfGradingService;
 use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
-use App\Support\Audit\Audit;
+use App\Support\Ctf\CtfGradingOutcome;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 class CtfController extends Controller
@@ -65,76 +67,57 @@ class CtfController extends Controller
         return Inertia::render('User/Ctf/Index', ['challenges' => $challenges]);
     }
 
-    public function submit(Request $request, CtfChallenge $challenge)
+    public function submit(Request $request, CtfChallenge $challenge, CtfGradingService $grading)
     {
         app(ExpiredTrialAccess::class)->denyMutation($request);
-        $tenant = $request->user()->tenant;
-        $entitlement = app(TenantEntitlement::class);
-
-        if (! $tenant || ! $entitlement->hasFeature($tenant, 'ctf')) {
-            abort(403, 'Organisasi Anda belum mengaktifkan fitur CTF.');
-        }
-
-        // Per-user feature access check
-        if (! app(UserAccessManager::class)->hasFeatureAccess($request->user(), 'ctf')) {
-            abort(403, 'Admin telah membatasi akses Anda ke fitur CTF.');
-        }
-
-        if (! $challenge->is_active || $challenge->status !== 'published' || ! $challenge->current_published_version_id) {
-            return redirect()->route('user.ctf.index');
-        }
 
         $validated = $request->validate([
-            'flag' => ['required', 'string', 'max:255'],
+            'flag' => [
+                'required',
+                'bail',
+                'string',
+                'max:255',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && trim($value) === '') {
+                        $fail('Flag wajib diisi.');
+                    }
+                },
+            ],
+            'tenant_id' => ['prohibited'],
+            'user_id' => ['prohibited'],
+            'challenge_version_id' => ['prohibited'],
+            'points' => ['prohibited'],
+            'outcome' => ['prohibited'],
+            'correct' => ['prohibited'],
+            'solved_at' => ['prohibited'],
+            'grading_version' => ['prohibited'],
         ]);
 
         $user = $request->user();
-
-        $already = CtfSolve::where('user_id', $user->id)
-            ->where('challenge_id', $challenge->id)
-            ->exists();
-
-        if ($already) {
-            return redirect()->route('user.ctf.index');
-        }
-
-        // Verifikasi server-side: trim + case-insensitive
-        $correct = $challenge->verifiesLegacyFlag($validated['flag']);
-
-        if (! $correct) {
-            Audit::log('ctf.failed_attempt', $challenge);
-
-            return redirect()->back()->withErrors(['flag' => 'Flag salah. Coba lagi.']);
-        }
-
-        $grader = DB::connection('pgsql_ctf_grader');
-        $created = $grader->transaction(function () use ($grader, $user, $challenge): int {
-            $grader->select(
-                "SELECT set_config('app.tenant_id', ?, true), set_config('app.user_id', ?, true)",
-                [(string) $user->tenant_id, (string) $user->id],
-            );
-
-            return $grader->table('ctf_solves')->insertOrIgnore([
-                'user_id' => $user->id,
-                'tenant_id' => $user->tenant_id,
+        try {
+            $outcome = $grading->grade($user, $challenge, $validated['flag']);
+        } catch (CtfGradingUnavailableException|LogicException $exception) {
+            Log::error('CTF grading unavailable.', [
                 'challenge_id' => $challenge->id,
-                'challenge_version_id' => $challenge->current_published_version_id,
-                'points' => $challenge->points,
-                'awarded_points_snapshot' => $challenge->points,
-                'grading_version' => 'legacy-bcrypt-v1',
-                'provenance' => 'legacy_runtime',
-                'solved_at' => now(),
-                'created_at' => now(),
-                'updated_at' => now(),
+                'actor_user_id' => $user->id,
+                'exception' => $exception::class,
             ]);
-        });
 
-        if ($created === 0) {
-            return redirect()->route('user.ctf.index');
+            return redirect()->back()
+                ->withErrors(['flag' => 'Verifikasi flag sementara tidak tersedia. Silakan coba lagi.'])
+                ->setStatusCode(503);
         }
 
-        Audit::log('ctf.solved', $challenge, ['points' => $challenge->points]);
-
-        return redirect()->route('user.ctf.index');
+        return match ($outcome->status) {
+            CtfGradingOutcome::INCORRECT => redirect()->back()->withErrors(['flag' => 'Flag salah. Coba lagi.']),
+            CtfGradingOutcome::RATE_LIMITED => redirect()->back()
+                ->withErrors(['flag' => 'Terlalu banyak percobaan. Silakan tunggu sebelum mencoba lagi.'])
+                ->setStatusCode(429),
+            CtfGradingOutcome::ACCESS_DENIED => abort(403, 'Akses CTF tidak tersedia.'),
+            CtfGradingOutcome::UNAVAILABLE => redirect()->route('user.ctf.index')
+                ->withErrors(['flag' => 'Challenge tidak tersedia untuk dinilai.'])
+                ->setStatusCode(409),
+            default => redirect()->route('user.ctf.index'),
+        };
     }
 }

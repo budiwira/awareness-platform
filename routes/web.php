@@ -502,8 +502,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             // Route CTF for Users
             Route::get('/ctf', [UserCtfController::class, 'index'])->name('ctf.index');
             Route::post('/ctf/{challenge}/submit', [UserCtfController::class, 'submit'])
-                ->name('ctf.submit')
-                ->middleware('throttle:10,1');
+                ->name('ctf.submit');
 
             // Route Badges & Leaderboard
             Route::get('/badges', [BadgeController::class, 'index'])->name('badges.index');
