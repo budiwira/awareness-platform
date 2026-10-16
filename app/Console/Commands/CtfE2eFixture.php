@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Enums\UserRole;
+use App\Models\Package;
+use App\Models\Subscription;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\Ctf\CtfFlagNormalizer;
+use App\Support\Database\DatabaseSafetyException;
+use App\Support\Database\DestructiveDatabaseGuard;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+class CtfE2eFixture extends Command
+{
+    protected $signature = 'ctf:e2e-fixture';
+
+    protected $description = 'Create deterministic CTF runtime browser fixtures in awareness_e2e only';
+
+    public function handle(DestructiveDatabaseGuard $guard): int
+    {
+        try {
+            $guard->assertApproved('awareness_e2e');
+        } catch (DatabaseSafetyException $exception) {
+            $this->error("Safety refusal: {$exception->getMessage()}");
+
+            return static::FAILURE;
+        }
+
+        $database = config('database.connections.'.config('database.default').'.database');
+        if (! app()->environment('e2e') || $database !== 'awareness_e2e') {
+            $this->error("Safety refusal: CTF E2E fixture requires APP_ENV=e2e and DB_DATABASE=awareness_e2e (received {$database}).");
+
+            return static::FAILURE;
+        }
+
+        $key = config('ctf.verification.keys.1');
+        if (! is_string($key) || strlen($key) < 32) {
+            $this->error('Safety refusal: an isolated CTF E2E verification key is required.');
+
+            return static::FAILURE;
+        }
+
+        DB::setDefaultConnection('pgsql_owner');
+        $tenant = Tenant::updateOrCreate(
+            ['slug' => 'ctf-e2e'],
+            ['name' => 'CTF E2E Organization'],
+        );
+        $package = Package::updateOrCreate(
+            ['slug' => 'ctf-e2e'],
+            [
+                'name' => 'CTF E2E', 'price_monthly' => 0, 'max_users' => 10,
+                'features' => ['ctf'], 'includes_all_modules' => false, 'is_active' => true,
+            ],
+        );
+        Subscription::updateOrCreate(
+            ['tenant_id' => $tenant->id],
+            ['package_id' => $package->id, 'kind' => 'standard', 'status' => 'active', 'started_at' => now()],
+        );
+        $learner = User::updateOrCreate(
+            ['email' => 'ctf-learner@e2e.local'],
+            ['name' => 'CTF E2E Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+
+        $owner = DB::connection('pgsql_owner');
+        $existing = $owner->table('ctf_challenges')->where('title', 'CTF Authoritative E2E')->first();
+        if ($existing) {
+            $versionIds = $owner->table('ctf_challenge_versions')->where('challenge_id', $existing->id)->pluck('id');
+            $owner->statement('ALTER TABLE ctf_attempts DISABLE TRIGGER ctf_attempts_immutable');
+            $owner->statement('ALTER TABLE ctf_solves DISABLE TRIGGER ctf_solves_immutable');
+            $owner->statement('ALTER TABLE ctf_challenge_versions DISABLE TRIGGER ctf_challenge_versions_immutable');
+            try {
+                $owner->table('audit_logs')->where('tenant_id', $tenant->id)->where('action', 'ctf.result.created')->delete();
+                $owner->table('ctf_solves')->where('challenge_id', $existing->id)->delete();
+                $owner->table('ctf_attempts')->whereIn('challenge_version_id', $versionIds)->delete();
+                $owner->table('ctf_challenge_version_verifiers')->whereIn('challenge_version_id', $versionIds)->delete();
+                $owner->table('ctf_challenges')->where('id', $existing->id)->update(['current_published_version_id' => null]);
+                $owner->table('ctf_challenge_versions')->whereIn('id', $versionIds)->delete();
+                $owner->table('ctf_challenges')->where('id', $existing->id)->delete();
+            } finally {
+                $owner->statement('ALTER TABLE ctf_challenge_versions ENABLE TRIGGER ctf_challenge_versions_immutable');
+                $owner->statement('ALTER TABLE ctf_solves ENABLE TRIGGER ctf_solves_immutable');
+                $owner->statement('ALTER TABLE ctf_attempts ENABLE TRIGGER ctf_attempts_immutable');
+            }
+        }
+
+        $candidate = 'FLAG{ctf_e2e_authoritative}';
+        $challengeId = $owner->table('ctf_challenges')->insertGetId([
+            'title' => 'CTF Authoritative E2E', 'description' => 'Validasi alur penilaian CTF yang aman.',
+            'category' => 'web', 'difficulty' => 'beginner', 'points' => 240,
+            'flag_hash' => Hash::make('unused-compatibility-value'), 'is_active' => true, 'status' => 'published',
+            'lifecycle_state' => 'active', 'awareness_score_weight' => 100, 'awareness_score_enabled' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $versionId = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $challengeId, 'version_number' => 1, 'state' => 'published',
+            'title' => 'CTF Authoritative E2E', 'description' => 'Validasi alur penilaian CTF yang aman.',
+            'category' => 'web', 'difficulty' => 'beginner', 'points' => 240, 'provenance' => 'authored',
+            'published_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $verifier = hash_hmac('sha256', CtfFlagNormalizer::canonical($candidate), $key, true);
+        $owner->statement(<<<'SQL'
+            INSERT INTO ctf_challenge_version_verifiers
+                (challenge_version_id, verifier_algorithm, normalization_version, verification_key_version, verifier, requires_rekey, created_at, updated_at)
+            VALUES (?, 'hmac-sha256', 'ascii-trim-casefold-v1', 1, decode(?, 'hex'), false, now(), now())
+            SQL, [$versionId, bin2hex($verifier)]);
+        $owner->table('ctf_challenges')->where('id', $challengeId)->update(['current_published_version_id' => $versionId]);
+
+        $directory = base_path('tests/e2e/.fixtures');
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        file_put_contents($directory.'/ctf.json', json_encode([
+            'learnerEmail' => $learner->email,
+            'password' => 'password',
+            'challengeId' => $challengeId,
+            'versionId' => $versionId,
+            'candidate' => $candidate,
+            'points' => 240,
+        ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+
+        $this->info('CTF E2E fixture ready and repeatable.');
+
+        return static::SUCCESS;
+    }
+}

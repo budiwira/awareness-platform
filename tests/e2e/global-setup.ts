@@ -8,7 +8,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const E2E_BASE_URL = 'http://127.0.0.1:8001';
-const E2E_ENV = { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e', DB_OWNER_DATABASE: 'awareness_e2e' };
+const E2E_ENV = {
+  ...process.env,
+  APP_ENV: 'e2e',
+  DB_DATABASE: 'awareness_e2e',
+  DB_OWNER_DATABASE: 'awareness_e2e',
+  CTF_FLAG_VERIFICATION_KEY_V1: 'ctf-e2e-verification-key-v1-only-32-bytes',
+};
 
 async function globalSetup(config: FullConfig) {
   // ── 1. VERIFY SAFETY GUARD (non-destructive) ──────────────────
@@ -74,6 +80,14 @@ async function globalSetup(config: FullConfig) {
   const courseMetadata = JSON.parse(readFileSync(resolve(__dirname, '.fixtures/course.json'), 'utf-8'));
   if (!courseMetadata.existingAssignmentId || !courseMetadata.articleItemId || !courseMetadata.videoItemId || !courseMetadata.quizItemId || !courseMetadata.previewVersionId || !courseMetadata.previewArticleItemId || !courseMetadata.previewVideoItemId || !courseMetadata.previewQuizItemId || !courseMetadata.caseBuilderCourseId || !courseMetadata.caseBuilderVersionId || !courseMetadata.caseBuilderModuleId || !courseMetadata.caseBuilderItemId || !courseMetadata.caseAssignmentId || !courseMetadata.caseUnknownAssignmentId || !courseMetadata.caseSequentialAssignmentId || !courseMetadata.caseSequentialItemId || !courseMetadata.caseSequentialArticleItemId || !courseMetadata.caseRuntimeItemId || !courseMetadata.caseRuntimeSceneId || !courseMetadata.caseRuntimePoorOptionId || !courseMetadata.validLegacyCaseStudyId || !courseMetadata.invalidLegacyCaseStudyId || !courseMetadata.legacyInProgressLearnerEmail || !courseMetadata.legacyHistoryLearnerEmail || !courseMetadata.legacyInProgressParticipationId || !courseMetadata.legacyHistoryParticipationId || !courseMetadata.legacySceneId) {
     throw new Error('Course fixture metadata is incomplete after repeatability run.');
+  }
+
+  console.log('[global-setup] Provisioning CTF authoritative runtime fixture twiceâ€¦');
+  execSync('php artisan ctf:e2e-fixture', { env: E2E_ENV, stdio: 'inherit', timeout: 30_000 });
+  execSync('php artisan ctf:e2e-fixture', { env: E2E_ENV, stdio: 'inherit', timeout: 30_000 });
+  const ctfMetadata = JSON.parse(readFileSync(resolve(__dirname, '.fixtures/ctf.json'), 'utf-8'));
+  if (!ctfMetadata.learnerEmail || !ctfMetadata.challengeId || !ctfMetadata.versionId || !ctfMetadata.candidate) {
+    throw new Error('CTF fixture metadata is incomplete after repeatability run.');
   }
 
   // ── 4. SUPERADMIN AUTH ────────────────────────────────────────

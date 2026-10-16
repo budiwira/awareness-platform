@@ -46,6 +46,7 @@ export default defineConfig({
       APP_ENV: 'e2e',
       DB_DATABASE: 'awareness_e2e',
       DB_OWNER_DATABASE: 'awareness_e2e',
+      CTF_FLAG_VERIFICATION_KEY_V1: 'ctf-e2e-verification-key-v1-only-32-bytes',
     },
   },
 });
