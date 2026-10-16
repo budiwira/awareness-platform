@@ -38,7 +38,7 @@ const labels = { all: 'Semua', draft: 'Draft', published: 'Terbit', archived: 'A
         <section class="fade-in mb-8 rounded-2xl border b-line bg-surface p-6 shadow-sm sm:p-8">
             <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
                 <div class="max-w-2xl">
-                    <p class="text-sm font-semibold uppercase tracking-wider" style="color: var(--brand)">Challenge dan versi</p>
+                    <p class="text-sm font-semibold uppercase tracking-wider" style="color: var(--brand-contrast)">Challenge dan versi</p>
                     <h1 class="font-display mt-2 text-3xl font-semibold t-ink">Kelola challenge tanpa mengubah riwayat</h1>
                     <p class="mt-3 text-sm leading-6 t-muted">Draft dapat diedit. Versi yang sudah terbit bersifat tetap; perubahan berikutnya dibuat sebagai versi baru.</p>
                 </div>

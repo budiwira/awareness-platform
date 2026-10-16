@@ -66,8 +66,11 @@ class CtfE2eFixture extends Command
         );
 
         $owner = DB::connection('pgsql_owner');
-        $existing = $owner->table('ctf_challenges')->where('title', 'CTF Authoritative E2E')->first();
-        if ($existing) {
+        $existingChallenges = $owner->table('ctf_challenges')
+            ->where('title', 'CTF Authoritative E2E')
+            ->orWhere('title', 'like', 'CTF Authoring Browser %')
+            ->get();
+        foreach ($existingChallenges as $existing) {
             $versionIds = $owner->table('ctf_challenge_versions')->where('challenge_id', $existing->id)->pluck('id');
             $owner->statement('ALTER TABLE ctf_attempts DISABLE TRIGGER ctf_attempts_immutable');
             $owner->statement('ALTER TABLE ctf_solves DISABLE TRIGGER ctf_solves_immutable');
@@ -114,6 +117,7 @@ class CtfE2eFixture extends Command
             mkdir($directory, 0755, true);
         }
         file_put_contents($directory.'/ctf.json', json_encode([
+            'platformAdminEmail' => 'superadmin@platform.local',
             'learnerEmail' => $learner->email,
             'password' => 'password',
             'challengeId' => $challengeId,
