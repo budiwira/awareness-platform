@@ -127,6 +127,7 @@ test('CTF database roles enforce least privilege boundaries', function () {
         expectCtfFoundationDenied($app, 'DELETE FROM ctf_challenges WHERE id = ?', [$fixture['challengeId']]);
         expectCtfFoundationDenied($app, 'UPDATE ctf_challenge_versions SET title = title WHERE id = ?', [$fixture['publishedVersionId']]);
         expectCtfFoundationDenied($app, 'INSERT INTO ctf_solves (tenant_id,user_id,challenge_id,points,awarded_points_snapshot,solved_at,provenance) VALUES (?,?,?,?,?,now(),?)', [$fixture['tenantId'], $fixture['learnerId'], $fixture['challengeId'], 100, 100, 'forged']);
+        expectCtfFoundationDenied($app, "INSERT INTO ctf_attempts (tenant_id,user_id,challenge_version_id,outcome,submitted_at,grading_version,created_at,updated_at) VALUES (?,?,?,'incorrect',now(),'forged',now(),now())", [$fixture['tenantId'], $fixture['learnerId'], $fixture['publishedVersionId']]);
         expectCtfFoundationDenied($app, 'UPDATE ctf_solves SET awarded_points_snapshot = 999 WHERE id = ?', [$fixture['resultId']]);
         expectCtfFoundationDenied($app, 'DELETE FROM ctf_solves WHERE id = ?', [$fixture['resultId']]);
         expectCtfFoundationDenied($app, 'UPDATE ctf_attempts SET outcome = ? WHERE id = ?', ['correct', $fixture['attemptId']]);
@@ -145,10 +146,16 @@ test('CTF database roles enforce least privilege boundaries', function () {
         expect($attempt->execute([$fixture['tenantId'], $fixture['otherLearnerId'], $fixture['publishedVersionId']]))->toBeTrue();
         $result = $grader->prepare("INSERT INTO ctf_solves (tenant_id,user_id,challenge_id,challenge_version_id,points,awarded_points_snapshot,grading_version,provenance,solved_at,created_at,updated_at) VALUES (?,?,?,?,100,100,'hmac-v1','authored',now(),now(),now())");
         expect($result->execute([$fixture['tenantId'], $fixture['otherLearnerId'], $fixture['challengeId'], $fixture['publishedVersionId']]))->toBeTrue();
+        expect((int) $grader->query('SELECT count(*) FROM ctf_solves')->fetchColumn())->toBe(1);
+        $audit = $grader->prepare("INSERT INTO audit_logs (tenant_id,actor_user_id,action,subject_type,subject_id,properties,created_at) VALUES (?,?, 'ctf.result.created','App\\Models\\CtfSolve','1','{}',now())");
+        expect($audit->execute([$fixture['tenantId'], $fixture['otherLearnerId']]))->toBeTrue();
         $grader->rollBack();
         expectCtfFoundationDenied($grader, 'UPDATE ctf_solves SET awarded_points_snapshot = 999 WHERE id = ?', [$fixture['resultId']]);
         expectCtfFoundationDenied($grader, 'DELETE FROM ctf_solves WHERE id = ?', [$fixture['resultId']]);
         expectCtfFoundationDenied($grader, "INSERT INTO ctf_attempts (tenant_id,user_id,challenge_version_id,outcome,submitted_at,grading_version,created_at,updated_at) VALUES (?,? ,?,'incorrect',now(),'hmac-v1',now(),now())", [$fixture['foreignTenantId'], $fixture['foreignLearnerId'], $fixture['publishedVersionId']]);
+        expectCtfFoundationDenied($grader, "INSERT INTO ctf_solves (tenant_id,user_id,challenge_id,challenge_version_id,points,awarded_points_snapshot,grading_version,provenance,solved_at,created_at,updated_at) VALUES (?,?,?,?,100,100,'hmac-v1','forged',now(),now(),now())", [$fixture['foreignTenantId'], $fixture['foreignLearnerId'], $fixture['challengeId'], $fixture['publishedVersionId']]);
+        expectCtfFoundationDenied($grader, "INSERT INTO audit_logs (tenant_id,actor_user_id,action,subject_type,subject_id,properties,created_at) VALUES (?,?, 'ctf.result.created','App\\Models\\CtfSolve','1','{}',now())", [$fixture['foreignTenantId'], $fixture['foreignLearnerId']]);
+        expectCtfFoundationDenied($grader, 'SELECT * FROM audit_logs');
     } finally {
         cleanupCtfFoundationFixture($fixture);
     }
