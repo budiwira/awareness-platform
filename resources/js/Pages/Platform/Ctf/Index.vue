@@ -1,227 +1,83 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
-import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
-import { BaseAlert, BaseBadge, BaseButton, BaseTableContainer } from '@/Components';
+import { BaseBadge, BaseButton, BaseTableContainer } from '@/Components';
 
-defineProps({ challenges: { type: Array, default: () => [] } });
+const props = defineProps({ challenges: { type: Array, default: () => [] } });
+const filter = ref('all');
+const loading = ref(false);
+const stopStart = router.on('start', () => { loading.value = true; });
+const stopFinish = router.on('finish', () => { loading.value = false; });
+onBeforeUnmount(() => { stopStart(); stopFinish(); });
 
-const errors = computed(() => usePage().props.errors ?? {});
+const filtered = computed(() => props.challenges.filter((challenge) => {
+    if (filter.value === 'all') return true;
+    if (filter.value === 'draft') return challenge.draft_version_id !== null;
+    if (filter.value === 'published') return challenge.published_version_number !== null && challenge.lifecycle === 'active';
+    if (filter.value === 'archived') return challenge.lifecycle === 'archived';
+    if (filter.value === 'rekey') return challenge.requires_rekey;
+    return true;
+}));
 
-const statusFilter = ref('all');
-const processing = ref(null);
-const archiveTarget = ref(null);
-const submitting = ref(false);
+const counts = computed(() => ({
+    all: props.challenges.length,
+    draft: props.challenges.filter((c) => c.draft_version_id !== null).length,
+    published: props.challenges.filter((c) => c.published_version_number !== null && c.lifecycle === 'active').length,
+    archived: props.challenges.filter((c) => c.lifecycle === 'archived').length,
+    rekey: props.challenges.filter((c) => c.requires_rekey).length,
+}));
 
-const filteredChallenges = computed(() => {
-    const data = usePage().props.challenges;
-    if (statusFilter.value === 'all') return data;
-    return data.filter(c => c.status === statusFilter.value);
-});
-
-const statusCounts = computed(() => {
-    const data = usePage().props.challenges;
-    return {
-        all: data.length,
-        draft: data.filter(c => c.status === 'draft').length,
-        published: data.filter(c => c.status === 'published').length,
-        archived: data.filter(c => c.status === 'archived').length,
-    };
-});
-
-const showForm = ref(false);
-const form = ref({
-    title: '',
-    description: '',
-    category: 'general',
-    difficulty: 'beginner',
-    points: 100,
-    flag: '',
-    hint: '',
-    status: 'draft',
-});
-
-const submit = () => {
-    if (submitting.value) return;
-    submitting.value = true;
-    router.post(route('platform.ctf.store'), form.value, {
-        onSuccess: () => (showForm.value = false),
-        onFinish: () => submitting.value = false,
-    });
-};
-
-const publish = (id) => {
-    if (processing.value) return;
-    processing.value = `publish:${id}`;
-    router.post(route('platform.ctf.publish', id), {}, {
-        onFinish: () => processing.value = null,
-    });
-};
-
-const archive = (id) => {
-    if (processing.value) return;
-    archiveTarget.value = usePage().props.challenges.find((challenge) => challenge.id === id) ?? { id, title: 'challenge ini' };
-};
-
-const confirmArchive = () => {
-    if (!archiveTarget.value || processing.value) return;
-    const id = archiveTarget.value.id;
-    processing.value = `archive:${id}`;
-    router.post(route('platform.ctf.archive', id), {}, {
-        onSuccess: () => { archiveTarget.value = null; },
-        onFinish: () => processing.value = null,
-    });
-};
-
-const difficultyVariant = (d) => ({
-    beginner: 'success',
-    intermediate: 'warning',
-    advanced: 'danger',
-}[d] ?? 'neutral');
-
-const statusVariant = (status) => {
-    const map = {
-        draft: 'draft',
-        published: 'published',
-        archived: 'archived',
-    };
-    return map[status] || 'neutral';
-};
-
-const statusLabel = (status) => {
-    const map = { draft: 'Draft', published: 'Terbit', archived: 'Diarsipkan' };
-    return map[status] || status;
-};
+const labels = { all: 'Semua', draft: 'Draft', published: 'Terbit', archived: 'Arsip', rekey: 'Perlu re-key' };
 </script>
 
 <template>
-    <Head title="CTF Challenges" />
+    <Head title="Authoring CTF" />
+    <AppLayout title="Authoring CTF">
+        <section class="fade-in mb-8 rounded-2xl border b-line bg-surface p-6 shadow-sm sm:p-8">
+            <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+                <div class="max-w-2xl">
+                    <p class="text-sm font-semibold uppercase tracking-wider" style="color: var(--brand)">Challenge dan versi</p>
+                    <h1 class="font-display mt-2 text-3xl font-semibold t-ink">Kelola challenge tanpa mengubah riwayat</h1>
+                    <p class="mt-3 text-sm leading-6 t-muted">Draft dapat diedit. Versi yang sudah terbit bersifat tetap; perubahan berikutnya dibuat sebagai versi baru.</p>
+                </div>
+                <Link :href="route('platform.ctf.create')" class="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[var(--brand)] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:opacity-90 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">
+                    Buat challenge
+                </Link>
+            </div>
+        </section>
 
-    <AppLayout title="CTF Challenge Builder">
-        <BaseAlert v-if="errors.action" variant="danger" class="mb-4">{{ errors.action }}</BaseAlert>
-        <div class="mb-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <p class="text-sm t-muted">
-                Buat challenge gamifikasi. Flag diverifikasi server-side dan tidak pernah dikirim ke browser.
-            </p>
-            <BaseButton @click="showForm = !showForm" :disabled="submitting">
-                Buat challenge
-            </BaseButton>
-        </div>
-
-        <div v-if="showForm" class="card p-6 mb-6">
-            <form @submit.prevent="submit" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div class="md:col-span-2">
-                    <label class="text-sm t-muted">Judul</label>
-                    <input v-model="form.title" type="text" required class="input mt-1 w-full" />
-                    <p v-if="errors.title" class="text-xs mt-1" style="color: var(--danger)" role="alert">{{ errors.title }}</p>
-                </div>
-                <div class="md:col-span-2">
-                    <label class="text-sm t-muted">Deskripsi Tantangan</label>
-                    <textarea v-model="form.description" rows="2" class="input mt-1 w-full"></textarea>
-                </div>
-                <div>
-                    <label class="text-sm t-muted">Kategori</label>
-                    <select v-model="form.category" class="input mt-1 w-full">
-                        <option value="general">General</option>
-                        <option value="phishing">Phishing</option>
-                        <option value="password">Password</option>
-                        <option value="social_engineering">Social Engineering</option>
-                        <option value="web">Web</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="text-sm t-muted">Kesulitan</label>
-                    <select v-model="form.difficulty" class="input mt-1 w-full">
-                        <option value="beginner">Beginner</option>
-                        <option value="intermediate">Intermediate</option>
-                        <option value="advanced">Advanced</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="text-sm t-muted">Poin</label>
-                    <input v-model.number="form.points" type="number" min="10" max="1000" required class="input mt-1 w-full" />
-                </div>
-                <div>
-                    <label class="text-sm t-muted">Flag (rahasia)</label>
-                    <input v-model="form.flag" type="text" required placeholder="FLAG{contoh_flag}" class="input mt-1 w-full font-mono" />
-                    <p v-if="errors.flag" class="text-xs mt-1" style="color: var(--danger)" role="alert">{{ errors.flag }}</p>
-                </div>
-                <div class="md:col-span-2">
-                    <label class="text-sm t-muted">Hint (opsional)</label>
-                    <input v-model="form.hint" type="text" class="input mt-1 w-full" />
-                </div>
-                <div class="md:col-span-2 flex justify-end">
-                    <BaseButton type="submit" :loading="submitting" :disabled="submitting">{{ submitting ? 'Menyimpan...' : 'Simpan' }}</BaseButton>
-                </div>
-            </form>
-        </div>
-
-        <!-- Filter chips -->
-        <div class="mb-6 flex flex-wrap gap-2">
-            <button
-                v-for="(count, key) in statusCounts"
-                :key="key"
-                @click="statusFilter = key"
-                class="min-h-[44px] rounded-lg px-4 py-2 text-sm font-medium transition-all active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
-                :class="statusFilter === key ? 'chip-active shadow-md' : 'bg-surface t-ink hover:bg-app border b-line'"
-            >
-                {{ key === 'all' ? 'Semua' : statusLabel(key) }} <span class="opacity-75">({{ count }})</span>
+        <div class="mb-5 flex flex-wrap gap-2" aria-label="Filter status challenge">
+            <button v-for="(count, key) in counts" :key="key" type="button" class="min-h-[44px] rounded-xl border px-4 py-2 text-sm font-medium transition duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" :class="filter === key ? 'chip-active shadow-sm' : 'b-line bg-surface t-ink hover:bg-app'" @click="filter = key">
+                {{ labels[key] }} ({{ count }})
             </button>
         </div>
 
-        <BaseTableContainer aria-label="Daftar tantangan CTF">
-            <table class="w-full text-sm">
-                <thead>
-                    <tr class="text-left t-muted border-b b-line">
-                        <th class="px-6 py-3 font-medium">Judul</th>
-                        <th class="px-6 py-3 font-medium">Kategori</th>
-                        <th class="px-6 py-3 font-medium">Kesulitan</th>
-                        <th class="px-6 py-3 font-medium">Status</th>
-                        <th class="px-6 py-3 font-medium">Poin</th>
-                        <th class="px-6 py-3 font-medium">Solved</th>
-                        <th class="px-6 py-3 font-medium text-right">Aksi</th>
-                    </tr>
-                </thead>
+        <div v-if="loading" class="space-y-3" aria-label="Memuat daftar challenge" aria-busy="true">
+            <div v-for="i in 4" :key="i" class="skeleton h-16 rounded-xl" />
+        </div>
+        <BaseTableContainer v-else aria-label="Daftar challenge CTF">
+            <table class="w-full min-w-[760px] text-sm">
+                <thead><tr class="border-b b-line text-left t-muted">
+                    <th class="px-5 py-3 font-medium">Challenge</th><th class="px-5 py-3 font-medium">Versi saat ini</th>
+                    <th class="px-5 py-3 font-medium">Lifecycle</th><th class="px-5 py-3 font-medium">Draft</th>
+                    <th class="px-5 py-3 font-medium">Postur verifier</th><th class="px-5 py-3 text-right font-medium">Poin</th>
+                    <th class="px-5 py-3 text-right font-medium">Aksi</th>
+                </tr></thead>
                 <tbody>
-                    <tr v-if="filteredChallenges.length === 0">
-                        <td colspan="7"><EmptyState message="Tidak ada challenge dengan status ini." /></td>
-                    </tr>
-                    <tr v-for="c in filteredChallenges" :key="c.id" class="border-b b-line hover:bg-app/50 transition-colors">
-                        <td class="px-6 py-3 font-medium t-ink">{{ c.title }}</td>
-                        <td class="px-6 py-3 t-muted">{{ c.category }}</td>
-                        <td class="px-6 py-3">
-                            <BaseBadge :variant="difficultyVariant(c.difficulty)">
-                                {{ c.difficulty }}
-                            </BaseBadge>
-                        </td>
-                        <td class="px-6 py-3">
-                            <BaseBadge :variant="statusVariant(c.status)">
-                                {{ statusLabel(c.status) }}
-                            </BaseBadge>
-                        </td>
-                        <td class="px-6 py-3 t-muted">{{ c.points }}</td>
-                        <td class="px-6 py-3 t-muted">{{ c.solves_count }}</td>
-                        <td class="px-6 py-3 text-right space-x-3">
-                            <BaseButton v-if="c.status === 'draft'" size="sm" variant="secondary" :loading="processing === `publish:${c.id}`" :disabled="processing !== null && processing !== `publish:${c.id}`" @click="publish(c.id)">{{ processing === `publish:${c.id}` ? 'Memproses...' : 'Terbitkan' }}</BaseButton>
-                            <BaseButton v-if="c.status === 'published'" size="sm" variant="secondary" :loading="processing === `archive:${c.id}`" :disabled="processing !== null && processing !== `archive:${c.id}`" @click="archive(c.id)">{{ processing === `archive:${c.id}` ? 'Memproses...' : 'Arsipkan' }}</BaseButton>
-                            <BaseButton v-if="c.status === 'archived'" size="sm" variant="secondary" :loading="processing === `publish:${c.id}`" :disabled="processing !== null && processing !== `publish:${c.id}`" @click="publish(c.id)">{{ processing === `publish:${c.id}` ? 'Memproses...' : 'Terbitkan' }}</BaseButton>
-                        </td>
+                    <tr v-if="filtered.length === 0"><td colspan="7"><EmptyState message="Tidak ada challenge pada status ini." /></td></tr>
+                    <tr v-for="challenge in filtered" :key="challenge.id" class="border-b b-line transition duration-150 hover:bg-app/60">
+                        <td class="px-5 py-4"><p class="font-semibold t-ink">{{ challenge.title }}</p><p class="mt-1 text-xs t-muted">Dibuat {{ new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(challenge.created_at)) }}</p></td>
+                        <td class="px-5 py-4"><BaseBadge v-if="challenge.published_version_number" variant="published">Terbit v{{ challenge.published_version_number }}</BaseBadge><span v-else class="t-muted">Belum terbit</span></td>
+                        <td class="px-5 py-4"><BaseBadge :variant="challenge.lifecycle === 'archived' ? 'archived' : 'published'">{{ challenge.lifecycle === 'archived' ? 'Diarsipkan' : 'Aktif' }}</BaseBadge></td>
+                        <td class="px-5 py-4"><BaseBadge v-if="challenge.draft_version_number" variant="draft">Draft v{{ challenge.draft_version_number }}</BaseBadge><span v-else class="t-muted">Tidak ada</span></td>
+                        <td class="px-5 py-4"><BaseBadge v-if="challenge.requires_rekey" variant="warning">Perlu re-key</BaseBadge><span v-else-if="challenge.verifier_algorithm === 'hmac-sha256'" class="t-muted">HMAC canonical</span><span v-else class="t-muted">Belum dikonfigurasi</span></td>
+                        <td class="px-5 py-4 text-right tabular-nums t-muted">{{ challenge.points ?? '—' }}</td>
+                        <td class="px-5 py-4 text-right"><Link :href="route('platform.ctf.edit', challenge.id)" class="inline-flex min-h-[44px] items-center rounded-xl px-3 py-2 font-semibold t-ink transition duration-150 hover:bg-app active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]">Buka</Link></td>
                     </tr>
                 </tbody>
             </table>
         </BaseTableContainer>
-        <ConfirmationDialog
-            :show="archiveTarget !== null"
-            title="Arsipkan challenge?"
-            :description="`Challenge “${archiveTarget?.title ?? ''}” tidak lagi tersedia untuk penggunaan aktif, tetapi riwayatnya tetap tersimpan.`"
-            confirm-label="Arsipkan challenge"
-            processing-label="Mengarsipkan…"
-            :processing="processing === `archive:${archiveTarget?.id}`"
-            destructive
-            @cancel="archiveTarget = null"
-            @confirm="confirmArchive"
-        />
     </AppLayout>
 </template>

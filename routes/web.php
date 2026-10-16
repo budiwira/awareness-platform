@@ -205,8 +205,12 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
 
             // Route CTF
             Route::get('/ctf', [PlatformCtfController::class, 'index'])->name('ctf.index');
+            Route::get('/ctf/create', [PlatformCtfController::class, 'create'])->name('ctf.create');
             Route::post('/ctf', [PlatformCtfController::class, 'store'])->name('ctf.store');
-            Route::post('/ctf/{challenge}/publish', [PlatformCtfController::class, 'publish'])->name('ctf.publish');
+            Route::get('/ctf/{challenge}/edit', [PlatformCtfController::class, 'edit'])->name('ctf.edit');
+            Route::patch('/ctf/{challenge}/versions/{version}', [PlatformCtfController::class, 'updateDraft'])->whereNumber('version')->name('ctf.versions.update');
+            Route::post('/ctf/{challenge}/drafts', [PlatformCtfController::class, 'createDraft'])->name('ctf.drafts.store');
+            Route::post('/ctf/{challenge}/versions/{version}/publish', [PlatformCtfController::class, 'publish'])->whereNumber('version')->name('ctf.versions.publish');
             Route::post('/ctf/{challenge}/archive', [PlatformCtfController::class, 'archive'])->name('ctf.archive');
 
             // Route Reports

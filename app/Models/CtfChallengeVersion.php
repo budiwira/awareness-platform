@@ -18,6 +18,7 @@ class CtfChallengeVersion extends Model
         'difficulty',
         'points',
         'hint',
+        'hint',
         'provenance',
         'created_by',
         'published_at',
