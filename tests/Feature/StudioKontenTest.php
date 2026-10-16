@@ -182,7 +182,8 @@ test('user cannot submit flag to draft ctf challenge', function () {
 
     $this->actingAs($user)
         ->post(route('user.ctf.submit', $challenge), ['flag' => 'FLAG{test}'])
-        ->assertRedirect(route('user.ctf.index'));
+        ->assertStatus(409)
+        ->assertSessionHasErrors('flag');
 
     $this->assertDatabaseMissing('ctf_solves', ['user_id' => $user->id]);
 });
