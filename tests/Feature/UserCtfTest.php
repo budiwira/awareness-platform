@@ -343,6 +343,28 @@ test('rate limit is five per learner and version and creates no sixth Attempt', 
     expect(DB::connection('pgsql_owner')->table('ctf_attempts')->where('challenge_version_id', $versionId)->count())->toBe(5);
 });
 
+test('named rate-limit keys isolate tenant learner and ChallengeVersion', function () {
+    $resolver = RateLimiter::limiter('ctf-submissions');
+    expect($resolver)->not->toBeNull();
+
+    $limits = [
+        $resolver('tenant-a', 10, 100),
+        $resolver('tenant-a', 11, 100),
+        $resolver('tenant-a', 10, 101),
+        $resolver('tenant-b', 10, 100),
+    ];
+    expect(collect($limits)->pluck('key')->unique()->count())->toBe(4);
+
+    for ($attempt = 0; $attempt < $limits[0]->maxAttempts; $attempt++) {
+        RateLimiter::hit($limits[0]->key, $limits[0]->decaySeconds);
+    }
+
+    expect(RateLimiter::tooManyAttempts($limits[0]->key, $limits[0]->maxAttempts))->toBeTrue()
+        ->and(RateLimiter::tooManyAttempts($limits[1]->key, $limits[1]->maxAttempts))->toBeFalse()
+        ->and(RateLimiter::tooManyAttempts($limits[2]->key, $limits[2]->maxAttempts))->toBeFalse()
+        ->and(RateLimiter::tooManyAttempts($limits[3]->key, $limits[3]->maxAttempts))->toBeFalse();
+});
+
 test('non playable challenge states create no grading evidence', function (string $state) {
     [$user, $challenge, $versionId] = makeCtfFixture('hmac-sha256');
     $owner = DB::connection('pgsql_owner');
