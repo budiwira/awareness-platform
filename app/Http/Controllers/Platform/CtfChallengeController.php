@@ -31,7 +31,7 @@ class CtfChallengeController extends Controller
         SQL);
 
         return Inertia::render('Platform/Ctf/Index', [
-            'challenges' => collect($challenges)->map(fn (object $challenge): array => [
+            'challenges' => collect($challenges)->map(fn ($challenge): array => [
                 'id' => (int) $challenge->id,
                 'title' => $challenge->title,
                 'lifecycle' => $challenge->lifecycle_state,
@@ -67,7 +67,7 @@ class CtfChallengeController extends Controller
         Gate::authorize('update', $challenge);
         $db = DB::connection('pgsql_ctf_authoring');
         $identity = $db->table('ctf_challenges')->where('id', $challenge->id)->first();
-        abort_unless($identity, 404);
+        abort_unless($identity !== null, 404);
         $versions = $db->table('ctf_challenge_versions as version')
             ->leftJoin('ctf_challenge_version_verifiers as verifier', 'verifier.challenge_version_id', '=', 'version.id')
             ->where('version.challenge_id', $challenge->id)
