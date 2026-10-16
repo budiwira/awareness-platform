@@ -84,14 +84,14 @@ test('Platform Course and content catalogs expose lifecycle-blue and archived-gr
 
   await mockInertiaNavigation(page, '/platform/dashboard', '/platform/ctf', 'CTF', props => {
     props.challenges = [
-      { id: 99101, title: 'CTF Draft', category: 'general', difficulty: 'beginner', status: 'draft', points: 100, solves_count: 0 },
-      { id: 99102, title: 'CTF Published', category: 'general', difficulty: 'intermediate', status: 'published', points: 200, solves_count: 1 },
-      { id: 99103, title: 'CTF Archived', category: 'general', difficulty: 'advanced', status: 'archived', points: 300, solves_count: 2 },
+      { id: 99101, title: 'CTF Draft', lifecycle: 'active', published_version_number: null, draft_version_id: 1, draft_version_number: 1, verifier_algorithm: null, requires_rekey: false, points: null, created_at: '2026-10-13T00:00:00Z' },
+      { id: 99102, title: 'CTF Published', lifecycle: 'active', published_version_number: 1, draft_version_id: null, draft_version_number: null, verifier_algorithm: 'hmac-sha256', requires_rekey: false, points: 200, created_at: '2026-10-13T00:00:00Z' },
+      { id: 99103, title: 'CTF Archived', lifecycle: 'archived', published_version_number: null, draft_version_id: null, draft_version_number: null, verifier_algorithm: null, requires_rekey: false, points: null, created_at: '2026-10-13T00:00:00Z' },
     ];
   });
 
-  await expectSemanticBadge(page, 'Draft', 'draft');
-  await expectSemanticBadge(page, 'Terbit', 'published');
+  await expectSemanticBadge(page, 'Draft v1', 'draft');
+  await expectSemanticBadge(page, 'Terbit v1', 'published');
   await expectSemanticBadge(page, 'Diarsipkan', 'archived');
 });
 

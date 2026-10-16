@@ -57,22 +57,23 @@ test('destructive archive decision preserves cancel, keyboard, focus, and single
   test.skip(isMobile, 'Responsive coverage is controlled explicitly.');
   test.setTimeout(180_000);
 
-  await mockInertiaNavigation(page, '/platform/dashboard', '/platform/ctf', 'CTF', data => {
-    data.props.challenges = [{ id: 99101, title: 'Challenge Keputusan', category: 'general', difficulty: 'beginner', status: 'published', points: 100, solves_count: 0 }];
-  });
+  await page.goto('/platform/ctf');
+  await page.getByRole('link', { name: 'Buka', exact: true }).first().click();
+  await page.waitForURL(/\/platform\/ctf\/\d+\/edit$/);
+  const challengeId = new URL(page.url()).pathname.split('/')[3];
 
   let requests = 0;
   page.on('request', request => {
-    if (new URL(request.url()).pathname === '/platform/ctf/99101/archive') requests += 1;
+    if (new URL(request.url()).pathname === `/platform/ctf/${challengeId}/archive`) requests += 1;
   });
   let release!: () => void;
   const pending = new Promise<void>(resolvePending => { release = resolvePending; });
-  await page.route('**/platform/ctf/99101/archive**', async route => {
+  await page.route(`**/platform/ctf/${challengeId}/archive**`, async route => {
     await pending;
     await route.abort('failed');
   });
 
-  const trigger = page.getByRole('button', { name: 'Arsipkan', exact: true });
+  const trigger = page.getByRole('button', { name: 'Arsipkan challenge', exact: true }).first();
   await trigger.focus();
   await expect(trigger).toBeFocused();
   await page.keyboard.press('Enter');
@@ -105,7 +106,7 @@ test('destructive archive decision preserves cancel, keyboard, focus, and single
   dialog = page.getByRole('dialog', { name: 'Arsipkan challenge?' });
   const confirm = dialog.getByRole('button', { name: 'Arsipkan challenge' });
   await Promise.all([
-    page.waitForRequest(request => new URL(request.url()).pathname === '/platform/ctf/99101/archive'),
+    page.waitForRequest(request => new URL(request.url()).pathname === `/platform/ctf/${challengeId}/archive`),
     confirm.click(),
   ]);
   const processingConfirm = dialog.getByRole('button', { name: 'Mengarsipkan…' });

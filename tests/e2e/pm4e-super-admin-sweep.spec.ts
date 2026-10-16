@@ -73,43 +73,55 @@ test('CTF uses Indonesian statuses and exposes real action processing state', as
     props.challenges = [{
       id: 999999,
       title: 'Challenge QA',
-      category: 'general',
-      difficulty: 'beginner',
-      status: 'draft',
-      points: 100,
-      solves_count: 0,
+      lifecycle: 'active',
+      published_version_number: null,
+      draft_version_id: 1,
+      draft_version_number: 1,
+      verifier_algorithm: null,
+      requires_rekey: false,
+      points: null,
+      created_at: '2026-10-13T00:00:00Z',
     }, {
       id: 999998,
       title: 'Challenge Terbit',
-      category: 'general',
-      difficulty: 'intermediate',
-      status: 'published',
+      lifecycle: 'active',
+      published_version_number: 1,
+      draft_version_id: null,
+      draft_version_number: null,
+      verifier_algorithm: 'hmac-sha256',
+      requires_rekey: false,
       points: 200,
-      solves_count: 1,
+      created_at: '2026-10-13T00:00:00Z',
     }, {
       id: 999997,
       title: 'Challenge Arsip',
-      category: 'general',
-      difficulty: 'advanced',
-      status: 'archived',
-      points: 300,
-      solves_count: 2,
+      lifecycle: 'archived',
+      published_version_number: null,
+      draft_version_id: null,
+      draft_version_number: null,
+      verifier_algorithm: null,
+      requires_rekey: false,
+      points: null,
+      created_at: '2026-10-13T00:00:00Z',
     }];
   });
 
-  await expect(page.getByText('Terbit', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Terbit v1', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Diarsipkan', { exact: true }).first()).toBeVisible();
 
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/platform/ctf/999999/publish', async route => {
+  await page.goto('/platform/ctf/create');
+  await page.getByLabel('Judul').fill('Challenge status proses');
+  await page.route('**/platform/ctf', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
     await pending;
     await route.abort('failed');
   });
-  await page.getByRole('button', { name: 'Terbitkan', exact: true }).first().click();
-  await expect(page.getByRole('button', { name: 'Memproses...' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Buat Draft v1', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Menyimpan…' })).toBeDisabled();
   release();
-  await expect(page.getByRole('button', { name: 'Terbitkan', exact: true }).first()).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Buat Draft v1', exact: true })).toBeEnabled();
 
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
