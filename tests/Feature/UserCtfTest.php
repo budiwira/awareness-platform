@@ -22,9 +22,15 @@ afterEach(function (): void {
     foreach (array_reverse($GLOBALS['ctf_committed_fixtures']) as $fixture) {
         [$tenant, $user, $challenge, $package, $subscription] = $fixture;
         $owner->statement('ALTER TABLE ctf_solves DISABLE TRIGGER ctf_solves_immutable');
+        $owner->statement('ALTER TABLE ctf_challenge_versions DISABLE TRIGGER ctf_challenge_versions_immutable');
         try {
             $owner->table('ctf_solves')->where('user_id', $user->id)->delete();
+            $versionIds = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->pluck('id');
+            $owner->table('ctf_challenge_version_verifiers')->whereIn('challenge_version_id', $versionIds)->delete();
+            $owner->table('ctf_challenges')->where('id', $challenge->id)->update(['current_published_version_id' => null]);
+            $owner->table('ctf_challenge_versions')->whereIn('id', $versionIds)->delete();
         } finally {
+            $owner->statement('ALTER TABLE ctf_challenge_versions ENABLE TRIGGER ctf_challenge_versions_immutable');
             $owner->statement('ALTER TABLE ctf_solves ENABLE TRIGGER ctf_solves_immutable');
         }
         CtfChallenge::on('pgsql_owner')->whereKey($challenge->id)->delete();
@@ -69,6 +75,30 @@ function makeCtfFixture(): array
         'flag' => 'FLAG{jangan_klik_link}',
         'is_active' => true,
     ]);
+    $versionId = DB::connection('pgsql_owner')->table('ctf_challenge_versions')->insertGetId([
+        'challenge_id' => $challenge->id,
+        'version_number' => 1,
+        'state' => 'published',
+        'title' => $challenge->title,
+        'description' => $challenge->description,
+        'category' => $challenge->category,
+        'difficulty' => $challenge->difficulty,
+        'points' => $challenge->points,
+        'hint' => $challenge->hint,
+        'provenance' => 'legacy_snapshot',
+        'published_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    DB::connection('pgsql_owner')->statement(<<<'SQL'
+        INSERT INTO ctf_challenge_version_verifiers
+            (challenge_version_id, verifier_algorithm, normalization_version, verification_key_version, verifier, requires_rekey, created_at, updated_at)
+        VALUES (?, 'legacy-bcrypt', 'legacy-trim-casefold-v1', NULL, convert_to(?, 'UTF8'), true, now(), now())
+        SQL, [$versionId, $challenge->flag_hash]);
+    DB::connection('pgsql_owner')->table('ctf_challenges')->where('id', $challenge->id)->update([
+        'current_published_version_id' => $versionId,
+    ]);
+    $challenge->refresh();
 
     $GLOBALS['ctf_committed_fixtures'][] = [$tenant, $user, $challenge, $Package, $subscription];
 
