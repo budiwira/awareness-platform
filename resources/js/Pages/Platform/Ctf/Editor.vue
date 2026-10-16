@@ -28,7 +28,10 @@ const save = () => {
 const publish = () => form.post(route('platform.ctf.versions.publish', [props.challenge.id, draft.value.id]), { preserveScroll: true, onFinish: () => { confirmPublish.value = false; } });
 const createDraft = () => {
     creatingDraft.value = true;
-    form.post(route('platform.ctf.drafts.store', props.challenge.id), { onFinish: () => { creatingDraft.value = false; } });
+    form.post(route('platform.ctf.drafts.store', props.challenge.id), {
+        preserveState: false,
+        onFinish: () => { creatingDraft.value = false; },
+    });
 };
 const archive = () => form.post(route('platform.ctf.archive', props.challenge.id), { onFinish: () => { confirmArchive.value = false; } });
 </script>

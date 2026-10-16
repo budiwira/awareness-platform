@@ -2,13 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'fs';
 
-const fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
+let fixture: Record<string, string | number>;
 
 async function login(page: Page, email: string) {
   await page.context().clearCookies();
   await page.goto('/login');
   await page.getByLabel('Work Email').fill(email);
-  await page.locator('input[type="password"]').fill(fixture.password);
+  await page.locator('input[type="password"]').fill(String(fixture.password));
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
   await page.waitForURL('**/dashboard');
 }
@@ -20,10 +20,12 @@ async function expectAccessible(page: Page) {
 
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'authenticated', 'One deterministic mutable authoring journey runs in the desktop project.');
-  await login(page, fixture.platformAdminEmail);
+  fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
+  await login(page, String(fixture.platformAdminEmail));
 });
 
 test('platform authoring publishes replacement consumed by learner and archives without secret exposure', async ({ page }) => {
+  test.setTimeout(90_000);
   const consoleErrors: string[] = [];
   const serverErrors: string[] = [];
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
@@ -64,7 +66,7 @@ test('platform authoring publishes replacement consumed by learner and archives 
   await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan versi' }).click();
   await expect(page.getByText('Versi v1 sudah terbit dan hanya-baca.')).toBeVisible();
 
-  await login(page, fixture.learnerEmail);
+  await login(page, String(fixture.learnerEmail));
   await page.goto('/me/ctf');
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
@@ -75,25 +77,36 @@ test('platform authoring publishes replacement consumed by learner and archives 
   await card.getByRole('button', { name: 'Submit', exact: true }).click();
   await expect(card.getByText(/Selesai.*\+250 poin/)).toBeVisible();
 
-  await login(page, fixture.platformAdminEmail);
+  await login(page, String(fixture.platformAdminEmail));
   await page.goto('/platform/ctf');
   await page.getByRole('row', { name: new RegExp(title) }).getByRole('link', { name: 'Buka' }).click();
   await page.getByRole('button', { name: 'Buat Draft baru' }).click();
   await expect(page.getByText('Anda sedang mengedit Draft v2.')).toBeVisible();
   await page.getByLabel('Poin').fill('275');
   await page.getByLabel('Deskripsi tantangan').fill('Versi kedua dengan perubahan konten dan poin.');
-  await page.getByRole('button', { name: 'Simpan Draft' }).click();
+  await Promise.all([
+    page.waitForResponse(response => response.request().method() !== 'GET' && new URL(response.url()).pathname.includes('/versions/')),
+    page.getByRole('button', { name: 'Simpan Draft' }).click(),
+  ]);
   await page.getByRole('button', { name: 'Terbitkan Draft' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan versi' }).click();
   await expect(page.getByText('Versi v2 sudah terbit dan hanya-baca.')).toBeVisible();
 
-  await login(page, fixture.learnerEmail);
+  await login(page, String(fixture.learnerEmail));
   await page.goto('/me/ctf');
   const solvedCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
   await expect(solvedCard.getByText(/Selesai.*\+250 poin/)).toBeVisible();
   await expect(solvedCard.getByPlaceholder('FLAG{...}')).toHaveCount(0);
 
-  await login(page, fixture.platformAdminEmail);
+  await login(page, String(fixture.secondLearnerEmail));
+  await page.goto('/me/ctf');
+  const currentCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
+  await expect(currentCard.getByText(/275 poin/)).toBeVisible();
+  await currentCard.getByPlaceholder('FLAG{...}').fill(candidate);
+  await currentCard.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(currentCard.getByText(/Selesai.*\+275 poin/)).toBeVisible();
+
+  await login(page, String(fixture.platformAdminEmail));
   await page.goto('/platform/ctf');
   await page.getByRole('row', { name: new RegExp(title) }).getByRole('link', { name: 'Buka' }).click();
   await page.getByRole('button', { name: 'Arsipkan challenge' }).click();

@@ -64,6 +64,10 @@ class CtfE2eFixture extends Command
             ['email' => 'ctf-learner@e2e.local'],
             ['name' => 'CTF E2E Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
         );
+        $secondLearner = User::updateOrCreate(
+            ['email' => 'ctf-second-learner@e2e.local'],
+            ['name' => 'CTF E2E Second Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
 
         $owner = DB::connection('pgsql_owner');
         $existingChallenges = $owner->table('ctf_challenges')
@@ -119,6 +123,7 @@ class CtfE2eFixture extends Command
         file_put_contents($directory.'/ctf.json', json_encode([
             'platformAdminEmail' => 'superadmin@platform.local',
             'learnerEmail' => $learner->email,
+            'secondLearnerEmail' => $secondLearner->email,
             'password' => 'password',
             'challengeId' => $challengeId,
             'versionId' => $versionId,
