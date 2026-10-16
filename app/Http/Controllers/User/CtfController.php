@@ -14,6 +14,7 @@ use App\Support\Ctf\CtfGradingOutcome;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
+use LogicException;
 
 class CtfController extends Controller
 {
