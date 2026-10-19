@@ -108,6 +108,25 @@ class RichContentSanitizer
      */
     public static function cleanTtxRichContent(string $html): string
     {
+        return self::cleanNarrowRichContent($html, 'SecurAware TTX rich content', 1, true);
+    }
+
+    /**
+     * Sanitize CTF learning content without allowing embedded media. Hint and
+     * post-solve review HTML is learner-facing and must remain safe even when
+     * authored by a privileged Platform user.
+     */
+    public static function cleanCtfRichContent(string $html): string
+    {
+        return self::cleanNarrowRichContent($html, 'SecurAware CTF rich content', 1, false);
+    }
+
+    private static function cleanNarrowRichContent(
+        string $html,
+        string $definitionId,
+        int $definitionRevision,
+        bool $allowHttpLinks,
+    ): string {
         $config = HTMLPurifier_Config::createDefault();
         $cachePath = dirname(__DIR__, 2).'/storage/app/purifier';
 
@@ -116,14 +135,14 @@ class RichContentSanitizer
         }
 
         $config->set('Cache.SerializerPath', $cachePath);
-        $config->set('HTML.DefinitionID', 'SecurAware TTX rich content');
-        $config->set('HTML.DefinitionRev', 1);
+        $config->set('HTML.DefinitionID', $definitionId);
+        $config->set('HTML.DefinitionRev', $definitionRevision);
         $config->set('HTML.Allowed', 'p,br,strong,em,u,h2,h3,h4,ul,ol,li,blockquote,a[href|target]');
-        $config->set('URI.AllowedSchemes', [
-            'http' => true,
-            'https' => true,
-            'mailto' => true,
-        ]);
+        $allowedSchemes = ['https' => true, 'mailto' => true];
+        if ($allowHttpLinks) {
+            $allowedSchemes['http'] = true;
+        }
+        $config->set('URI.AllowedSchemes', $allowedSchemes);
         $config->set('Attr.AllowedFrameTargets', ['_blank']);
         $config->set('AutoFormat.AutoParagraph', false);
         $config->set('AutoFormat.RemoveEmpty', true);
@@ -135,10 +154,10 @@ class RichContentSanitizer
 
         $document = new DOMDocument('1.0', 'UTF-8');
         $document->loadHTML(
-            '<?xml encoding="UTF-8"><div id="ttx-rich-content-root">'.$sanitized.'</div>',
+            '<?xml encoding="UTF-8"><div id="narrow-rich-content-root">'.$sanitized.'</div>',
             LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
         );
-        $root = $document->getElementById('ttx-rich-content-root');
+        $root = $document->getElementById('narrow-rich-content-root');
         if (! $root instanceof DOMElement) {
             return '';
         }

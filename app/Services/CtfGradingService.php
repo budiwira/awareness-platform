@@ -91,6 +91,10 @@ class CtfGradingService
                 "SELECT set_config('app.tenant_id', ?, true), set_config('app.user_id', ?, true), set_config('app.role', 'user', true)",
                 [(string) $user->tenant_id, (string) $user->id],
             );
+            $grader->select(
+                'SELECT pg_advisory_xact_lock(public.ctf_actor_challenge_lock_key(?::uuid, ?::bigint, ?::bigint))',
+                [(string) $user->tenant_id, (string) $user->id, (string) $challenge->id],
+            );
 
             $definition = $grader->selectOne(<<<'SQL'
                 SELECT challenge.id AS challenge_id,

@@ -45,4 +45,9 @@ class CtfSolve extends Model
     {
         return $this->belongsTo(CtfChallenge::class, 'challenge_id');
     }
+
+    public function challengeVersion(): BelongsTo
+    {
+        return $this->belongsTo(CtfChallengeVersion::class, 'challenge_version_id');
+    }
 }

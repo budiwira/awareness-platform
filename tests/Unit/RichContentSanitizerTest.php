@@ -165,3 +165,33 @@ test('markup TTX bersarang yang malformed dinormalisasi tanpa atribut aktif', fu
         ->not->toContain('onclick')
         ->not->toContain('<img');
 });
+
+test('konten rich CTF mempertahankan markup teks sempit dan tautan aman', function () {
+    $out = RichContentSanitizer::cleanCtfRichContent(
+        '<h2>Analisis</h2><p><strong>Penting</strong> dan <em>konteks</em>.</p><ul><li>Langkah</li></ul><blockquote>Pelajaran</blockquote><a href="https://example.com" target="_blank">Referensi</a>'
+    );
+
+    expect($out)
+        ->toContain('<h2>Analisis</h2>')
+        ->toContain('<strong>Penting</strong>')
+        ->toContain('<em>konteks</em>')
+        ->toContain('<ul><li>Langkah</li></ul>')
+        ->toContain('<blockquote>Pelajaran</blockquote>')
+        ->toContain('href="https://example.com"')
+        ->toContain('rel="noopener noreferrer"');
+});
+
+test('konten rich CTF menghapus active content media handler dan tautan tidak aman', function () {
+    $out = RichContentSanitizer::cleanCtfRichContent(
+        '<script>alert(1)</script><p onclick="alert(2)">Aman</p><a href="javascript:alert(3)">Buruk</a><a href="data:text/html,x">Data</a><img src="https://example.com/x.png" onerror="alert(4)"><iframe src="https://www.youtube.com/embed/abc"></iframe>'
+    );
+
+    expect($out)
+        ->toContain('<p>Aman</p>')
+        ->not->toContain('<script')
+        ->not->toContain('onclick')
+        ->not->toContain('javascript:')
+        ->not->toContain('data:text')
+        ->not->toContain('<img')
+        ->not->toContain('<iframe');
+});

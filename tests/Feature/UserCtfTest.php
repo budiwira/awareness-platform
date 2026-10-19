@@ -185,7 +185,16 @@ function runConcurrentCtfGrades(User $user, CtfChallenge $challenge, array $cand
                 ->where('granted', false)
                 ->where('objid', $lockKey)
                 ->count();
-            if ($waiting === count($processes)) {
+            $allWorkerWaits = (int) $owner->table('pg_locks as lock')
+                ->join('pg_stat_activity as activity', 'activity.pid', '=', 'lock.pid')
+                ->where('lock.locktype', 'advisory')
+                ->where('lock.granted', false)
+                ->where('activity.application_name', 'like', "ctf-concurrency-{$suffix}-%")
+                ->count();
+            // One grader reaches the Attempt gate while the other waits on the
+            // shared actor+Challenge lock. Waiting for both proves both calls
+            // crossed the pre-transaction replay check before releasing them.
+            if ($waiting === 1 && $allWorkerWaits === count($processes)) {
                 break;
             }
             usleep(50000);
@@ -196,7 +205,8 @@ function runConcurrentCtfGrades(User $user, CtfChallenge $challenge, array $cand
             'output' => $process->getIncrementalOutput(),
             'error' => $process->getIncrementalErrorOutput(),
         ])->all();
-        expect($waiting)->toBe(count($processes), json_encode($diagnostics, JSON_THROW_ON_ERROR));
+        expect($waiting)->toBe(1, json_encode($diagnostics, JSON_THROW_ON_ERROR));
+        expect($allWorkerWaits)->toBe(count($processes), json_encode($diagnostics, JSON_THROW_ON_ERROR));
         $owner->select('SELECT pg_advisory_unlock(?)', [$lockKey]);
 
         return array_map(function (Process $process): array {
