@@ -6,6 +6,7 @@ use App\Models\CtfChallenge;
 use App\Models\CtfChallengeVersion;
 use App\Models\User;
 use App\Support\Ctf\CtfFlagNormalizer;
+use App\Support\RichContentSanitizer;
 use Closure;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
@@ -31,7 +32,7 @@ class CtfAuthoringService
                 'description' => $data['description'] ?? null,
                 'category' => $data['category'],
                 'difficulty' => $data['difficulty'],
-                'hint' => $data['hint'] ?? null,
+                'hint' => null,
                 'is_active' => true,
                 'status' => 'draft',
                 'lifecycle_state' => 'active',
@@ -46,6 +47,8 @@ class CtfAuthoringService
                 'version_number' => 1,
                 'state' => 'draft',
                 ...$this->content($data),
+                'hint' => null,
+                'review_required' => true,
                 'provenance' => 'authored',
                 'created_by' => $actor->id,
                 'created_at' => $now,
@@ -54,6 +57,7 @@ class CtfAuthoringService
             if (isset($data['flag']) && is_string($data['flag']) && $data['flag'] !== '') {
                 $this->writeVerifier($db, $versionId, $data['flag']);
             }
+            $this->persistLearningContent($db, $actor, $challengeId, $versionId, $data);
             $this->audit($db, $actor, 'ctf.challenge.created', $challengeId, ['version_id' => $versionId, 'version_number' => 1]);
             $this->audit($db, $actor, 'ctf.version.created', $challengeId, ['version_id' => $versionId, 'version_number' => 1]);
 
@@ -79,6 +83,7 @@ class CtfAuthoringService
             if (isset($data['flag']) && is_string($data['flag']) && $data['flag'] !== '') {
                 $this->writeVerifier($db, $versionId, $data['flag']);
             }
+            $this->persistLearningContent($db, $actor, $challengeId, $versionId, $data);
             $this->audit($db, $actor, 'ctf.draft.updated', $challengeId, [
                 'version_id' => $versionId,
                 'version_number' => (int) $version->version_number,
@@ -122,7 +127,8 @@ class CtfAuthoringService
                     'category' => $published->category,
                     'difficulty' => $published->difficulty,
                     'points' => $published->points,
-                    'hint' => $published->hint,
+                    'hint' => null,
+                    'review_required' => true,
                     'provenance' => 'authored',
                     'created_by' => $actor->id,
                     'created_at' => $now,
@@ -134,6 +140,7 @@ class CtfAuthoringService
                 if ($verifier && $verifier->verifier_algorithm === 'hmac-sha256' && ! $verifier->requires_rekey) {
                     $db->select('SELECT public.clone_canonical_ctf_verifier(?, ?)', [$published->id, $versionId]);
                 }
+                $this->cloneLearningContent($db, (int) $published->id, $versionId);
                 $this->audit($db, $actor, 'ctf.version.created', $challengeId, [
                     'version_id' => $versionId,
                     'version_number' => $number,
@@ -189,7 +196,6 @@ class CtfAuthoringService
                 'description' => $draft->description,
                 'category' => $draft->category,
                 'difficulty' => $draft->difficulty,
-                'hint' => $draft->hint,
                 'status' => 'published',
                 'is_active' => true,
                 'updated_at' => $now,
@@ -256,6 +262,44 @@ class CtfAuthoringService
             || $verifier->requires_rekey) {
             $issues['flag'] = 'Flag canonical HMAC wajib dikonfigurasi sebelum terbit.';
         }
+        $hints = $db->table('ctf_challenge_version_hints')
+            ->where('challenge_version_id', $version->id)
+            ->orderBy('position')
+            ->get(['position', 'body_html', 'unlock_after_incorrect_attempts']);
+        $expectedPosition = 1;
+        $previousThreshold = 0;
+        foreach ($hints as $hint) {
+            $threshold = (int) $hint->unlock_after_incorrect_attempts;
+            if ((int) $hint->position !== $expectedPosition
+                || $threshold < $previousThreshold
+                || ! $this->hasMeaningfulContent((string) $hint->body_html)) {
+                $issues['hints'] = 'Urutan, ambang, atau isi hint belum valid.';
+                break;
+            }
+            $expectedPosition++;
+            $previousThreshold = $threshold;
+        }
+        if ($hints->count() > 3) {
+            $issues['hints'] = 'Maksimal tiga hint dapat diterbitkan.';
+        }
+        if ((bool) $version->review_required) {
+            $review = $db->table('ctf_challenge_version_reviews')
+                ->where('challenge_version_id', $version->id)
+                ->first(['solution_explanation_html', 'security_concept_html', 'remediation_html']);
+            if (! $review) {
+                $issues['review'] = 'Review pasca-solve wajib dilengkapi sebelum terbit.';
+            } else {
+                foreach ([
+                    'solution_explanation_html' => 'Penjelasan solusi wajib dilengkapi sebelum terbit.',
+                    'security_concept_html' => 'Konsep keamanan wajib dilengkapi sebelum terbit.',
+                    'remediation_html' => 'Remediasi wajib dilengkapi sebelum terbit.',
+                ] as $field => $message) {
+                    if (! $this->hasMeaningfulContent((string) ($review->{$field} ?? ''))) {
+                        $issues["review.{$field}"] = $message;
+                    }
+                }
+            }
+        }
         if ($issues !== []) {
             throw ValidationException::withMessages($issues);
         }
@@ -311,8 +355,208 @@ class CtfAuthoringService
             'category' => $data['category'],
             'difficulty' => $data['difficulty'],
             'points' => $data['points'],
-            'hint' => $data['hint'] ?? null,
         ];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function persistLearningContent(
+        ConnectionInterface $db,
+        User $actor,
+        int $challengeId,
+        int $versionId,
+        array $data,
+    ): void {
+        if (! array_key_exists('hints', $data) && ! array_key_exists('review', $data)) {
+            return;
+        }
+
+        $rawFlag = isset($data['flag']) && is_string($data['flag']) && trim($data['flag']) !== ''
+            ? $data['flag']
+            : null;
+        if (array_key_exists('hints', $data)) {
+            $hints = $this->normalizeHints($data['hints'], $rawFlag);
+            $db->table('ctf_challenge_version_hints')->where('challenge_version_id', $versionId)->delete();
+            foreach ($hints as $hint) {
+                $db->table('ctf_challenge_version_hints')->insert([
+                    'challenge_version_id' => $versionId,
+                    ...$hint,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        }
+
+        if (array_key_exists('review', $data)) {
+            $review = $this->normalizeReview($data['review'], $rawFlag);
+            if ($review === null) {
+                $db->table('ctf_challenge_version_reviews')->where('challenge_version_id', $versionId)->delete();
+            } else {
+                $existingReview = $db->table('ctf_challenge_version_reviews')
+                    ->where('challenge_version_id', $versionId)
+                    ->exists();
+                if ($existingReview) {
+                    $db->table('ctf_challenge_version_reviews')
+                        ->where('challenge_version_id', $versionId)
+                        ->update([...$review, 'updated_at' => now()]);
+                } else {
+                    $db->table('ctf_challenge_version_reviews')->insert([
+                        'challenge_version_id' => $versionId,
+                        ...$review,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+        }
+
+        $version = $db->table('ctf_challenge_versions')->where('id', $versionId)->first(['review_required']);
+        $reviewConfigured = $db->table('ctf_challenge_version_reviews')
+            ->where('challenge_version_id', $versionId)
+            ->exists();
+        $this->audit($db, $actor, 'ctf.version.learning_content.updated', $challengeId, [
+            'challenge_id' => $challengeId,
+            'challenge_version_id' => $versionId,
+            'hint_count' => $db->table('ctf_challenge_version_hints')->where('challenge_version_id', $versionId)->count(),
+            'review_configured' => $reviewConfigured,
+            'review_required' => (bool) $version->review_required,
+        ]);
+    }
+
+    private function cloneLearningContent(ConnectionInterface $db, int $sourceVersionId, int $targetVersionId): void
+    {
+        $now = now();
+        $hints = $db->table('ctf_challenge_version_hints')
+            ->where('challenge_version_id', $sourceVersionId)
+            ->orderBy('position')
+            ->get(['position', 'title', 'body_html', 'unlock_after_incorrect_attempts']);
+        foreach ($hints as $hint) {
+            $db->table('ctf_challenge_version_hints')->insert([
+                'challenge_version_id' => $targetVersionId,
+                'position' => $hint->position,
+                'title' => $hint->title,
+                'body_html' => RichContentSanitizer::cleanCtfRichContent((string) $hint->body_html),
+                'unlock_after_incorrect_attempts' => $hint->unlock_after_incorrect_attempts,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        $review = $db->table('ctf_challenge_version_reviews')
+            ->where('challenge_version_id', $sourceVersionId)
+            ->first(['solution_explanation_html', 'security_concept_html', 'common_mistakes_html', 'remediation_html']);
+        if ($review) {
+            $db->table('ctf_challenge_version_reviews')->insert([
+                'challenge_version_id' => $targetVersionId,
+                'solution_explanation_html' => $this->sanitizeOptional($review->solution_explanation_html),
+                'security_concept_html' => $this->sanitizeOptional($review->security_concept_html),
+                'common_mistakes_html' => $this->sanitizeOptional($review->common_mistakes_html),
+                'remediation_html' => $this->sanitizeOptional($review->remediation_html),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+    }
+
+    /** @return list<array{position: int, title: ?string, body_html: string, unlock_after_incorrect_attempts: int}> */
+    private function normalizeHints(mixed $value, ?string $rawFlag): array
+    {
+        if (! is_array($value) || count($value) > 3) {
+            throw ValidationException::withMessages(['hints' => 'Hint harus berupa daftar dengan maksimal tiga item.']);
+        }
+
+        $normalized = [];
+        foreach (array_values($value) as $index => $hint) {
+            if (! is_array($hint)) {
+                throw ValidationException::withMessages(['hints' => 'Struktur hint tidak valid.']);
+            }
+            $position = filter_var($hint['position'] ?? null, FILTER_VALIDATE_INT);
+            $threshold = filter_var($hint['unlock_after_incorrect_attempts'] ?? null, FILTER_VALIDATE_INT);
+            $title = isset($hint['title']) ? trim((string) $hint['title']) : '';
+            $body = RichContentSanitizer::cleanCtfRichContent((string) ($hint['body_html'] ?? ''));
+            if ($position === false || $position < 1 || $position > 3) {
+                throw ValidationException::withMessages(["hints.{$index}.position" => 'Posisi hint harus antara 1 dan 3.']);
+            }
+            if ($threshold === false || $threshold < 0) {
+                throw ValidationException::withMessages(["hints.{$index}.unlock_after_incorrect_attempts" => 'Ambang attempt harus bilangan bulat minimal 0.']);
+            }
+            if (mb_strlen($title) > 255) {
+                throw ValidationException::withMessages(["hints.{$index}.title" => 'Judul hint maksimal 255 karakter.']);
+            }
+            if (! $this->hasMeaningfulContent($body)) {
+                throw ValidationException::withMessages(["hints.{$index}.body_html" => 'Isi hint wajib berisi teks yang bermakna.']);
+            }
+            $this->assertDoesNotContainRawFlag($rawFlag, [$title, $body], "hints.{$index}.body_html");
+            $normalized[] = [
+                'position' => (int) $position,
+                'title' => $title !== '' ? $title : null,
+                'body_html' => $body,
+                'unlock_after_incorrect_attempts' => (int) $threshold,
+            ];
+        }
+
+        usort($normalized, fn (array $left, array $right): int => $left['position'] <=> $right['position']);
+        $previousThreshold = 0;
+        foreach ($normalized as $index => $hint) {
+            if ($hint['position'] !== $index + 1) {
+                throw ValidationException::withMessages(['hints' => 'Posisi hint harus unik dan berurutan mulai dari 1.']);
+            }
+            if ($hint['unlock_after_incorrect_attempts'] < $previousThreshold) {
+                throw ValidationException::withMessages(['hints' => 'Ambang attempt hint harus tidak menurun sesuai urutan.']);
+            }
+            $previousThreshold = $hint['unlock_after_incorrect_attempts'];
+        }
+
+        return $normalized;
+    }
+
+    /** @return array{solution_explanation_html: ?string, security_concept_html: ?string, common_mistakes_html: ?string, remediation_html: ?string}|null */
+    private function normalizeReview(mixed $value, ?string $rawFlag): ?array
+    {
+        if ($value === null || $value === []) {
+            return null;
+        }
+        if (! is_array($value)) {
+            throw ValidationException::withMessages(['review' => 'Struktur review tidak valid.']);
+        }
+
+        $review = [];
+        foreach (['solution_explanation_html', 'security_concept_html', 'common_mistakes_html', 'remediation_html'] as $field) {
+            $review[$field] = $this->sanitizeOptional($value[$field] ?? null);
+        }
+        if (collect($review)->every(fn (?string $content): bool => $content === null)) {
+            return null;
+        }
+        $this->assertDoesNotContainRawFlag($rawFlag, array_values($review), 'review');
+
+        return $review;
+    }
+
+    private function sanitizeOptional(mixed $value): ?string
+    {
+        $sanitized = RichContentSanitizer::cleanCtfRichContent((string) ($value ?? ''));
+
+        return $this->hasMeaningfulContent($sanitized) ? $sanitized : null;
+    }
+
+    /** @param array<int, ?string> $content */
+    private function assertDoesNotContainRawFlag(?string $rawFlag, array $content, string $field): void
+    {
+        if ($rawFlag === null) {
+            return;
+        }
+        $canonicalFlag = CtfFlagNormalizer::canonical($rawFlag);
+        foreach ($content as $value) {
+            $plain = html_entity_decode(strip_tags((string) $value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $normalizedContent = mb_strtolower(trim($plain), 'UTF-8');
+            if ($normalizedContent !== '' && str_contains($normalizedContent, $canonicalFlag)) {
+                throw ValidationException::withMessages([$field => 'Konten pembelajaran tidak boleh memuat flag rahasia.']);
+            }
+        }
+    }
+
+    private function hasMeaningfulContent(string $html): bool
+    {
+        return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8')) !== '';
     }
 
     /** @param array<string, mixed> $properties */

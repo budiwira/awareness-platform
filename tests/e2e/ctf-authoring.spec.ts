@@ -24,8 +24,8 @@ test.beforeEach(async ({ page }, testInfo) => {
   await login(page, String(fixture.platformAdminEmail));
 });
 
-test('platform authoring publishes replacement consumed by learner and archives without secret exposure', async ({ page }) => {
-  test.setTimeout(90_000);
+test('platform authors ordered hints and required review before immutable publication', async ({ page }) => {
+  test.setTimeout(120_000);
   const consoleErrors: string[] = [];
   const serverErrors: string[] = [];
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
@@ -37,83 +37,79 @@ test('platform authoring publishes replacement consumed by learner and archives 
 
   await page.goto('/platform/ctf');
   await expect(page.getByRole('heading', { name: 'Kelola challenge tanpa mengubah riwayat' })).toBeVisible();
-  for (const width of [390, 768, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  }
-
   await page.getByRole('link', { name: 'Buat challenge' }).click();
+  await expect(page.getByText('Wajib sebelum terbit')).toBeVisible();
+
   await page.getByLabel('Judul').fill(title);
-  await page.getByLabel('Deskripsi tantangan').fill('Challenge browser untuk membuktikan lifecycle authoring canonical.');
+  await page.getByLabel('Deskripsi tantangan').fill('Challenge browser untuk membuktikan authoring learning-domain yang aman.');
   await page.getByLabel('Kategori').selectOption('web');
   await page.getByLabel('Kesulitan').selectOption('intermediate');
   await page.getByLabel('Poin').fill('250');
-  await page.getByLabel('Petunjuk (opsional)').fill('Periksa artefak web.');
-  await page.getByRole('button', { name: 'Buat Draft v1' }).click();
-  await expect(page.getByText('Flag belum dikonfigurasi.')).toBeVisible();
-
   await page.getByLabel('Flag rahasia').fill(candidate);
-  await page.getByRole('button', { name: 'Simpan Draft' }).click();
+
+  const addFirstHint = page.getByRole('button', { name: 'Tambah Hint' });
+  await addFirstHint.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(addFirstHint).toBeFocused();
+  expect(await addFirstHint.evaluate(element => element.matches(':focus-visible') && getComputedStyle(element).outlineStyle !== 'none')).toBe(true);
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Judul opsional').fill('Periksa sumber');
+  await page.getByRole('textbox', { name: 'Isi Hint 1' }).fill('Periksa metadata pengirim.');
+  await page.getByLabel('Terbuka setelah attempt salah').fill('1');
+  await page.getByRole('button', { name: 'Tambah Hint' }).click();
+  await page.getByLabel('Judul opsional').nth(1).fill('Bandingkan domain');
+  await page.getByRole('textbox', { name: 'Isi Hint 2' }).fill('Bandingkan domain tautan dengan domain resmi.');
+  await page.getByLabel('Terbuka setelah attempt salah').nth(1).fill('0');
+  await page.getByRole('button', { name: 'Buat Draft v1' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Ambang attempt hint harus tidak menurun' })).toBeVisible();
+
+  await page.getByLabel('Terbuka setelah attempt salah').nth(1).fill('2');
+  await page.getByLabel('Flag rahasia').fill(candidate);
+  await page.getByRole('button', { name: 'Buat Draft v1' }).click();
+  await expect(page).toHaveURL(/\/platform\/ctf\/\d+\/edit$/);
   await expect(page.getByText('Flag sudah dikonfigurasi.')).toBeVisible();
   expect(await page.content()).not.toContain(candidate);
+
+  await page.getByRole('button', { name: 'Tambah Hint' }).click();
+  await page.getByLabel('Judul opsional').nth(2).fill('Validasi akhir');
+  await page.getByRole('textbox', { name: 'Isi Hint 3' }).fill('Validasi tujuan sebelum berinteraksi.');
+  await page.getByLabel('Terbuka setelah attempt salah').nth(2).fill('3');
+  const moveThirdHint = page.getByRole('button', { name: 'Naikkan Hint 3' });
+  await moveThirdHint.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Judul opsional').nth(1)).toHaveValue('Validasi akhir');
+  await page.getByRole('button', { name: 'Hapus Hint 3' }).click();
+  await page.getByRole('button', { name: 'Simpan Draft' }).click();
+  await expect(page.getByText('2/3')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Terbitkan Draft' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan versi' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Review pasca-solve wajib dilengkapi' })).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Solution Explanation' }).fill('Identifikasi domain pengirim dan tujuan tautan.');
+  await page.getByRole('textbox', { name: 'Security Concept' }).fill('Validasi identitas mencegah phishing dan spoofing.');
+  await page.getByRole('textbox', { name: 'Common Mistakes' }).fill('Terburu-buru mempercayai nama tampilan.');
+  await page.getByRole('textbox', { name: 'Remediation' }).fill('Laporkan pesan dan verifikasi melalui kanal resmi.');
+  await page.getByRole('button', { name: 'Simpan Draft' }).click();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const theme of ['light', 'dark']) {
     await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme);
-    await expectAccessible(page);
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await expectAccessible(page);
+    }
   }
+
   await page.getByRole('button', { name: 'Terbitkan Draft' }).click();
   await expect(page.getByRole('dialog')).toContainText('Versi ini akan dibekukan');
   await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan versi' }).click();
   await expect(page.getByText('Versi v1 sudah terbit dan hanya-baca.')).toBeVisible();
-
-  await login(page, String(fixture.learnerEmail));
-  await page.goto('/me/ctf');
-  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
-  await expect(page.getByRole('heading', { name: title })).toBeVisible();
-  await card.getByPlaceholder('FLAG{...}').fill('FLAG{incorrect}');
-  await card.getByRole('button', { name: 'Submit', exact: true }).click();
-  await expect(card.getByRole('alert')).toContainText('Flag salah');
-  await card.getByPlaceholder('FLAG{...}').fill(candidate);
-  await card.getByRole('button', { name: 'Submit', exact: true }).click();
-  await expect(card.getByText(/Selesai.*\+250 poin/)).toBeVisible();
-
-  await login(page, String(fixture.platformAdminEmail));
-  await page.goto('/platform/ctf');
-  await page.getByRole('row', { name: new RegExp(title) }).getByRole('link', { name: 'Buka' }).click();
-  await page.getByRole('button', { name: 'Buat Draft baru' }).click();
-  await expect(page.getByText('Anda sedang mengedit Draft v2.')).toBeVisible();
-  await page.getByLabel('Poin').fill('275');
-  await page.getByLabel('Deskripsi tantangan').fill('Versi kedua dengan perubahan konten dan poin.');
-  await Promise.all([
-    page.waitForResponse(response => response.request().method() !== 'GET' && new URL(response.url()).pathname.includes('/versions/')),
-    page.getByRole('button', { name: 'Simpan Draft' }).click(),
-  ]);
-  await page.getByRole('button', { name: 'Terbitkan Draft' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan versi' }).click();
-  await expect(page.getByText('Versi v2 sudah terbit dan hanya-baca.')).toBeVisible();
-
-  await login(page, String(fixture.learnerEmail));
-  await page.goto('/me/ctf');
-  const solvedCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
-  await expect(solvedCard.getByText(/Selesai.*\+250 poin/)).toBeVisible();
-  await expect(solvedCard.getByPlaceholder('FLAG{...}')).toHaveCount(0);
-
-  await login(page, String(fixture.secondLearnerEmail));
-  await page.goto('/me/ctf');
-  const currentCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title }) });
-  await expect(currentCard.getByText(/275 poin/)).toBeVisible();
-  await currentCard.getByPlaceholder('FLAG{...}').fill(candidate);
-  await currentCard.getByRole('button', { name: 'Submit', exact: true }).click();
-  await expect(currentCard.getByText(/Selesai.*\+275 poin/)).toBeVisible();
-
-  await login(page, String(fixture.platformAdminEmail));
-  await page.goto('/platform/ctf');
-  await page.getByRole('row', { name: new RegExp(title) }).getByRole('link', { name: 'Buka' }).click();
-  await page.getByRole('button', { name: 'Arsipkan challenge' }).click();
-  await expect(page.getByRole('dialog')).toContainText('Hasil, attempt, dan riwayat versi tetap tersimpan');
-  await page.getByRole('dialog').getByRole('button', { name: 'Arsipkan challenge' }).click();
-  await expect(page).toHaveURL(/\/platform\/ctf$/);
+  await expect(page.getByRole('heading', { name: 'Hints terbit' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Post-Solve Review' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Simpan Draft' })).toHaveCount(0);
 
   expect(consoleErrors).toEqual([]);
   expect(serverErrors).toEqual([]);

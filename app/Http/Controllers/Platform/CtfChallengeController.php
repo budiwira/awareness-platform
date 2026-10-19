@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Platform\CtfAuthoringRequest;
 use App\Models\CtfChallenge;
 use App\Services\CtfAuthoringService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -54,10 +55,10 @@ class CtfChallengeController extends Controller
         return Inertia::render('Platform/Ctf/Editor', ['challenge' => null]);
     }
 
-    public function store(Request $request, CtfAuthoringService $authoring): RedirectResponse
+    public function store(CtfAuthoringRequest $request, CtfAuthoringService $authoring): RedirectResponse
     {
         Gate::authorize('create', CtfChallenge::class);
-        $challenge = $authoring->create($request->user(), $this->contentData($request));
+        $challenge = $authoring->create($request->user(), $request->validated());
 
         return redirect()->route('platform.ctf.edit', $challenge->id)->with('success', 'Challenge dibuat dengan Draft v1.');
     }
@@ -74,29 +75,39 @@ class CtfChallengeController extends Controller
             ->orderByDesc('version.version_number')
             ->get([
                 'version.id', 'version.version_number', 'version.state', 'version.title', 'version.description',
-                'version.category', 'version.difficulty', 'version.points', 'version.hint', 'version.provenance',
+                'version.category', 'version.difficulty', 'version.points', 'version.hint', 'version.review_required', 'version.provenance',
                 'version.published_at', 'version.retired_at', 'version.created_at',
                 'verifier.verifier_algorithm', 'verifier.normalization_version', 'verifier.verification_key_version',
                 'verifier.requires_rekey',
             ]);
         $draft = $versions->firstWhere('state', 'draft');
         $published = $versions->firstWhere('id', $identity->current_published_version_id);
+        $versionIds = $versions->pluck('id');
+        $hints = $db->table('ctf_challenge_version_hints')
+            ->whereIn('challenge_version_id', $versionIds)
+            ->orderBy('position')
+            ->get(['id', 'challenge_version_id', 'position', 'title', 'body_html', 'unlock_after_incorrect_attempts'])
+            ->groupBy('challenge_version_id');
+        $reviews = $db->table('ctf_challenge_version_reviews')
+            ->whereIn('challenge_version_id', $versionIds)
+            ->get(['challenge_version_id', 'solution_explanation_html', 'security_concept_html', 'common_mistakes_html', 'remediation_html'])
+            ->keyBy('challenge_version_id');
 
         return Inertia::render('Platform/Ctf/Editor', [
             'challenge' => [
                 'id' => (int) $identity->id,
                 'lifecycle' => $identity->lifecycle_state,
-                'draft' => $draft ? $this->versionPayload($draft) : null,
-                'published' => $published ? $this->versionPayload($published) : null,
-                'versions' => $versions->map(fn (object $version): array => $this->versionPayload($version))->values(),
+                'draft' => $draft ? $this->versionPayload($draft, $hints->get($draft->id, collect()), $reviews->get($draft->id)) : null,
+                'published' => $published ? $this->versionPayload($published, $hints->get($published->id, collect()), $reviews->get($published->id)) : null,
+                'versions' => $versions->map(fn (object $version): array => $this->versionPayload($version, $hints->get($version->id, collect()), $reviews->get($version->id)))->values(),
             ],
         ]);
     }
 
-    public function updateDraft(Request $request, CtfChallenge $challenge, int $version, CtfAuthoringService $authoring): RedirectResponse
+    public function updateDraft(CtfAuthoringRequest $request, CtfChallenge $challenge, int $version, CtfAuthoringService $authoring): RedirectResponse
     {
         Gate::authorize('update', $challenge);
-        $authoring->updateDraft($request->user(), $challenge->id, $version, $this->contentData($request));
+        $authoring->updateDraft($request->user(), $challenge->id, $version, $request->validated());
 
         return back()->with('success', 'Draft diperbarui.');
     }
@@ -125,25 +136,11 @@ class CtfChallengeController extends Controller
         return redirect()->route('platform.ctf.index')->with('success', 'Challenge diarsipkan. Riwayat hasil tetap tersimpan.');
     }
 
-    /** @return array<string, mixed> */
-    private function contentData(Request $request): array
-    {
-        return $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:2000'],
-            'category' => ['required', Rule::in(['general', 'phishing', 'password', 'social_engineering', 'web'])],
-            'difficulty' => ['required', Rule::in(['beginner', 'intermediate', 'advanced'])],
-            'points' => ['required', 'integer', 'min:10', 'max:1000'],
-            'flag' => ['nullable', 'string', 'min:4', 'max:255'],
-            'hint' => ['nullable', 'string', 'max:1000'],
-            'status' => ['prohibited'],
-            'state' => ['prohibited'],
-            'version_number' => ['prohibited'],
-        ]);
-    }
-
-    /** @return array<string, mixed> */
-    private function versionPayload(object $version): array
+    /**
+     * @param  Collection<int, \stdClass>  $hints
+     * @return array<string, mixed>
+     */
+    private function versionPayload(object $version, Collection $hints, ?object $review): array
     {
         return [
             'id' => (int) $version->id,
@@ -154,7 +151,20 @@ class CtfChallengeController extends Controller
             'category' => $version->category,
             'difficulty' => $version->difficulty,
             'points' => (int) $version->points,
-            'hint' => $version->hint,
+            'review_required' => (bool) $version->review_required,
+            'hints' => $hints->map(fn (\stdClass $hint): array => [
+                'id' => (int) $hint->id,
+                'position' => (int) $hint->position,
+                'title' => $hint->title,
+                'body_html' => $hint->body_html,
+                'unlock_after_incorrect_attempts' => (int) $hint->unlock_after_incorrect_attempts,
+            ])->values(),
+            'review' => $review ? [
+                'solution_explanation_html' => $review->solution_explanation_html,
+                'security_concept_html' => $review->security_concept_html,
+                'common_mistakes_html' => $review->common_mistakes_html,
+                'remediation_html' => $review->remediation_html,
+            ] : null,
             'provenance' => $version->provenance,
             'flag_configured' => $version->verifier_algorithm === 'hmac-sha256' && ! $version->requires_rekey,
             'requires_rekey' => (bool) $version->requires_rekey,

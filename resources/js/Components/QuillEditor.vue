@@ -6,7 +6,10 @@ import 'quill/dist/quill.snow.css';
 const props = defineProps({
     modelValue: { type: String, default: '' },
     placeholder: { type: String, default: 'Tulis di sini...' },
-    uploadHandler: { type: Function, required: true },
+    uploadHandler: { type: Function, default: null },
+    allowMedia: { type: Boolean, default: true },
+    ariaLabel: { type: String, default: 'Editor konten' },
+    compact: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:modelValue']);
@@ -50,6 +53,7 @@ const imageHandler = () => {
         if (!file) return;
         const range = quill.getSelection(true);
         try {
+            if (!props.uploadHandler) throw new Error('Upload gambar tidak tersedia.');
             const url = await props.uploadHandler(file);
             quill.insertEmbed(range.index, 'image', url);
             quill.setSelection(range.index + 1);
@@ -75,23 +79,36 @@ const videoHandler = () => {
 };
 
 onMounted(() => {
+    const toolbar = [
+        [{ header: [2, 3, 4, false] }],
+        ['bold', 'italic', 'underline'],
+        [{ list: 'ordered' }, { list: 'bullet' }],
+        ['blockquote'],
+        ['link'],
+        ['clean'],
+    ];
+    const handlers = {};
+    if (props.allowMedia) {
+        toolbar.splice(5, 0, ['image', 'video']);
+        handlers.image = imageHandler;
+        handlers.video = videoHandler;
+    }
     quill = new Quill(editorRef.value, {
         theme: 'snow',
         placeholder: props.placeholder,
         modules: {
             toolbar: {
-                container: [
-                    [{ header: [2, 3, 4, false] }],
-                    ['bold', 'italic', 'underline'],
-                    [{ list: 'ordered' }, { list: 'bullet' }],
-                    ['blockquote'],
-                    ['link', 'image', 'video'],
-                    ['clean'],
-                ],
-                handlers: { image: imageHandler, video: videoHandler },
+                container: toolbar,
+                handlers,
             },
         },
     });
+    quill.root.setAttribute('role', 'textbox');
+    quill.root.setAttribute('aria-label', props.ariaLabel);
+    quill.root.setAttribute('aria-multiline', 'true');
+    quill.getModule('toolbar')?.container
+        ?.querySelectorAll('.ql-picker-label')
+        .forEach((picker) => picker.setAttribute('aria-label', 'Format teks'));
 
     quill.on('text-change', () => {
         emit('update:modelValue', quill.root.innerHTML);
@@ -110,12 +127,15 @@ watch(() => props.modelValue, (newVal) => {
 </script>
 
 <template>
-    <div ref="editorRef"></div>
+    <div ref="editorRef" class="rich-editor" :class="{ 'rich-editor--compact': compact }"></div>
 </template>
 
 <style scoped>
 :deep(.ql-editor) {
     min-height: 400px;
+}
+:deep(.rich-editor--compact .ql-editor) {
+    min-height: 150px;
 }
 :deep(.ql-video) {
     width: 100%;

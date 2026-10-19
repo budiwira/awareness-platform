@@ -23,7 +23,13 @@ afterEach(function (): void {
     $owner->statement('ALTER TABLE ctf_challenge_versions DISABLE TRIGGER ctf_challenge_versions_immutable');
     $owner->statement('ALTER TABLE ctf_attempts DISABLE TRIGGER ctf_attempts_immutable');
     $owner->statement('ALTER TABLE ctf_solves DISABLE TRIGGER ctf_solves_immutable');
+    $owner->statement('ALTER TABLE ctf_challenge_version_hints DISABLE TRIGGER ctf_version_hints_draft_only');
+    $owner->statement('ALTER TABLE ctf_challenge_version_reviews DISABLE TRIGGER ctf_version_reviews_draft_only');
+    $owner->statement('ALTER TABLE ctf_hint_unlocks DISABLE TRIGGER ctf_hint_unlocks_immutable');
     try {
+        $owner->table('ctf_hint_unlocks')->whereIn('challenge_id', $challengeIds)->delete();
+        $owner->table('ctf_challenge_version_reviews')->whereIn('challenge_version_id', $versionIds)->delete();
+        $owner->table('ctf_challenge_version_hints')->whereIn('challenge_version_id', $versionIds)->delete();
         $owner->table('ctf_solves')->whereIn('challenge_id', $challengeIds)->delete();
         $owner->table('ctf_attempts')->whereIn('challenge_version_id', $versionIds)->delete();
         $owner->table('ctf_challenge_version_verifiers')->whereIn('challenge_version_id', $versionIds)->delete();
@@ -32,6 +38,9 @@ afterEach(function (): void {
         $owner->table('audit_logs')->whereIn('subject_id', $challengeIds->map(fn ($id) => (string) $id))->delete();
         $owner->table('ctf_challenges')->whereIn('id', $challengeIds)->delete();
     } finally {
+        $owner->statement('ALTER TABLE ctf_hint_unlocks ENABLE TRIGGER ctf_hint_unlocks_immutable');
+        $owner->statement('ALTER TABLE ctf_challenge_version_reviews ENABLE TRIGGER ctf_version_reviews_draft_only');
+        $owner->statement('ALTER TABLE ctf_challenge_version_hints ENABLE TRIGGER ctf_version_hints_draft_only');
         $owner->statement('ALTER TABLE ctf_solves ENABLE TRIGGER ctf_solves_immutable');
         $owner->statement('ALTER TABLE ctf_attempts ENABLE TRIGGER ctf_attempts_immutable');
         $owner->statement('ALTER TABLE ctf_challenge_versions ENABLE TRIGGER ctf_challenge_versions_immutable');
@@ -68,7 +77,13 @@ function ctfContent(array $overrides = []): array
         'category' => 'phishing',
         'difficulty' => 'beginner',
         'points' => 100,
-        'hint' => 'Periksa domain pengirim.',
+        'hints' => [],
+        'review' => [
+            'solution_explanation_html' => '<p>Periksa sumber artefak dan validasi indikatornya.</p>',
+            'security_concept_html' => '<p>Validasi identitas mengurangi risiko phishing.</p>',
+            'common_mistakes_html' => null,
+            'remediation_html' => '<p>Gunakan kanal terverifikasi dan laporkan pesan mencurigakan.</p>',
+        ],
     ], ...$overrides];
 }
 
@@ -86,12 +101,186 @@ test('platform admin creates stable challenge and authored draft v1 with canonic
         ->and($challenge->lifecycle_state)->toBe('active')
         ->and($version->version_number)->toBe(1)
         ->and($version->state)->toBe('draft')
+        ->and($version->review_required)->toBeTrue()
+        ->and($version->hint)->toBeNull()
+        ->and($challenge->hint)->toBeNull()
         ->and($version->provenance)->toBe('authored')
         ->and($verifier->verifier_algorithm)->toBe('hmac-sha256')
         ->and($verifier->normalization_version)->toBe('ascii-trim-casefold-v1')
         ->and($verifier->verification_key_version)->toBe(1)
         ->and($verifier->requires_rekey)->toBeFalse()
         ->and($owner->table('audit_logs')->where('properties', 'like', "%{$rawFlag}%")->exists())->toBeFalse();
+});
+
+test('existing draft stays grandfathered while new challenge draft requires review', function () {
+    $admin = committedCtfUser('super_admin');
+    $owner = DB::connection('pgsql_owner');
+    $challengeId = $owner->table('ctf_challenges')->insertGetId([
+        'title' => 'Grandfathered Draft', 'description' => null, 'category' => 'general', 'difficulty' => 'beginner',
+        'hint' => 'Legacy draft hint', 'is_active' => true, 'status' => 'draft', 'lifecycle_state' => 'active',
+        'awareness_score_weight' => 100, 'awareness_score_enabled' => true, 'created_by' => $admin->id,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $draftId = $owner->table('ctf_challenge_versions')->insertGetId([
+        'challenge_id' => $challengeId, 'version_number' => 1, 'state' => 'draft', 'title' => 'Grandfathered Draft',
+        'description' => null, 'category' => 'general', 'difficulty' => 'beginner', 'points' => 100,
+        'hint' => 'Legacy draft hint', 'review_required' => false, 'provenance' => 'authored', 'created_by' => $admin->id,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    app(CtfAuthoringService::class)->updateDraft($admin, $challengeId, $draftId, ctfContent(['title' => 'Grandfathered Updated']));
+    $newChallenge = app(CtfAuthoringService::class)->create($admin, ctfContent(['title' => 'Flagship Draft']));
+    $newVersion = $owner->table('ctf_challenge_versions')->where('challenge_id', $newChallenge->id)->first();
+
+    expect($owner->table('ctf_challenge_versions')->where('id', $draftId)->value('review_required'))->toBeFalse()
+        ->and($owner->table('ctf_challenge_versions')->where('id', $draftId)->value('hint'))->toBe('Legacy draft hint')
+        ->and($newVersion->review_required)->toBeTrue();
+});
+
+test('draft hint authoring normalizes sanitizes reorders removes and validates invariants', function () {
+    $admin = committedCtfUser('super_admin');
+    $authoring = app(CtfAuthoringService::class);
+    $challenge = $authoring->create($admin, ctfContent([
+        'flag' => 'FLAG{hint-authoring}',
+        'hints' => [
+            ['position' => 2, 'title' => 'Dua', 'body_html' => '<p onclick="bad()">Bandingkan <strong>domain</strong>.</p><img src=x>', 'unlock_after_incorrect_attempts' => 1],
+            ['position' => 1, 'title' => 'Satu', 'body_html' => '<script>bad()</script><p>Periksa pengirim.</p>', 'unlock_after_incorrect_attempts' => 0],
+            ['position' => 3, 'title' => null, 'body_html' => '<p>Laporkan artefak.</p>', 'unlock_after_incorrect_attempts' => 2],
+        ],
+    ]));
+    $owner = DB::connection('pgsql_owner');
+    $draft = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
+    $hints = $owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $draft->id)->orderBy('position')->get();
+
+    expect($hints)->toHaveCount(3)
+        ->and($hints->pluck('title')->all())->toBe(['Satu', 'Dua', null])
+        ->and($hints[0]->body_html)->toContain('<p>Periksa pengirim.</p>')->not->toContain('script')
+        ->and($hints[1]->body_html)->toContain('<strong>domain</strong>')->not->toContain('onclick')->not->toContain('<img');
+
+    $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent([
+        'hints' => [
+            ['position' => 1, 'title' => 'Dipindah', 'body_html' => '<p>Hint baru.</p>', 'unlock_after_incorrect_attempts' => 2],
+        ],
+    ]));
+    expect($owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $draft->id)->count())->toBe(1)
+        ->and($owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $draft->id)->value('title'))->toBe('Dipindah');
+
+    foreach ([
+        array_fill(0, 4, ['position' => 1, 'body_html' => '<p>x</p>', 'unlock_after_incorrect_attempts' => 0]),
+        [['position' => 2, 'body_html' => '<p>x</p>', 'unlock_after_incorrect_attempts' => 0]],
+        [['position' => 1, 'body_html' => '<p>x</p>', 'unlock_after_incorrect_attempts' => -1]],
+        [
+            ['position' => 1, 'body_html' => '<p>x</p>', 'unlock_after_incorrect_attempts' => 2],
+            ['position' => 2, 'body_html' => '<p>y</p>', 'unlock_after_incorrect_attempts' => 1],
+        ],
+        [['position' => 1, 'body_html' => '<script>bad()</script>', 'unlock_after_incorrect_attempts' => 0]],
+    ] as $invalidHints) {
+        expect(fn () => $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent(['hints' => $invalidHints])))
+            ->toThrow(ValidationException::class);
+    }
+
+    $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent(['hints' => []]));
+    expect($owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $draft->id)->count())->toBe(0);
+});
+
+test('incomplete review saves on draft but required review blocks publication until complete', function () {
+    $admin = committedCtfUser('super_admin');
+    $authoring = app(CtfAuthoringService::class);
+    $challenge = $authoring->create($admin, ctfContent([
+        'flag' => 'FLAG{review-ready}',
+        'review' => [
+            'solution_explanation_html' => '<p onclick="bad()">Solusi parsial.</p><iframe src="https://evil.test"></iframe>',
+            'security_concept_html' => null,
+            'common_mistakes_html' => null,
+            'remediation_html' => null,
+        ],
+    ]));
+    $owner = DB::connection('pgsql_owner');
+    $draft = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
+    $review = $owner->table('ctf_challenge_version_reviews')->where('challenge_version_id', $draft->id)->first();
+
+    expect($review->solution_explanation_html)->toBe('<p>Solusi parsial.</p>')
+        ->and($review->security_concept_html)->toBeNull()
+        ->and(fn () => $authoring->publish($admin, $challenge->id, $draft->id))->toThrow(ValidationException::class);
+
+    $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent());
+    $published = $authoring->publish($admin, $challenge->id, $draft->id);
+    expect($published->state)->toBe('published')
+        ->and($owner->table('ctf_challenge_version_reviews')->where('challenge_version_id', $draft->id)->value('common_mistakes_html'))->toBeNull();
+});
+
+test('replacement draft clones learning definitions without learner evidence and keeps legacy columns untouched', function () {
+    $admin = committedCtfUser('super_admin');
+    $learner = committedCtfUser('user');
+    $authoring = app(CtfAuthoringService::class);
+    $owner = DB::connection('pgsql_owner');
+    $challenge = $authoring->create($admin, ctfContent([
+        'flag' => 'FLAG{clone-learning}',
+        'hints' => [['position' => 1, 'title' => 'Sumber', 'body_html' => '<p>Hint sumber.</p>', 'unlock_after_incorrect_attempts' => 0]],
+    ]));
+    $source = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
+    $authoring->publish($admin, $challenge->id, $source->id);
+    $sourceHint = $owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $source->id)->first();
+    $owner->table('ctf_attempts')->insert([
+        'tenant_id' => $learner->tenant_id, 'user_id' => $learner->id, 'challenge_version_id' => $source->id,
+        'outcome' => 'incorrect', 'submitted_at' => now(), 'grading_version' => 'test', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $owner->table('ctf_hint_unlocks')->insert([
+        'tenant_id' => $learner->tenant_id, 'user_id' => $learner->id, 'challenge_id' => $challenge->id,
+        'challenge_version_id' => $source->id, 'hint_id' => $sourceHint->id, 'unlocked_at' => now(), 'created_at' => now(),
+    ]);
+    $owner->table('ctf_solves')->insert([
+        'tenant_id' => $learner->tenant_id, 'user_id' => $learner->id, 'challenge_id' => $challenge->id,
+        'challenge_version_id' => $source->id, 'awarded_points_snapshot' => 100, 'grading_version' => 'test',
+        'provenance' => 'authoritative_runtime', 'solved_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    $draft = $authoring->createDraft($admin, $challenge->id);
+    expect($draft->review_required)->toBeTrue()
+        ->and($draft->hint)->toBeNull()
+        ->and($owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $draft->id)->count())->toBe(1)
+        ->and($owner->table('ctf_challenge_version_reviews')->where('challenge_version_id', $draft->id)->count())->toBe(1)
+        ->and($owner->table('ctf_attempts')->where('challenge_version_id', $draft->id)->count())->toBe(0)
+        ->and($owner->table('ctf_hint_unlocks')->where('challenge_version_id', $draft->id)->count())->toBe(0)
+        ->and($owner->table('ctf_solves')->where('challenge_version_id', $draft->id)->count())->toBe(0)
+        ->and($owner->table('ctf_challenges')->where('id', $challenge->id)->value('hint'))->toBeNull();
+});
+
+test('learning content audit is metadata only and same-request raw flag embedding rolls back', function () {
+    $admin = committedCtfUser('super_admin');
+    $authoring = app(CtfAuthoringService::class);
+    $owner = DB::connection('pgsql_owner');
+    $rawFlag = 'FLAG{never-in-learning-content}';
+
+    expect(fn () => $authoring->create($admin, ctfContent([
+        'title' => 'Rejected Secret Content',
+        'flag' => $rawFlag,
+        'hints' => [['position' => 1, 'title' => 'Rahasia', 'body_html' => "<p>{$rawFlag}</p>", 'unlock_after_incorrect_attempts' => 0]],
+    ])))->toThrow(ValidationException::class);
+    expect($owner->table('ctf_challenges')->where('title', 'Rejected Secret Content')->exists())->toBeFalse();
+
+    $challenge = $authoring->create($admin, ctfContent([
+        'flag' => 'FLAG{safe-learning-content}',
+        'hints' => [['position' => 1, 'title' => 'Aman', 'body_html' => '<p>Konten audit marker.</p>', 'unlock_after_incorrect_attempts' => 0]],
+    ]));
+    $audit = $owner->table('audit_logs')->where('subject_id', (string) $challenge->id)
+        ->where('action', 'ctf.version.learning_content.updated')->first();
+    $properties = json_decode($audit->properties, true, 512, JSON_THROW_ON_ERROR);
+    $versionId = (int) $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->value('id');
+    $expectedProperties = [
+        'challenge_id' => $challenge->id,
+        'challenge_version_id' => $versionId,
+        'hint_count' => 1,
+        'review_configured' => true,
+        'review_required' => true,
+    ];
+    ksort($properties);
+    ksort($expectedProperties);
+
+    expect($properties)->toBe($expectedProperties)
+        ->and($audit->properties)->not->toContain('Konten audit marker')
+        ->and($audit->properties)->not->toContain('FLAG{')
+        ->and($audit->properties)->not->toContain('<p>');
 });
 
 test('raw flag is never flashed or returned and invalid input does not leak it', function () {
@@ -168,7 +357,7 @@ test('one open draft and published definitions are database enforced', function 
     expect($authoring->createDraft($admin, $challenge->id)->id)->toBe($v2->id);
 
     expect(fn () => $owner->table('ctf_challenge_versions')->insert([
-        ...ctfContent(['title' => 'Competing Draft']),
+        ...array_diff_key(ctfContent(['title' => 'Competing Draft']), array_flip(['hints', 'review'])),
         'challenge_id' => $challenge->id,
         'version_number' => 3,
         'state' => 'draft',
@@ -225,14 +414,14 @@ test('legacy published clone requires canonical flag before publication', functi
     $admin = committedCtfUser('super_admin');
     $owner = DB::connection('pgsql_owner');
     $identity = ctfContent();
-    unset($identity['points'], $identity['flag']);
+    unset($identity['points'], $identity['flag'], $identity['hints'], $identity['review']);
     $challengeId = $owner->table('ctf_challenges')->insertGetId([
         ...$identity, 'is_active' => true,
         'status' => 'published', 'lifecycle_state' => 'active', 'awareness_score_weight' => 100,
         'awareness_score_enabled' => true, 'created_by' => $admin->id, 'created_at' => now(), 'updated_at' => now(),
     ]);
     $versionId = $owner->table('ctf_challenge_versions')->insertGetId([
-        ...ctfContent(), 'challenge_id' => $challengeId, 'version_number' => 1, 'state' => 'published',
+        ...array_diff_key(ctfContent(), array_flip(['hints', 'review'])), 'challenge_id' => $challengeId, 'version_number' => 1, 'state' => 'published',
         'provenance' => 'legacy_snapshot', 'created_by' => $admin->id, 'published_at' => now(), 'created_at' => now(), 'updated_at' => now(),
     ]);
     $owner->statement("INSERT INTO ctf_challenge_version_verifiers (challenge_version_id, verifier_algorithm, normalization_version, verification_key_version, verifier, requires_rekey, created_at, updated_at) VALUES (?, 'legacy-bcrypt', 'legacy-trim-casefold-v1', NULL, convert_to(?, 'UTF8'), true, now(), now())", [$versionId, password_hash('flag{legacy}', PASSWORD_BCRYPT)]);

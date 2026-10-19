@@ -78,15 +78,24 @@ class CtfE2eFixture extends Command
             $owner->statement('ALTER TABLE ctf_attempts DISABLE TRIGGER ctf_attempts_immutable');
             $owner->statement('ALTER TABLE ctf_solves DISABLE TRIGGER ctf_solves_immutable');
             $owner->statement('ALTER TABLE ctf_challenge_versions DISABLE TRIGGER ctf_challenge_versions_immutable');
+            $owner->statement('ALTER TABLE ctf_challenge_version_hints DISABLE TRIGGER ctf_version_hints_draft_only');
+            $owner->statement('ALTER TABLE ctf_challenge_version_reviews DISABLE TRIGGER ctf_version_reviews_draft_only');
+            $owner->statement('ALTER TABLE ctf_hint_unlocks DISABLE TRIGGER ctf_hint_unlocks_immutable');
             try {
                 $owner->table('audit_logs')->where('tenant_id', $tenant->id)->where('action', 'ctf.result.created')->delete();
+                $owner->table('ctf_hint_unlocks')->where('challenge_id', $existing->id)->delete();
                 $owner->table('ctf_solves')->where('challenge_id', $existing->id)->delete();
                 $owner->table('ctf_attempts')->whereIn('challenge_version_id', $versionIds)->delete();
+                $owner->table('ctf_challenge_version_reviews')->whereIn('challenge_version_id', $versionIds)->delete();
+                $owner->table('ctf_challenge_version_hints')->whereIn('challenge_version_id', $versionIds)->delete();
                 $owner->table('ctf_challenge_version_verifiers')->whereIn('challenge_version_id', $versionIds)->delete();
                 $owner->table('ctf_challenges')->where('id', $existing->id)->update(['current_published_version_id' => null]);
                 $owner->table('ctf_challenge_versions')->whereIn('id', $versionIds)->delete();
                 $owner->table('ctf_challenges')->where('id', $existing->id)->delete();
             } finally {
+                $owner->statement('ALTER TABLE ctf_hint_unlocks ENABLE TRIGGER ctf_hint_unlocks_immutable');
+                $owner->statement('ALTER TABLE ctf_challenge_version_reviews ENABLE TRIGGER ctf_version_reviews_draft_only');
+                $owner->statement('ALTER TABLE ctf_challenge_version_hints ENABLE TRIGGER ctf_version_hints_draft_only');
                 $owner->statement('ALTER TABLE ctf_challenge_versions ENABLE TRIGGER ctf_challenge_versions_immutable');
                 $owner->statement('ALTER TABLE ctf_solves ENABLE TRIGGER ctf_solves_immutable');
                 $owner->statement('ALTER TABLE ctf_attempts ENABLE TRIGGER ctf_attempts_immutable');
