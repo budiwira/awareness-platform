@@ -399,6 +399,70 @@ test('analytics function enforces least privilege and cannot be steered to anoth
     }
 });
 
+test('tenant CTF analytics report is aggregate only and bound to the authenticated tenant context', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+    $owner = DB::connection('pgsql_owner');
+
+    try {
+        $platformAdminId = $owner->table('users')->insertGetId([
+            'tenant_id' => null, 'name' => 'Platform analytics admin',
+            'email' => 'platform-analytics-'.uniqid().'@test.local', 'email_verified_at' => now(),
+            'password' => Hash::make('password'), 'role' => UserRole::SuperAdmin->value,
+            'is_active' => true, 'show_on_leaderboard' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $fixture['users']['platform_analytics_admin'] = $platformAdminId;
+
+        $admin = User::on('pgsql_owner')->findOrFail($fixture['users']['admin']);
+        $foreignAdmin = User::on('pgsql_owner')->findOrFail($fixture['users']['foreign_admin']);
+        $learner = User::on('pgsql_owner')->findOrFail($fixture['users']['learner_a']);
+        $platformAdmin = User::on('pgsql_owner')->findOrFail($platformAdminId);
+
+        $this->get(route('tenant.reports.ctf'))->assertRedirect(route('login'));
+        $this->actingAs($learner)->get(route('tenant.reports.ctf'))->assertForbidden();
+        $this->actingAs($platformAdmin)->get(route('tenant.reports.ctf'))->assertForbidden();
+
+        $response = $this->actingAs($admin)->get(route('tenant.reports.ctf', [
+            'tenant_id' => $fixture['foreignTenantId'],
+            'user_id' => $fixture['users']['foreign_admin'],
+        ]));
+
+        $response->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Tenant/Reports/Ctf')
+            ->where('analytics.scope', 'all_time')
+            ->where('analytics.current_cohort.eligible_learners', 8)
+            ->where('analytics.current_cohort.participants', 4)
+            ->where('analytics.current_cohort.participation_rate', 50)
+            ->where('analytics.historical_totals.learners_solved', 9)
+            ->where('analytics.historical_totals.challenges_solved', 10)
+            ->where('analytics.historical_totals.competitive_points_awarded', 3200)
+            ->where('analytics.solve_rate.attempted_pairs', 6)
+            ->where('analytics.solve_rate.solved_attempted_pairs', 5)
+            ->where('analytics.solve_rate.rate', 83.33)
+            ->where('analytics.average_attempts_to_solve.value', 1.4)
+            ->where('analytics.average_attempts_to_solve.results_included', 5)
+            ->where('analytics.average_attempts_to_solve.results_missing_attempt_evidence', 4)
+            ->where('analytics.average_attempts_to_solve.results_missing_version_provenance', 1)
+            ->missing('analytics.hardest_challenges')
+            ->missing('analytics.category_performance')
+            ->missing('analytics.attempts')
+            ->missing('analytics.learners')
+            ->missing('analytics.emails')
+            ->missing('analytics.candidates')
+            ->missing('analytics.verifiers')
+            ->missing('analytics.hint_usage'));
+
+        $this->actingAs($foreignAdmin)->get(route('tenant.reports.ctf', [
+            'tenant_id' => $fixture['tenantId'],
+        ]))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('analytics.historical_totals.learners_solved', 1)
+            ->where('analytics.historical_totals.challenges_solved', 1)
+            ->where('analytics.historical_totals.competitive_points_awarded', 9999));
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
 test('result identity uniqueness remains unchanged', function () {
     $fixture = seedCtfCompetitiveAnalyticsFixture();
     $owner = DB::connection('pgsql_owner');

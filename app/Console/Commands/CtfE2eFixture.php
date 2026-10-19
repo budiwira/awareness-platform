@@ -67,6 +67,27 @@ class CtfE2eFixture extends Command
             ['email' => 'ctf-second-learner@e2e.local'],
             ['name' => 'CTF E2E Second Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true, 'show_on_leaderboard' => true],
         );
+        $analyticsAdmin = User::updateOrCreate(
+            ['email' => 'ctf-analytics-admin@e2e.local'],
+            ['name' => 'CTF Analytics Admin', 'password' => 'password', 'role' => UserRole::TenantAdmin, 'tenant_id' => $tenant->id, 'is_active' => true],
+        );
+
+        $emptyAnalyticsTenant = Tenant::updateOrCreate(
+            ['slug' => 'ctf-e2e-empty'],
+            ['name' => 'CTF E2E Empty Analytics'],
+        );
+        Subscription::updateOrCreate(
+            ['tenant_id' => $emptyAnalyticsTenant->id],
+            ['package_id' => $package->id, 'kind' => 'standard', 'status' => 'active', 'started_at' => now()],
+        );
+        $emptyAnalyticsAdmin = User::updateOrCreate(
+            ['email' => 'ctf-analytics-empty-admin@e2e.local'],
+            ['name' => 'CTF Empty Analytics Admin', 'password' => 'password', 'role' => UserRole::TenantAdmin, 'tenant_id' => $emptyAnalyticsTenant->id, 'is_active' => true],
+        );
+        User::updateOrCreate(
+            ['email' => 'ctf-analytics-empty-learner@e2e.local'],
+            ['name' => 'CTF Empty Analytics Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $emptyAnalyticsTenant->id, 'is_active' => true, 'show_on_leaderboard' => false],
+        );
 
         $owner = DB::connection('pgsql_owner');
         $existingChallenges = $owner->table('ctf_challenges')
@@ -189,6 +210,19 @@ class CtfE2eFixture extends Command
             'created_at' => $leaderboardSolvedAt,
             'updated_at' => $leaderboardSolvedAt,
         ]);
+        foreach (['incorrect', 'correct'] as $offset => $outcome) {
+            $submittedAt = $leaderboardSolvedAt->copy()->subMinutes(2 - $offset);
+            $owner->table('ctf_attempts')->insert([
+                'tenant_id' => $tenant->id,
+                'user_id' => $learner->id,
+                'challenge_version_id' => $versionId,
+                'outcome' => $outcome,
+                'submitted_at' => $submittedAt,
+                'grading_version' => 'e2e-fixture',
+                'created_at' => $submittedAt,
+                'updated_at' => $submittedAt,
+            ]);
+        }
 
         $noResultLearner = User::create([
             'email' => 'ctf-leaderboard-no-result@e2e.local', 'name' => 'Learner Tanpa Hasil',
@@ -257,6 +291,8 @@ class CtfE2eFixture extends Command
             'leaderboardOptOutEmail' => $optedOutLearner->email,
             'leaderboardForeignName' => $foreignLearner->name,
             'leaderboardForeignPoints' => 424242,
+            'analyticsAdminEmail' => $analyticsAdmin->email,
+            'analyticsEmptyAdminEmail' => $emptyAnalyticsAdmin->email,
         ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
 
         $this->info('CTF E2E fixture ready and repeatable.');

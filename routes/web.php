@@ -23,6 +23,7 @@ use App\Http\Controllers\PlatformReportController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Tenant\BillingController as TenantBillingController;
 use App\Http\Controllers\Tenant\CourseAssignmentController as TenantCourseAssignmentController;
+use App\Http\Controllers\Tenant\CtfAnalyticsController as TenantCtfAnalyticsController;
 use App\Http\Controllers\Tenant\ModuleAssignmentController as TenantAssignmentController;
 use App\Http\Controllers\Tenant\PhishingCampaignController as TenantPhishingController;
 use App\Http\Controllers\Tenant\TrialOnboardingController;
@@ -355,6 +356,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::patch('/course-assignments/{courseAssignment}/cancel', [TenantCourseAssignmentController::class, 'cancel'])->name('course-assignments.cancel');
             Route::get('/reports/export', [TenantReportController::class, 'export'])->name('reports.export');
             Route::get('/reports/users/{user}', [TenantReportController::class, 'showUser'])->name('reports.users.show');
+            Route::get('/reports/ctf', TenantCtfAnalyticsController::class)->name('reports.ctf');
             Route::get('/reports', [TenantReportController::class, 'index'])->name('reports');
 
             // Route TTX

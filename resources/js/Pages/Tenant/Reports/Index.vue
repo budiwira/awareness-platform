@@ -77,6 +77,22 @@ const phishingPath = computed(() => getChartPath(props.trend.phishing_click_tren
             <p class="t-muted">Pantau perkembangan pelatihan, hasil kuis, dan respons simulasi phishing untuk menentukan tindak lanjut yang tepat.</p>
         </div>
 
+        <section class="card mb-8 flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between" aria-labelledby="ctf-analytics-entry-title">
+            <div class="flex items-start gap-4">
+                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl t-brand" style="background: var(--brand-soft)">
+                    <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V9m6 10V5m6 14v-7m4 7H2" /></svg>
+                </span>
+                <div>
+                    <h2 id="ctf-analytics-entry-title" class="font-display text-xl font-semibold t-ink">CTF Analytics</h2>
+                    <p class="mt-1 max-w-2xl text-sm leading-6 t-muted">Tinjau partisipasi, hasil historis, poin kompetitif, dan kelengkapan evidence Security Lab.</p>
+                </div>
+            </div>
+            <Link :href="route('tenant.reports.ctf')" class="btn btn-secondary min-h-11 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)">
+                Buka CTF Analytics
+                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" /></svg>
+            </Link>
+        </section>
+
         <!-- Executive Summary Cards -->
         <div class="grid grid-cols-1 md:grid-cols-5 gap-6 mb-8">
             <div class="card p-6">
