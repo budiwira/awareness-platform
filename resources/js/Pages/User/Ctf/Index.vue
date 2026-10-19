@@ -11,7 +11,13 @@ const difficultyBadge = (difficulty) => ({ beginner: 'success', intermediate: 'w
 <template>
     <Head title="CTF" />
     <AppLayout title="Capture The Flag">
-        <p class="mb-6 text-sm t-muted">Pecahkan tantangan keamanan dan kumpulkan poin. Flag diverifikasi di server.</p>
+        <div class="mb-6 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <p class="text-sm t-muted">Pecahkan tantangan keamanan dan kumpulkan poin. Flag diverifikasi di server.</p>
+            <Link :href="route('user.ctf.leaderboard')" class="btn btn-secondary min-h-11 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)">
+                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4" /></svg>
+                Lihat Security Lab Leaderboard
+            </Link>
+        </div>
         <div class="fade-in grid grid-cols-1 gap-4 md:grid-cols-2">
             <article v-for="challenge in challenges" :key="challenge.id" class="card flex flex-col p-5 sm:p-6">
                 <div class="mb-2 flex items-start justify-between gap-3">

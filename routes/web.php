@@ -38,6 +38,7 @@ use App\Http\Controllers\User\CourseCaseStudyController as UserCourseCaseStudyCo
 use App\Http\Controllers\User\CourseLearningController as UserCourseLearningController;
 use App\Http\Controllers\User\CourseQuizController as UserCourseQuizController;
 use App\Http\Controllers\User\CtfController as UserCtfController;
+use App\Http\Controllers\User\CtfLeaderboardController as UserCtfLeaderboardController;
 use App\Http\Controllers\User\LeaderboardController;
 use App\Http\Controllers\User\ModuleQuizController as UserQuizController;
 use App\Http\Controllers\User\MyScoreController as UserScoreController;
@@ -506,11 +507,14 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
 
             // Route CTF for Users
             Route::get('/ctf', [UserCtfController::class, 'index'])->name('ctf.index');
-            Route::get('/ctf/{challenge}', [UserCtfController::class, 'show'])->name('ctf.show');
+            Route::get('/ctf/leaderboard', UserCtfLeaderboardController::class)->name('ctf.leaderboard');
+            Route::get('/ctf/{challenge}', [UserCtfController::class, 'show'])->whereNumber('challenge')->name('ctf.show');
             Route::post('/ctf/{challenge}/hints/{hint}/reveal', [UserCtfController::class, 'revealHint'])
+                ->whereNumber('challenge')
                 ->whereNumber('hint')
                 ->name('ctf.hints.reveal');
             Route::post('/ctf/{challenge}/submit', [UserCtfController::class, 'submit'])
+                ->whereNumber('challenge')
                 ->name('ctf.submit');
 
             // Route Badges & Leaderboard

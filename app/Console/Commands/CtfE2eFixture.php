@@ -51,7 +51,7 @@ class CtfE2eFixture extends Command
         $package = Package::updateOrCreate(
             ['slug' => 'ctf-e2e'],
             [
-                'name' => 'CTF E2E', 'price_monthly' => 0, 'max_users' => 10,
+                'name' => 'CTF E2E', 'price_monthly' => 0, 'max_users' => 100,
                 'features' => ['ctf'], 'includes_all_modules' => false, 'is_active' => true,
             ],
         );
@@ -61,11 +61,11 @@ class CtfE2eFixture extends Command
         );
         $learner = User::updateOrCreate(
             ['email' => 'ctf-learner@e2e.local'],
-            ['name' => 'CTF E2E Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+            ['name' => 'CTF E2E Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true, 'show_on_leaderboard' => true],
         );
         $secondLearner = User::updateOrCreate(
             ['email' => 'ctf-second-learner@e2e.local'],
-            ['name' => 'CTF E2E Second Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true],
+            ['name' => 'CTF E2E Second Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true, 'show_on_leaderboard' => true],
         );
 
         $owner = DB::connection('pgsql_owner');
@@ -100,6 +100,14 @@ class CtfE2eFixture extends Command
                 $owner->statement('ALTER TABLE ctf_solves ENABLE TRIGGER ctf_solves_immutable');
                 $owner->statement('ALTER TABLE ctf_attempts ENABLE TRIGGER ctf_attempts_immutable');
             }
+        }
+
+        $staleLeaderboardUserIds = $owner->table('users')
+            ->where('email', 'like', 'ctf-leaderboard-%@e2e.local')
+            ->pluck('id');
+        if ($staleLeaderboardUserIds->isNotEmpty()) {
+            $owner->table('user_feature_access')->whereIn('user_id', $staleLeaderboardUserIds)->delete();
+            $owner->table('users')->whereIn('id', $staleLeaderboardUserIds)->delete();
         }
 
         $candidate = 'FLAG{ctf_e2e_authoritative}';
@@ -144,6 +152,93 @@ class CtfE2eFixture extends Command
         ]);
         $owner->table('ctf_challenges')->where('id', $challengeId)->update(['current_published_version_id' => $versionId]);
 
+        $leaderboardSolvedAt = now()->startOfSecond();
+        foreach (range(1, 20) as $rank) {
+            $leaderboardUser = User::create([
+                'email' => "ctf-leaderboard-top-{$rank}@e2e.local",
+                'name' => "Security Learner {$rank}",
+                'password' => 'password',
+                'role' => UserRole::User,
+                'tenant_id' => $tenant->id,
+                'is_active' => true,
+                'show_on_leaderboard' => true,
+            ]);
+            $owner->table('ctf_solves')->insert([
+                'tenant_id' => $tenant->id,
+                'user_id' => $leaderboardUser->id,
+                'challenge_id' => $challengeId,
+                'challenge_version_id' => $versionId,
+                'awarded_points_snapshot' => 1000 - $rank,
+                'grading_version' => 'e2e-fixture',
+                'provenance' => 'authoritative_runtime',
+                'solved_at' => $leaderboardSolvedAt->copy()->subDays(21 - $rank),
+                'created_at' => $leaderboardSolvedAt,
+                'updated_at' => $leaderboardSolvedAt,
+            ]);
+        }
+
+        $owner->table('ctf_solves')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $learner->id,
+            'challenge_id' => $challengeId,
+            'challenge_version_id' => $versionId,
+            'awarded_points_snapshot' => 5,
+            'grading_version' => 'e2e-fixture',
+            'provenance' => 'authoritative_runtime',
+            'solved_at' => $leaderboardSolvedAt,
+            'created_at' => $leaderboardSolvedAt,
+            'updated_at' => $leaderboardSolvedAt,
+        ]);
+
+        $noResultLearner = User::create([
+            'email' => 'ctf-leaderboard-no-result@e2e.local', 'name' => 'Learner Tanpa Hasil',
+            'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id,
+            'is_active' => true, 'show_on_leaderboard' => true,
+        ]);
+        $optedOutLearner = User::create([
+            'email' => 'ctf-leaderboard-opt-out@e2e.local', 'name' => 'Learner Privat',
+            'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id,
+            'is_active' => true, 'show_on_leaderboard' => false,
+        ]);
+        $owner->table('ctf_solves')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $optedOutLearner->id,
+            'challenge_id' => $challengeId,
+            'challenge_version_id' => $versionId,
+            'awarded_points_snapshot' => 9999,
+            'grading_version' => 'e2e-fixture',
+            'provenance' => 'authoritative_runtime',
+            'solved_at' => $leaderboardSolvedAt,
+            'created_at' => $leaderboardSolvedAt,
+            'updated_at' => $leaderboardSolvedAt,
+        ]);
+
+        $foreignTenant = Tenant::updateOrCreate(
+            ['slug' => 'ctf-e2e-foreign'],
+            ['name' => 'CTF E2E Foreign Organization'],
+        );
+        Subscription::updateOrCreate(
+            ['tenant_id' => $foreignTenant->id],
+            ['package_id' => $package->id, 'kind' => 'standard', 'status' => 'active', 'started_at' => now()],
+        );
+        $foreignLearner = User::create([
+            'email' => 'ctf-leaderboard-foreign@e2e.local', 'name' => 'Foreign Tenant Champion',
+            'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $foreignTenant->id,
+            'is_active' => true, 'show_on_leaderboard' => true,
+        ]);
+        $owner->table('ctf_solves')->insert([
+            'tenant_id' => $foreignTenant->id,
+            'user_id' => $foreignLearner->id,
+            'challenge_id' => $challengeId,
+            'challenge_version_id' => $versionId,
+            'awarded_points_snapshot' => 424242,
+            'grading_version' => 'e2e-fixture',
+            'provenance' => 'authoritative_runtime',
+            'solved_at' => $leaderboardSolvedAt,
+            'created_at' => $leaderboardSolvedAt,
+            'updated_at' => $leaderboardSolvedAt,
+        ]);
+
         $directory = base_path('tests/e2e/.fixtures');
         if (! is_dir($directory)) {
             mkdir($directory, 0755, true);
@@ -157,6 +252,11 @@ class CtfE2eFixture extends Command
             'versionId' => $versionId,
             'candidate' => $candidate,
             'points' => 240,
+            'leaderboardOutsideEmail' => $learner->email,
+            'leaderboardNoResultEmail' => $noResultLearner->email,
+            'leaderboardOptOutEmail' => $optedOutLearner->email,
+            'leaderboardForeignName' => $foreignLearner->name,
+            'leaderboardForeignPoints' => 424242,
         ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
 
         $this->info('CTF E2E fixture ready and repeatable.');

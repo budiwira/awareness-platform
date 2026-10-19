@@ -2,12 +2,14 @@
 
 use App\Enums\UserRole;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\CtfCompetitionProjection;
 use App\Services\Reporting\CtfTenantAnalyticsService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 
 /** @return array<string, mixed> */
 function seedCtfCompetitiveAnalyticsFixture(): array
@@ -408,6 +410,150 @@ test('result identity uniqueness remains unchanged', function () {
             'awarded_points_snapshot' => 999, 'grading_version' => 'forged', 'provenance' => 'test',
             'solved_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]))->toThrow(QueryException::class);
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('learner CTF leaderboard route is static, role protected, and preserves runtime access rules', function () {
+    expect(route('user.ctf.leaderboard'))->toEndWith('/me/ctf/leaderboard');
+    $this->get(route('user.ctf.leaderboard'))->assertRedirect(route('login'));
+
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+    $owner = DB::connection('pgsql_owner');
+
+    try {
+        $platformAdminId = $owner->table('users')->insertGetId([
+            'tenant_id' => null, 'name' => 'Platform admin', 'email' => 'platform-'.uniqid().'@test.local',
+            'email_verified_at' => now(), 'password' => Hash::make('password'),
+            'role' => UserRole::SuperAdmin->value, 'is_active' => true,
+            'show_on_leaderboard' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $fixture['users']['platform_admin'] = $platformAdminId;
+
+        $admin = User::on('pgsql_owner')->findOrFail($fixture['users']['admin']);
+        $platformAdmin = User::on('pgsql_owner')->findOrFail($platformAdminId);
+        $inactive = User::on('pgsql_owner')->findOrFail($fixture['users']['inactive']);
+        $denied = User::on('pgsql_owner')->findOrFail($fixture['users']['denied']);
+        $learner = User::on('pgsql_owner')->findOrFail($fixture['users']['learner_a']);
+
+        $this->actingAs($admin)->get(route('user.ctf.leaderboard'))->assertForbidden();
+        $this->actingAs($platformAdmin)->get(route('user.ctf.leaderboard'))->assertForbidden();
+        $this->actingAs($inactive)->get(route('user.ctf.leaderboard'))->assertForbidden();
+        $this->actingAs($denied)->get(route('user.ctf.leaderboard'))
+            ->assertForbidden()
+            ->assertInertia(fn (Assert $page) => $page->component('Shared/FeatureLocked'));
+
+        $this->actingAs($learner)->get('/me/ctf/leaderboard')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('User/Ctf/Leaderboard'));
+        $this->actingAs($learner)->get('/me/ctf/not-a-challenge')->assertNotFound();
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('learner leaderboard exposes only safe competitive snapshot fields and ignores client steering', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+
+    try {
+        $learner = User::on('pgsql_owner')->findOrFail($fixture['users']['learner_a']);
+        $response = $this->actingAs($learner)->get(route('user.ctf.leaderboard', [
+            'user_id' => $fixture['users']['foreign_learner'],
+            'rank' => 1,
+            'points' => 999999,
+        ]));
+
+        $response->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('User/Ctf/Leaderboard')
+            ->where('optedOut', false)
+            ->where('own.user_id', $fixture['users']['learner_a'])
+            ->where('own.total_points', 200)
+            ->where('own.challenges_solved', 2)
+            ->where('own.rank', 2)
+            ->missing('own.email')
+            ->missing('own.tenant_id')
+            ->missing('own.attempts')
+            ->missing('own.awareness_score')
+            ->has('entries', 6, fn (Assert $entry) => $entry
+                ->hasAll(['user_id', 'display_name', 'total_points', 'challenges_solved', 'last_solved_at', 'rank'])
+                ->missing('email')
+                ->missing('tenant_id')
+                ->missing('avatar_path')
+                ->missing('attempts')
+                ->missing('candidate')
+                ->missing('verifier')
+                ->missing('awareness_score')
+                ->etc())
+        );
+
+        $payload = $response->viewData('page')['props'];
+        expect(collect($payload['entries'])->pluck('user_id')->all())
+            ->not->toContain($fixture['users']['foreign_learner'])
+            ->and(collect($payload['entries'])->sum('total_points'))->toBe(1300);
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('learner leaderboard distinguishes unranked and opted out privacy states', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+
+    try {
+        $noResult = User::on('pgsql_owner')->findOrFail($fixture['users']['no_result']);
+        $optedOut = User::on('pgsql_owner')->findOrFail($fixture['users']['opted_out']);
+
+        $this->actingAs($noResult)->get(route('user.ctf.leaderboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('optedOut', false)
+                ->where('own', null)
+                ->where('totalParticipants', 6));
+
+        $this->actingAs($optedOut)->get(route('user.ctf.leaderboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('optedOut', true)
+                ->where('own', null)
+                ->where('totalParticipants', 6));
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('learner outside Top 20 receives one separate own rank without duplication', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+    $owner = DB::connection('pgsql_owner');
+
+    try {
+        foreach (range(1, 20) as $number) {
+            $userId = $owner->table('users')->insertGetId([
+                'tenant_id' => $fixture['tenantId'], 'name' => "Top learner {$number}",
+                'email' => "top-{$number}-".uniqid().'@test.local', 'email_verified_at' => now(),
+                'password' => Hash::make('password'), 'role' => UserRole::User->value,
+                'is_active' => true, 'show_on_leaderboard' => true,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $fixture['users']["top_{$number}"] = $userId;
+            $fixture['resultIds'][] = $owner->table('ctf_solves')->insertGetId([
+                'tenant_id' => $fixture['tenantId'], 'user_id' => $userId,
+                'challenge_id' => $fixture['challenges'][9], 'challenge_version_id' => $fixture['versions'][9],
+                'awarded_points_snapshot' => 1000 + $number, 'grading_version' => 'test',
+                'provenance' => 'authoritative_runtime', 'solved_at' => now()->subMinutes($number),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $learner = User::on('pgsql_owner')->findOrFail($fixture['users']['learner_b']);
+        $response = $this->actingAs($learner)->get(route('user.ctf.leaderboard'))->assertOk();
+        $payload = $response->viewData('page')['props'];
+
+        expect($payload['entries'])->toHaveCount(20)
+            ->and($payload['own']['user_id'])->toBe($fixture['users']['learner_b'])
+            ->and($payload['own']['rank'])->toBeGreaterThan(20)
+            ->and(collect($payload['entries'])->pluck('user_id')->all())
+            ->not->toContain($fixture['users']['learner_b'])
+            ->and($payload['totalParticipants'])->toBe(26);
     } finally {
         cleanupCtfCompetitiveAnalyticsFixture($fixture);
     }
