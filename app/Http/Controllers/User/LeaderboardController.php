@@ -5,14 +5,15 @@ namespace App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Scoring\AwarenessScore;
+use App\Support\Scoring\CtfAwarenessProjection;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class LeaderboardController extends Controller
 {
     public function __construct(
-        private AwarenessScore $awarenessScore
+        private AwarenessScore $awarenessScore,
+        private CtfAwarenessProjection $ctfAwarenessProjection
     ) {}
 
     public function index(Request $request)
@@ -29,25 +30,25 @@ class LeaderboardController extends Controller
                 'moduleAssignments',
                 'quizAttempts',
                 'caseParticipations',
-                'ctfSolves',
                 'ttxScores',
                 'phishingTargets',
             ])
             ->get();
 
         // Hoist queries yang tidak tergantung per-user keluar dari loop
-        $totalCtfPoints = DB::table('ctf_challenges')
-            ->where('is_active', true)
-            ->sum('points');
+        $totalCtfAwarenessWeight = $this->ctfAwarenessProjection->eligibleWeight();
+        $ctfContributions = $this->ctfAwarenessProjection
+            ->contributionsForUsers($tenant->id, $users->pluck('id'))
+            ->groupBy('user_id');
         $subscription = $tenant->currentSubscription();
         $entitledFeatures = $subscription?->package?->features;
 
         // Hitung awareness score untuk setiap user
-        $leaderboard = $users->map(function (User $u) use ($totalCtfPoints, $entitledFeatures) {
+        $leaderboard = $users->map(function (User $u) use ($totalCtfAwarenessWeight, $ctfContributions, $entitledFeatures) {
             $assignments = $u->moduleAssignments;
             $quizAttempts = $u->quizAttempts;
             $caseParticipations = $u->caseParticipations;
-            $ctfSolves = $u->ctfSolves;
+            $userCtfContributions = $ctfContributions->get($u->id, collect());
             $ttxScores = $u->ttxScores;
             $phishingTargets = $u->phishingTargets;
 
@@ -55,9 +56,9 @@ class LeaderboardController extends Controller
                 $assignments,
                 $quizAttempts,
                 $caseParticipations,
-                $ctfSolves,
+                $userCtfContributions,
                 $ttxScores,
-                $totalCtfPoints,
+                $totalCtfAwarenessWeight,
                 $entitledFeatures,
                 $phishingTargets
             );

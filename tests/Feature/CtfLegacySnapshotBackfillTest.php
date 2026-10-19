@@ -2,7 +2,6 @@
 
 use App\Enums\UserRole;
 use App\Services\CtfLegacyVerifierRekeyService;
-use App\Support\Scoring\AwarenessScore;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -108,10 +107,6 @@ test('legacy snapshot backfill maps states links Results preserves points and is
     $fixture = seedCtfLegacyBackfillFixture();
     $owner = DB::connection('pgsql_owner');
     $beforeResults = $owner->table('ctf_solves')->whereIn('id', $fixture['resultIds'])->orderBy('id')->get();
-    $beforeCtfScore = (new AwarenessScore)->compute(
-        collect(), collect(), collect(), $beforeResults, collect(),
-        (int) $owner->table('ctf_challenges')->whereIn('id', $fixture['challengeIds'])->where('is_active', true)->sum('points'),
-    );
 
     try {
         runCtfLegacySnapshotBackfill();
@@ -143,12 +138,6 @@ test('legacy snapshot backfill maps states links Results preserves points and is
             ->and($afterResults->pluck('awarded_points_snapshot')->all())->toBe($beforeResults->pluck('awarded_points_snapshot')->all())
             ->and($afterResults->every(fn (object $result): bool => $result->challenge_version_id !== null))->toBeTrue()
             ->and($afterResults->pluck('provenance')->unique()->all())->toBe(['legacy_snapshot_unknown_definition']);
-
-        $afterCtfScore = (new AwarenessScore)->compute(
-            collect(), collect(), collect(), $afterResults, collect(),
-            (int) $owner->table('ctf_challenges')->whereIn('id', $fixture['challengeIds'])->where('is_active', true)->sum('points'),
-        );
-        expect($afterCtfScore)->toBe($beforeCtfScore);
 
         expect(fn () => $owner->table('ctf_challenges')->where('id', $fixture['challengeIds'][0])->delete())->toThrow(QueryException::class)
             ->and(fn () => $owner->table('ctf_challenge_versions')->where('id', $published->id)->delete())->toThrow(QueryException::class)

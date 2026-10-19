@@ -47,8 +47,6 @@ use App\Http\Middleware\EnsureTrialEmailIsVerified;
 use App\Http\Middleware\EnsureTrialOnboardingIsComplete;
 use App\Models\CaseParticipation;
 use App\Models\CourseAssignment;
-use App\Models\CtfChallenge;
-use App\Models\CtfSolve;
 use App\Models\ModuleAssignment;
 use App\Models\PhishingCampaign;
 use App\Models\PhishingTarget;
@@ -58,6 +56,7 @@ use App\Models\TtxScore;
 use App\Models\User;
 use App\Services\TenantEntitlement;
 use App\Support\Scoring\AwarenessScore;
+use App\Support\Scoring\CtfAwarenessProjection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -243,12 +242,13 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                 $users = User::where('tenant_id', $tenantId)->get();
                 $assignments = ModuleAssignment::where('tenant_id', $tenantId)->get();
                 $attempts = QuizAttempt::where('tenant_id', $tenantId)->whereNull('course_assignment_id')->get();
-                $totalCtfPoints = (int) CtfChallenge::where('is_active', true)->sum('points');
+                $ctfProjection = app(CtfAwarenessProjection::class);
+                $totalCtfAwarenessWeight = $ctfProjection->eligibleWeight();
 
                 $gAssign = $assignments->groupBy('user_id');
                 $gQuiz = $attempts->groupBy('user_id');
                 $gCase = CaseParticipation::where('tenant_id', $tenantId)->get()->groupBy('user_id');
-                $gSolve = CtfSolve::where('tenant_id', $tenantId)->get()->groupBy('user_id');
+                $gCtfContribution = $ctfProjection->contributionsForUsers($tenantId, $users->pluck('id'))->groupBy('user_id');
                 $gTtx = TtxScore::where('tenant_id', $tenantId)->get()->groupBy('user_id');
                 $gPhishing = PhishingTarget::whereHas('campaign', function ($q) use ($tenantId) {
                     $q->where('tenant_id', $tenantId);
@@ -258,14 +258,14 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                 $entitlement = $request->user()->tenant ? app(TenantEntitlement::class)->getEntitledFeatures($request->user()->tenant) : null;
 
                 // Hitung awareness score per user
-                $scores = $users->map(function ($u) use ($scorer, $gAssign, $gQuiz, $gCase, $gSolve, $gTtx, $gPhishing, $totalCtfPoints, $entitlement) {
+                $scores = $users->map(function ($u) use ($scorer, $gAssign, $gQuiz, $gCase, $gCtfContribution, $gTtx, $gPhishing, $totalCtfAwarenessWeight, $entitlement) {
                     $awareness = $scorer->compute(
                         $gAssign->get($u->id, collect()),
                         $gQuiz->get($u->id, collect()),
                         $gCase->get($u->id, collect()),
-                        $gSolve->get($u->id, collect()),
+                        $gCtfContribution->get($u->id, collect()),
                         $gTtx->get($u->id, collect()),
-                        $totalCtfPoints,
+                        $totalCtfAwarenessWeight,
                         $entitlement,
                         $gPhishing->get($u->id, collect())
                     );
@@ -435,13 +435,14 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                 $assignments = ModuleAssignment::where('user_id', $user->id)->get();
                 $attempts = QuizAttempt::where('user_id', $user->id)->whereNull('course_assignment_id')->get();
                 $cases = CaseParticipation::where('user_id', $user->id)->get();
-                $solves = CtfSolve::where('user_id', $user->id)->get();
+                $ctfProjection = app(CtfAwarenessProjection::class);
+                $ctfContributions = $ctfProjection->contributionsForUser($user->tenant_id, $user->id);
                 $ttx = TtxScore::where('user_id', $user->id)->get();
                 $phishingTargets = PhishingTarget::where('user_id', $user->id)->get();
-                $totalCtfPoints = (int) CtfChallenge::where('is_active', true)->sum('points');
+                $totalCtfAwarenessWeight = $ctfProjection->eligibleWeight();
 
                 $score = (new AwarenessScore)->compute(
-                    $assignments, $attempts, $cases, $solves, $ttx, $totalCtfPoints, null, $phishingTargets
+                    $assignments, $attempts, $cases, $ctfContributions, $ttx, $totalCtfAwarenessWeight, null, $phishingTargets
                 );
 
                 $pending = $assignments->where('status', 'assigned')->count();

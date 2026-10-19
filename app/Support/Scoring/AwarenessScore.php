@@ -34,16 +34,16 @@ class AwarenessScore
         Collection $assignments,
         Collection $quizAttempts,
         Collection $caseParticipations,
-        Collection $ctfSolves,
+        Collection $ctfAwarenessContributions,
         Collection $ttxScores,
-        int $totalCtfPoints = 0,
+        int $totalCtfAwarenessWeight = 0,
         ?array $entitledFeatures = null,
         ?Collection $phishingTargets = null
     ): array {
         $completion = $this->completion($assignments);
         $quiz = $this->quizPerformance($quizAttempts);
         $case = $this->casePerformance($caseParticipations);
-        $ctf = $this->ctfEngagement($ctfSolves, $totalCtfPoints);
+        $ctf = $this->ctfEngagement($ctfAwarenessContributions, $totalCtfAwarenessWeight);
         $ttx = $this->ttxPerformance($ttxScores);
         $phishingAwareness = $this->phishingAwareness($phishingTargets ?? collect());
 
@@ -163,15 +163,15 @@ class AwarenessScore
         return $scored->avg('score');
     }
 
-    private function ctfEngagement(Collection $ctfSolves, int $totalCtfPoints): float
+    private function ctfEngagement(Collection $ctfAwarenessContributions, int $totalCtfAwarenessWeight): float
     {
-        if ($totalCtfPoints <= 0) {
+        if ($totalCtfAwarenessWeight <= 0) {
             return 0;
         }
 
-        $earned = $ctfSolves->sum('points');
+        $earned = $ctfAwarenessContributions->sum('awareness_score_weight');
 
-        return min(100, ($earned / $totalCtfPoints) * 100);
+        return min(100, ($earned / $totalCtfAwarenessWeight) * 100);
     }
 
     private function ttxPerformance(Collection $ttxScores): float

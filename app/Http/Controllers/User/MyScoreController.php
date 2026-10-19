@@ -4,19 +4,22 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\CaseParticipation;
-use App\Models\CtfChallenge;
-use App\Models\CtfSolve;
 use App\Models\ModuleAssignment;
 use App\Models\PhishingTarget;
 use App\Models\QuizAttempt;
 use App\Models\TtxScore;
 use App\Services\TenantEntitlement;
 use App\Support\Scoring\AwarenessScore;
+use App\Support\Scoring\CtfAwarenessProjection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class MyScoreController extends Controller
 {
+    public function __construct(
+        private CtfAwarenessProjection $ctfAwarenessProjection
+    ) {}
+
     public function index(Request $request)
     {
         $userId = $request->user()->id;
@@ -28,15 +31,18 @@ class MyScoreController extends Controller
             ->where('user_id', $userId)->whereNull('course_assignment_id')->orderBy('created_at', 'desc')->get();
 
         $cases = CaseParticipation::where('user_id', $userId)->get();
-        $solves = CtfSolve::where('user_id', $userId)->get();
+        $ctfContributions = $this->ctfAwarenessProjection->contributionsForUser(
+            $request->user()->tenant_id,
+            $userId
+        );
         $ttx = TtxScore::where('user_id', $userId)->get();
         $phishingTargets = PhishingTarget::where('user_id', $userId)->get();
 
-        $totalCtfPoints = (int) CtfChallenge::where('is_active', true)->sum('points');
+        $totalCtfAwarenessWeight = $this->ctfAwarenessProjection->eligibleWeight();
         $tenant = $request->user()->tenant;
         $entitlement = $tenant ? app(TenantEntitlement::class)->getEntitledFeatures($tenant) : null;
 
-        $score = (new AwarenessScore)->compute($assignments, $attempts, $cases, $solves, $ttx, $totalCtfPoints, $entitlement, $phishingTargets);
+        $score = (new AwarenessScore)->compute($assignments, $attempts, $cases, $ctfContributions, $ttx, $totalCtfAwarenessWeight, $entitlement, $phishingTargets);
 
         $stats = [
             'assigned' => $assignments->count(),

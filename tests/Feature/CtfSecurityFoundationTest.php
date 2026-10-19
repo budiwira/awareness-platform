@@ -132,8 +132,11 @@ test('CTF database roles enforce least privilege boundaries', function () {
         expectCtfFoundationDenied($app, 'DELETE FROM ctf_solves WHERE id = ?', [$fixture['resultId']]);
         expectCtfFoundationDenied($app, 'UPDATE ctf_attempts SET outcome = ? WHERE id = ?', ['correct', $fixture['attemptId']]);
         expectCtfFoundationDenied($app, 'DELETE FROM ctf_attempts WHERE id = ?', [$fixture['attemptId']]);
+        expectCtfFoundationDenied($authoring, 'UPDATE ctf_challenges SET awareness_score_weight = ? WHERE id = ?', [999, $fixture['challengeId']]);
+        expectCtfFoundationDenied($authoring, 'UPDATE ctf_challenges SET awareness_score_enabled = ? WHERE id = ?', [false, $fixture['challengeId']]);
 
         $authoring->beginTransaction();
+        expect($authoring->exec("UPDATE ctf_challenges SET points = 125 WHERE id = {$fixture['challengeId']}"))->toBe(1);
         expect($authoring->exec("UPDATE ctf_challenge_versions SET title = 'Draft updated' WHERE id = {$fixture['draftVersionId']}"))->toBe(1);
         $authoring->rollBack();
         expectCtfFoundationDenied($authoring, 'UPDATE ctf_challenge_versions SET title = ? WHERE id = ?', ['Published changed', $fixture['publishedVersionId']]);

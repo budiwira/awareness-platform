@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\CaseParticipation;
-use App\Models\CtfSolve;
 use App\Models\ModuleAssignment;
 use App\Models\QuizAttempt;
 use App\Models\TtxScore;
@@ -22,9 +21,9 @@ function makeCase(int $score): CaseParticipation
     return new CaseParticipation(['score' => $score, 'status' => 'completed']);
 }
 
-function makeSolve(int $points): CtfSolve
+function makeCtfContribution(int $awarenessScoreWeight): object
 {
-    return new CtfSolve(['points' => $points]);
+    return (object) ['awareness_score_weight' => $awarenessScoreWeight];
 }
 
 function makeTtxScore(int $score): TtxScore
@@ -42,7 +41,7 @@ test('perfect user scores 100 across all 6 signals with full entitlements', func
         collect([makeAssignment('completed')]),
         collect([makeQuizAttempt(1, 100)]),
         collect([makeCase(100)]),
-        collect([makeSolve(200)]),
+        collect([makeCtfContribution(200)]),
         collect([makeTtxScore(100)]),
         200,
         ['training', 'case_studies', 'ctf', 'ttx', 'phishing', 'reports_export'],
@@ -64,7 +63,7 @@ test('weighted computation across 6 signals is correct with full entitlements', 
         collect([makeAssignment('completed'), makeAssignment('assigned')]),
         collect([makeQuizAttempt(1, 80), makeQuizAttempt(2, 60)]),
         collect([makeCase(100)]),
-        collect([makeSolve(100)]),
+        collect([makeCtfContribution(100)]),
         collect([makeTtxScore(90)]),
         200,
         ['training', 'case_studies', 'ctf', 'ttx', 'phishing'],
@@ -83,7 +82,7 @@ test('weighted computation across 6 signals is correct with full entitlements', 
 test('ctf engagement capped at 100', function () {
     $score = (new AwarenessScore)->compute(
         collect(), collect(), collect(),
-        collect([makeSolve(500)]),
+        collect([makeCtfContribution(500)]),
         collect(),
         200,
         null,
@@ -91,6 +90,34 @@ test('ctf engagement capped at 100', function () {
     );
 
     expect($score['breakdown'][3]['score'])->toBe(100);
+});
+
+test('ctf readiness uses stable awareness weights instead of competitive points', function () {
+    $score = (new AwarenessScore)->compute(
+        collect(), collect(), collect(),
+        collect([makeCtfContribution(100)]),
+        collect(),
+        300,
+        ['ctf'],
+        collect()
+    );
+
+    expect($score['breakdown'][3]['score'])->toBe(33)
+        ->and($score['overall'])->toBe(33);
+});
+
+test('ctf readiness is zero when no challenge is currently eligible', function () {
+    $score = (new AwarenessScore)->compute(
+        collect(), collect(), collect(),
+        collect([makeCtfContribution(100)]),
+        collect(),
+        0,
+        ['ctf'],
+        collect()
+    );
+
+    expect($score['breakdown'][3]['score'])->toBe(0)
+        ->and($score['overall'])->toBe(0);
 });
 
 test('breakdown is explainable with weights for full entitlements', function () {
@@ -115,7 +142,7 @@ test('renormalisasi untuk Package terbatas tanpa ctf dan case', function () {
         collect([makeAssignment('completed')]),
         collect([makeQuizAttempt(1, 80)]),
         collect([makeCase(100)]), // akan di-ignore karena tidak ter-entitle
-        collect([makeSolve(100)]), // akan di-ignore
+        collect([makeCtfContribution(100)]), // akan di-ignore
         collect([makeTtxScore(80)]),
         200,
         ['training', 'ttx'], // Starter: tanpa ctf, case_studies, phishing
@@ -134,7 +161,7 @@ test('renormalisasi untuk Package training only', function () {
         collect([makeAssignment('completed')]),
         collect([makeQuizAttempt(1, 90)]),
         collect([makeCase(100)]),
-        collect([makeSolve(100)]),
+        collect([makeCtfContribution(100)]),
         collect([makeTtxScore(90)]),
         200,
         ['training'],
