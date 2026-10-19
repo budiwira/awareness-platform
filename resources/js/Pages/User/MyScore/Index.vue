@@ -32,10 +32,10 @@ const progressBarColor = (score) => {
                     Awareness Score adalah ukuran kompetensi keamanan siber Anda yang dihitung dari berbagai aktivitas training: penyelesaian modul, skor quiz, partisipasi case study, dan performa CTF.
                 </p>
                 <div class="flex gap-2">
-                    <span class="badge" style="background: var(--brand-soft); color: var(--brand-strong);">
+                    <span class="badge" style="background: var(--brand-soft); color: var(--brand-contrast);">
                         {{ passedQuizCount }} quiz lulus
                     </span>
-                    <span class="badge" style="background: var(--brand-soft); color: var(--brand-strong);">
+                    <span class="badge" style="background: var(--brand-soft); color: var(--brand-contrast);">
                         {{ participationCount }} modul selesai
                     </span>
                 </div>
