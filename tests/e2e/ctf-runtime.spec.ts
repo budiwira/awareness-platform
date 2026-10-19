@@ -36,19 +36,40 @@ test('canonical HMAC learner journey reconciles incorrect, solved, refresh, acce
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
 
+  await page.getByRole('article').filter({ hasText: 'CTF Authoritative E2E' }).getByRole('link', { name: 'Buka challenge' }).click();
+  await expect(page).toHaveURL(new RegExp(`/me/ctf/${fixture.challengeId}$`));
+  await expect(page.getByRole('heading', { name: 'Hint' })).toBeVisible();
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await expect(page.getByText('Periksa sumber dan konteks challenge.')).toHaveCount(0);
+  await expect(page.getByText('Bandingkan pola input dengan format flag.')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Buka hint' }).click();
+  await expect(page.getByText('Periksa sumber dan konteks challenge.')).toBeVisible();
+  await expect(page.getByText('Buka hint sebelumnya terlebih dahulu.')).toHaveCount(0);
+
   const input = page.getByPlaceholder('FLAG{...}');
   await input.fill('FLAG{incorrect_e2e}');
-  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await page.getByRole('button', { name: 'Kirim flag', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Flag salah');
   await expect(input).toHaveAttribute('aria-invalid', 'true');
 
+  await page.getByRole('button', { name: 'Buka hint' }).click();
+  await expect(page.getByText('Bandingkan pola input dengan format flag.')).toBeVisible();
+
   await input.fill(fixture.candidate);
-  await page.getByRole('button', { name: 'Submit', exact: true }).click();
-  await expect(page.getByText(new RegExp(`Selesai.*\\+${fixture.points} poin`))).toBeVisible();
+  await page.getByRole('button', { name: 'Kirim flag', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Challenge selesai' })).toBeVisible();
+  await expect(page.getByText(`${fixture.points} poin`, { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Review pembelajaran' })).toBeVisible();
+  await expect(page.getByText('Flag yang benar diverifikasi oleh server.')).toBeVisible();
   await expect(page.getByPlaceholder('FLAG{...}')).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByText(new RegExp(`Selesai.*\\+${fixture.points} poin`))).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Challenge selesai' })).toBeVisible();
+  await expect(page.getByText('Flag yang benar diverifikasi oleh server.')).toBeVisible();
   await expect(page.getByPlaceholder('FLAG{...}')).toHaveCount(0);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });

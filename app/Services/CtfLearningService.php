@@ -31,6 +31,24 @@ class CtfLearningService
     }
 
     /** @return array<string, mixed> */
+    public function challengeProjection(User $actor, int $challengeId): array
+    {
+        if (! $this->canUseCtf($actor)) {
+            return ['status' => 'access_denied'];
+        }
+
+        return DB::transaction(function (ConnectionInterface $db) use ($actor, $challengeId): array {
+            $this->setActorContext($db, $actor);
+            $result = $db->selectOne(
+                'SELECT public.ctf_learner_challenge_projection(?) AS payload',
+                [$challengeId],
+            );
+
+            return $this->decodePayload($result?->payload);
+        });
+    }
+
+    /** @return array<string, mixed> */
     public function postSolveReview(User $actor, int $challengeId): array
     {
         if (! $this->canUseCtf($actor)) {

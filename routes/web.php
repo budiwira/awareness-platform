@@ -506,6 +506,10 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
 
             // Route CTF for Users
             Route::get('/ctf', [UserCtfController::class, 'index'])->name('ctf.index');
+            Route::get('/ctf/{challenge}', [UserCtfController::class, 'show'])->name('ctf.show');
+            Route::post('/ctf/{challenge}/hints/{hint}/reveal', [UserCtfController::class, 'revealHint'])
+                ->whereNumber('hint')
+                ->name('ctf.hints.reveal');
             Route::post('/ctf/{challenge}/submit', [UserCtfController::class, 'submit'])
                 ->name('ctf.submit');
 

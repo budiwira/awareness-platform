@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\CtfLearningService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Process\Process;
 
 $GLOBALS['ctf_flagship_learning_fixtures'] = [];
@@ -597,4 +598,125 @@ test('post-solve review resolves exact Result version including archived history
         ->and($missingReview)->not->toHaveKeys([
             'solution_explanation_html', 'security_concept_html', 'common_mistakes_html', 'remediation_html',
         ]);
+});
+
+test('learner projection omits locked bodies and persists only authoritative unlocked content', function () {
+    $fixture = makeCtfFlagshipLearningFixture();
+    $service = app(CtfLearningService::class);
+
+    $locked = $service->challengeProjection($fixture['learner'], $fixture['challenge']->id);
+    expect($locked['status'])->toBe('available')
+        ->and($locked['challenge_version_id'])->toBe($fixture['publishedVersionId'])
+        ->and($locked['attempt_count'])->toBe(0)
+        ->and($locked['incorrect_attempt_count'])->toBe(0)
+        ->and($locked['hints'][0]['availability'])->toBe('available')
+        ->and($locked['hints'][0])->not->toHaveKey('body_html')
+        ->and($locked['hints'][1]['availability'])->toBe('sequence_locked')
+        ->and($locked['hints'][1])->not->toHaveKey('body_html');
+
+    expect($service->revealHint($fixture['learner'], $fixture['challenge']->id, $fixture['publishedVersionId'], $fixture['hintIds'][1])['status'])->toBe('revealed');
+    $reloaded = $service->challengeProjection($fixture['learner'], $fixture['challenge']->id);
+    expect($reloaded['hints'][0]['unlocked'])->toBeTrue()
+        ->and($reloaded['hints'][0]['body_html'])->toBe('<p>Periksa pengirim.</p>')
+        ->and($reloaded['hints'][1]['availability'])->toBe('threshold_locked')
+        ->and($reloaded['hints'][1])->not->toHaveKey('body_html');
+});
+
+test('learner projection follows Result version after replacement and archive', function () {
+    $fixture = makeCtfFlagshipLearningFixture();
+    $owner = DB::connection('pgsql_owner');
+    $service = app(CtfLearningService::class);
+    $owner->table('ctf_solves')->insert([
+        'tenant_id' => $fixture['tenant']->id, 'user_id' => $fixture['learner']->id,
+        'challenge_id' => $fixture['challenge']->id, 'challenge_version_id' => $fixture['publishedVersionId'],
+        'awarded_points_snapshot' => 111, 'grading_version' => 'test', 'provenance' => 'authoritative_runtime',
+        'solved_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $owner->table('ctf_challenges')->where('id', $fixture['challenge']->id)->update([
+        'lifecycle_state' => 'archived', 'status' => 'archived', 'is_active' => false, 'current_published_version_id' => null,
+    ]);
+
+    $projection = $service->challengeProjection($fixture['learner'], $fixture['challenge']->id);
+    expect($projection['status'])->toBe('available')
+        ->and($projection['solved'])->toBeTrue()
+        ->and($projection['challenge_version_id'])->toBe($fixture['publishedVersionId'])
+        ->and($projection['awarded_points_snapshot'])->toBe(111)
+        ->and($service->challengeProjection($fixture['otherLearner'], $fixture['challenge']->id)['status'])->toBe('unavailable');
+});
+
+test('projection function is read only least privilege and rejects untrusted contexts', function () {
+    $fixture = makeCtfFlagshipLearningFixture();
+    $owner = DB::connection('pgsql_owner');
+    $app = ctfFlagshipPdo('pgsql');
+    $authoring = ctfFlagshipPdo('pgsql_ctf_authoring');
+    $grader = ctfFlagshipPdo('pgsql_ctf_grader');
+    setCtfFlagshipContext($app, $fixture['tenant']->id, $fixture['learner']->id);
+
+    expectCtfFlagshipDenied($app, 'SELECT * FROM ctf_challenge_version_hints');
+    expectCtfFlagshipDenied($app, 'SELECT * FROM ctf_hint_unlocks');
+    expectCtfFlagshipDenied($app, 'SELECT * FROM ctf_attempts');
+    expectCtfFlagshipDenied($app, 'INSERT INTO ctf_hint_unlocks (tenant_id,user_id,challenge_id,challenge_version_id,hint_id,unlocked_at,created_at) VALUES (?,?,?,?,?,now(),now())', [
+        $fixture['tenant']->id, $fixture['learner']->id, $fixture['challenge']->id, $fixture['publishedVersionId'], $fixture['hintIds'][1],
+    ]);
+    expectCtfFlagshipDenied($authoring, 'SELECT public.ctf_learner_challenge_projection(?)', [$fixture['challenge']->id]);
+    expectCtfFlagshipDenied($grader, 'SELECT public.ctf_learner_challenge_projection(?)', [$fixture['challenge']->id]);
+
+    $function = $owner->selectOne(<<<'SQL'
+        SELECT procedure.prosecdef, procedure.provolatile, procedure.proconfig,
+               pg_get_functiondef(procedure.oid) AS definition,
+               has_function_privilege('awareness_app', procedure.oid, 'EXECUTE') AS app_execute,
+               has_function_privilege('awareness_ctf_authoring', procedure.oid, 'EXECUTE') AS authoring_execute,
+               has_function_privilege('awareness_ctf_grader', procedure.oid, 'EXECUTE') AS grader_execute
+        FROM pg_proc procedure
+        JOIN pg_namespace namespace ON namespace.oid = procedure.pronamespace
+        WHERE namespace.nspname = 'public' AND procedure.proname = 'ctf_learner_challenge_projection'
+        SQL);
+    expect((bool) $function->prosecdef)->toBeTrue()
+        ->and($function->provolatile)->toBe('s')
+        ->and((string) $function->proconfig)->toContain('search_path=pg_catalog, public')
+        ->and((string) $function->definition)->not->toMatch('/\b(INSERT|UPDATE|DELETE)\b/i')
+        ->and((bool) $function->app_execute)->toBeTrue()
+        ->and((bool) $function->authoring_execute)->toBeFalse()
+        ->and((bool) $function->grader_execute)->toBeFalse()
+        ->and((bool) $owner->scalar("SELECT has_function_privilege('public', 'public.ctf_learner_challenge_projection(bigint)', 'EXECUTE')"))->toBeFalse();
+
+    $withoutContext = json_decode((string) $app->query("SELECT public.ctf_learner_challenge_projection({$fixture['challenge']->id})")->fetchColumn(), true, flags: JSON_THROW_ON_ERROR);
+    expect($withoutContext['status'])->toBe('available');
+    setCtfFlagshipContext($app, $fixture['foreignTenant']->id, $fixture['learner']->id);
+    $forged = json_decode((string) $app->query("SELECT public.ctf_learner_challenge_projection({$fixture['challenge']->id})")->fetchColumn(), true, flags: JSON_THROW_ON_ERROR);
+    expect($forged['status'])->toBe('access_denied');
+});
+
+test('learner detail exposes safe projection and denies wrong roles and archived unsolved actors', function () {
+    $fixture = makeCtfFlagshipLearningFixture();
+
+    $this->actingAs($fixture['learner'])->get(route('user.ctf.show', $fixture['challenge']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('User/Ctf/Show')
+            ->where('challenge.challenge_version_id', $fixture['publishedVersionId'])
+            ->missing('challenge.hints.0.body_html')
+            ->where('review', null));
+    $this->actingAs($fixture['tenantAdmin'])->get(route('user.ctf.show', $fixture['challenge']))->assertForbidden();
+    $fixture['otherLearner']->forceFill(['is_active' => false])->save();
+    $this->actingAs($fixture['otherLearner'])->get(route('user.ctf.show', $fixture['challenge']))->assertForbidden();
+
+    DB::connection('pgsql_owner')->table('ctf_challenges')->where('id', $fixture['challenge']->id)->update(['lifecycle_state' => 'archived']);
+    $this->actingAs($fixture['foreignLearner'])->get(route('user.ctf.show', $fixture['challenge']))->assertNotFound();
+});
+
+test('learner reveal endpoint maps stale version to conflict without evidence', function () {
+    $fixture = makeCtfFlagshipLearningFixture();
+    DB::connection('pgsql_owner')->table('ctf_challenges')->where('id', $fixture['challenge']->id)->update([
+        'current_published_version_id' => $fixture['draftVersionId'],
+    ]);
+
+    $this->actingAs($fixture['learner'])
+        ->post(route('user.ctf.hints.reveal', [$fixture['challenge'], $fixture['hintIds'][1]]), [
+            'challenge_version_id' => $fixture['publishedVersionId'],
+        ])
+        ->assertStatus(409)
+        ->assertSessionHasErrors(['hint' => 'Challenge ini telah diperbarui. Muat ulang untuk melanjutkan.']);
+
+    expect(DB::connection('pgsql_owner')->table('ctf_hint_unlocks')->where('user_id', $fixture['learner']->id)->count())->toBe(0);
 });

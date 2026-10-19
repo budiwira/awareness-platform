@@ -110,10 +110,28 @@ class CtfE2eFixture extends Command
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $versionId = $owner->table('ctf_challenge_versions')->insertGetId([
-            'challenge_id' => $challengeId, 'version_number' => 1, 'state' => 'published',
+            'challenge_id' => $challengeId, 'version_number' => 1, 'state' => 'draft',
             'title' => 'CTF Authoritative E2E', 'description' => 'Validasi alur penilaian CTF yang aman.',
-            'category' => 'web', 'difficulty' => 'beginner', 'points' => 240, 'provenance' => 'authored',
-            'published_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            'category' => 'web', 'difficulty' => 'beginner', 'points' => 240, 'review_required' => true, 'provenance' => 'authored',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach ([
+            [1, 'Mulai dari konteks', '<p>Periksa sumber dan konteks challenge.</p>', 0],
+            [2, 'Periksa pola', '<p>Bandingkan pola input dengan format flag.</p>', 1],
+        ] as [$position, $title, $body, $threshold]) {
+            $owner->table('ctf_challenge_version_hints')->insert([
+                'challenge_version_id' => $versionId, 'position' => $position, 'title' => $title,
+                'body_html' => $body, 'unlock_after_incorrect_attempts' => $threshold,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $owner->table('ctf_challenge_version_reviews')->insert([
+            'challenge_version_id' => $versionId,
+            'solution_explanation_html' => '<p>Flag yang benar diverifikasi oleh server.</p>',
+            'security_concept_html' => '<p>Rahasia tidak pernah diputuskan oleh browser.</p>',
+            'common_mistakes_html' => '<p>Mengandalkan validasi hanya di sisi klien.</p>',
+            'remediation_html' => '<p>Gunakan verifikasi server dan evidence yang immutable.</p>',
+            'created_at' => now(), 'updated_at' => now(),
         ]);
         $verifier = hash_hmac('sha256', CtfFlagNormalizer::canonical($candidate), $key, true);
         $owner->statement(<<<'SQL'
@@ -121,6 +139,9 @@ class CtfE2eFixture extends Command
                 (challenge_version_id, verifier_algorithm, normalization_version, verification_key_version, verifier, requires_rekey, created_at, updated_at)
             VALUES (?, 'hmac-sha256', 'ascii-trim-casefold-v1', 1, decode(?, 'hex'), false, now(), now())
             SQL, [$versionId, bin2hex($verifier)]);
+        $owner->table('ctf_challenge_versions')->where('id', $versionId)->update([
+            'state' => 'published', 'published_at' => now(), 'updated_at' => now(),
+        ]);
         $owner->table('ctf_challenges')->where('id', $challengeId)->update(['current_published_version_id' => $versionId]);
 
         $directory = base_path('tests/e2e/.fixtures');

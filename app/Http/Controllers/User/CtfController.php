@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CtfChallenge;
 use App\Models\CtfSolve;
 use App\Services\CtfGradingService;
+use App\Services\CtfLearningService;
 use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
@@ -61,7 +62,6 @@ class CtfController extends Controller
                 'current_version.category',
                 'current_version.difficulty',
                 'current_version.points',
-                'current_version.hint',
             ])
             ->map(fn ($c) => [
                 'id' => $c->id,
@@ -70,12 +70,57 @@ class CtfController extends Controller
                 'category' => $c->category,
                 'difficulty' => $c->difficulty,
                 'points' => $c->points,
-                'hint' => $c->hint,
                 'solved' => $solves->has($c->id),
                 'solved_points' => $solves->get($c->id)?->awarded_points_snapshot,
             ]);
 
         return Inertia::render('User/Ctf/Index', ['challenges' => $challenges]);
+    }
+
+    public function show(Request $request, CtfChallenge $challenge, CtfLearningService $learning)
+    {
+        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet($request)) {
+            return $redirect;
+        }
+
+        $projection = $learning->challengeProjection($request->user(), (int) $challenge->id);
+        abort_if($projection['status'] === 'access_denied', 403, 'Akses CTF tidak tersedia.');
+        abort_unless($projection['status'] === 'available', 404);
+
+        $review = null;
+        if ($projection['solved'] === true) {
+            $review = $learning->postSolveReview($request->user(), (int) $challenge->id);
+            abort_if($review['status'] === 'access_denied', 403, 'Akses CTF tidak tersedia.');
+            abort_unless($review['status'] === 'available', 404);
+        }
+
+        return Inertia::render('User/Ctf/Show', ['challenge' => $projection, 'review' => $review]);
+    }
+
+    public function revealHint(Request $request, CtfChallenge $challenge, int $hint, CtfLearningService $learning)
+    {
+        app(ExpiredTrialAccess::class)->denyMutation($request);
+        $validated = $request->validate([
+            'challenge_version_id' => ['required', 'integer', 'min:1'],
+            'tenant_id' => ['prohibited'],
+            'user_id' => ['prohibited'],
+        ]);
+        $outcome = $learning->revealHint(
+            $request->user(),
+            (int) $challenge->id,
+            (int) $validated['challenge_version_id'],
+            $hint,
+        );
+
+        return match ($outcome['status']) {
+            'revealed', 'already_unlocked' => redirect()->back()->with('success', 'Hint berhasil dibuka.'),
+            'stale_version' => redirect()->back()->withErrors(['hint' => 'Challenge ini telah diperbarui. Muat ulang untuk melanjutkan.'])->setStatusCode(409),
+            'threshold_not_met' => redirect()->back()->withErrors(['hint' => 'Hint belum tersedia. Lakukan percobaan sesuai ambang yang ditentukan.'])->setStatusCode(409),
+            'sequence_locked' => redirect()->back()->withErrors(['hint' => 'Buka hint sebelumnya terlebih dahulu.'])->setStatusCode(409),
+            'already_solved' => redirect()->route('user.ctf.show', $challenge),
+            'access_denied' => abort(403, 'Akses CTF tidak tersedia.'),
+            default => abort(404),
+        };
     }
 
     public function submit(Request $request, CtfChallenge $challenge, CtfGradingService $grading)
@@ -128,7 +173,7 @@ class CtfController extends Controller
             CtfGradingOutcome::UNAVAILABLE => redirect()->route('user.ctf.index')
                 ->withErrors(['flag' => 'Challenge tidak tersedia untuk dinilai.'])
                 ->setStatusCode(409),
-            default => redirect()->route('user.ctf.index'),
+            default => redirect()->route('user.ctf.show', $challenge),
         };
     }
 }

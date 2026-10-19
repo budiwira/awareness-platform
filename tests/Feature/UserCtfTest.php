@@ -234,7 +234,7 @@ test('challenge payload never contains flag', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('User/Ctf/Index')
-            ->has('challenges', 1, fn (Assert $c) => $c->missing('flag')->missing('flag_hash')->etc())
+            ->has('challenges', 1, fn (Assert $c) => $c->missing('flag')->missing('flag_hash')->missing('hint')->etc())
         );
 });
 
@@ -268,7 +268,7 @@ test('correct flag creates Result snapshot and audit', function () {
 
     $this->actingAs($user)
         ->post(route('user.ctf.submit', $challenge), ['flag' => 'FLAG{jangan_klik_link}'])
-        ->assertRedirect(route('user.ctf.index'));
+        ->assertRedirect(route('user.ctf.show', $challenge));
 
     $this->assertDatabaseHas('ctf_solves', [
         'user_id' => $user->id,
@@ -285,7 +285,7 @@ test('flag comparison is trimmed and case-insensitive', function () {
 
     $this->actingAs($user)
         ->post(route('user.ctf.submit', $challenge), ['flag' => '  flag{JANGAN_KLIK_LINK} '])
-        ->assertRedirect(route('user.ctf.index'));
+        ->assertRedirect(route('user.ctf.show', $challenge));
 
     $this->assertDatabaseHas('ctf_solves', ['user_id' => $user->id]);
 });
@@ -317,7 +317,7 @@ test('duplicate solve is prevented', function () {
 
     $this->actingAs($user)
         ->post(route('user.ctf.submit', $challenge), ['flag' => 'FLAG{jangan_klik_link}'])
-        ->assertRedirect(route('user.ctf.index'));
+        ->assertRedirect(route('user.ctf.show', $challenge));
 
     $this->assertEquals(1, CtfSolve::where('user_id', $user->id)->count());
 });
@@ -327,7 +327,7 @@ test('canonical HMAC grading derives score and creates immutable evidence exactl
 
     $this->actingAs($user)
         ->post(route('user.ctf.submit', $challenge), ['flag' => "  {$candidate}  "])
-        ->assertRedirect(route('user.ctf.index'));
+        ->assertRedirect(route('user.ctf.show', $challenge));
 
     $this->assertDatabaseHas('ctf_attempts', [
         'tenant_id' => $user->tenant_id,
@@ -346,7 +346,7 @@ test('canonical HMAC grading derives score and creates immutable evidence exactl
 
     $this->actingAs($user)
         ->post(route('user.ctf.submit', $challenge), ['flag' => $candidate])
-        ->assertRedirect(route('user.ctf.index'));
+        ->assertRedirect(route('user.ctf.show', $challenge));
 
     expect(DB::connection('pgsql_owner')->table('ctf_attempts')->where('user_id', $user->id)->count())->toBe(1)
         ->and(DB::connection('pgsql_owner')->table('ctf_solves')->where('user_id', $user->id)->count())->toBe(1)
