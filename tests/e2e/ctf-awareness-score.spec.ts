@@ -1,8 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 
-const fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
+let fixture: Record<string, string | number>;
+
+const e2eEnv = {
+  ...process.env,
+  APP_ENV: 'e2e',
+  DB_DATABASE: 'awareness_e2e',
+  DB_OWNER_DATABASE: 'awareness_e2e',
+  CTF_FLAG_VERIFICATION_KEY_V1: 'ctf-e2e-verification-key-v1-only-32-bytes',
+};
 
 async function login(page: Page) {
   await page.context().clearCookies();
@@ -15,6 +24,8 @@ async function login(page: Page) {
 
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'authenticated', 'One deterministic CTF score journey runs in the desktop project.');
+  execFileSync('php', ['artisan', 'ctf:e2e-fixture'], { env: e2eEnv, stdio: 'pipe' });
+  fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
   await login(page);
 });
 
@@ -30,12 +41,12 @@ test('My Score and Awareness leaderboard render the canonical CTF weight project
 
   await page.goto('/me/ctf');
   const challenge = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'CTF Authoritative E2E' }) });
-  const input = challenge.getByPlaceholder('FLAG{...}');
-  if (await input.count()) {
-    await input.fill(fixture.candidate);
-    await challenge.getByRole('button', { name: 'Submit', exact: true }).click();
-    await expect(challenge.getByText(new RegExp(`Selesai.*\\+${fixture.points} poin`))).toBeVisible();
-  }
+  await challenge.getByRole('link', { name: 'Buka challenge' }).click();
+  const input = page.getByPlaceholder('FLAG{...}');
+  await input.fill(String(fixture.candidate));
+  await page.getByRole('button', { name: 'Kirim flag', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Challenge selesai' })).toBeVisible();
+  await expect(page.getByText(`${fixture.points} poin`, { exact: true })).toBeVisible();
 
   await page.goto('/me/score');
   await expect(page.getByRole('banner').getByText('Skor Saya', { exact: true })).toBeVisible();
