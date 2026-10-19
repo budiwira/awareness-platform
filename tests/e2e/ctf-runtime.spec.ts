@@ -4,10 +4,10 @@ import { readFileSync } from 'fs';
 
 const fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
 
-async function login(page: Page) {
+async function login(page: Page, email: string) {
   await page.context().clearCookies();
   await page.goto('/login');
-  await page.getByLabel('Work Email').fill(fixture.learnerEmail);
+  await page.getByLabel('Work Email').fill(email);
   await page.locator('input[type="password"]').fill(fixture.password);
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
   await page.waitForURL('**/dashboard');
@@ -15,7 +15,7 @@ async function login(page: Page) {
 
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'authenticated', 'One deterministic mutable CTF journey runs in the desktop project.');
-  await login(page);
+  await login(page, String(fixture.secondLearnerEmail));
 });
 
 test('canonical HMAC learner journey reconciles incorrect, solved, refresh, accessibility, and responsive state', async ({ page }) => {
