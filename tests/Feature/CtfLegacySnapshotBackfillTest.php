@@ -36,34 +36,69 @@ function seedCtfLegacyBackfillFixture(): array
         ['title' => 'Draft legacy', 'status' => 'draft', 'lifecycle_state' => 'active', 'is_active' => true, 'points' => 300, 'hint' => 'Draft hint'],
     ];
     $challengeIds = [];
+    $versionIds = [];
     foreach ($definitions as $index => $definition) {
-        $challengeIds[] = $owner->table('ctf_challenges')->insertGetId([
-            ...$definition,
+        $challengeId = $owner->table('ctf_challenges')->insertGetId([
+            'title' => $definition['title'],
+            'status' => $definition['status'],
+            'lifecycle_state' => $definition['lifecycle_state'],
+            'is_active' => $definition['is_active'],
             'description' => "Migration-time definition {$index}",
             'category' => 'general',
             'difficulty' => 'beginner',
-            'flag_hash' => Hash::make("flag{legacy_{$index}}"),
+            'hint' => $definition['hint'],
             'awareness_score_weight' => $definition['points'],
             'awareness_score_enabled' => true,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $state = match ($definition['status']) {
+            'published' => 'published',
+            'archived' => 'retired',
+            default => 'draft',
+        };
+        $versionId = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $challengeId,
+            'version_number' => 1,
+            'state' => $state,
+            'title' => $definition['title'],
+            'description' => "Migration-time definition {$index}",
+            'category' => 'general',
+            'difficulty' => 'beginner',
+            'points' => $definition['points'],
+            'hint' => $definition['hint'],
+            'provenance' => 'legacy_snapshot',
+            'published_at' => $state === 'published' ? now() : null,
+            'retired_at' => $state === 'retired' ? now() : null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $owner->statement(<<<'SQL'
+            INSERT INTO ctf_challenge_version_verifiers
+                (challenge_version_id, verifier_algorithm, normalization_version, verification_key_version, verifier, requires_rekey, created_at, updated_at)
+            VALUES (?, 'legacy-bcrypt', 'legacy-trim-casefold-v1', NULL, convert_to(?, 'UTF8'), true, now(), now())
+            SQL, [$versionId, Hash::make("flag{legacy_{$index}}")]);
+        if ($state === 'published') {
+            $owner->table('ctf_challenges')->where('id', $challengeId)->update(['current_published_version_id' => $versionId]);
+        }
+        $challengeIds[] = $challengeId;
+        $versionIds[] = $versionId;
     }
 
     $resultIds = [
         $owner->table('ctf_solves')->insertGetId([
             'tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds[0],
-            'points' => 90, 'awarded_points_snapshot' => 90, 'solved_at' => now(),
-            'provenance' => 'legacy_unversioned', 'created_at' => now(), 'updated_at' => now(),
+            'challenge_version_id' => $versionIds[0], 'awarded_points_snapshot' => 90, 'solved_at' => now(),
+            'grading_version' => 'legacy-bcrypt-v1', 'provenance' => 'legacy_snapshot_unknown_definition', 'created_at' => now(), 'updated_at' => now(),
         ]),
         $owner->table('ctf_solves')->insertGetId([
             'tenant_id' => $tenantId, 'user_id' => $userIds[1], 'challenge_id' => $challengeIds[1],
-            'points' => 175, 'awarded_points_snapshot' => 175, 'solved_at' => now(),
-            'provenance' => 'legacy_unversioned', 'created_at' => now(), 'updated_at' => now(),
+            'challenge_version_id' => $versionIds[1], 'awarded_points_snapshot' => 175, 'solved_at' => now(),
+            'grading_version' => 'legacy-bcrypt-v1', 'provenance' => 'legacy_snapshot_unknown_definition', 'created_at' => now(), 'updated_at' => now(),
         ]),
     ];
 
-    return compact('tenantId', 'userIds', 'challengeIds', 'resultIds');
+    return compact('tenantId', 'userIds', 'challengeIds', 'versionIds', 'resultIds');
 }
 
 /** @param array<string, mixed> $fixture */
@@ -91,27 +126,12 @@ function cleanupCtfLegacyBackfillFixture(array $fixture): void
     $owner->table('tenants')->where('id', $fixture['tenantId'])->delete();
 }
 
-function runCtfLegacySnapshotBackfill(): void
-{
-    $defaultConnection = DB::getDefaultConnection();
-    DB::setDefaultConnection('pgsql_owner');
-    try {
-        $migration = require database_path('migrations/2026_10_16_010000_backfill_ctf_legacy_snapshots.php');
-        $migration->up();
-    } finally {
-        DB::setDefaultConnection($defaultConnection);
-    }
-}
-
-test('legacy snapshot backfill maps states links Results preserves points and is idempotent', function () {
+test('historical legacy snapshots retain version provenance and Result snapshots after contract removal', function () {
     $fixture = seedCtfLegacyBackfillFixture();
     $owner = DB::connection('pgsql_owner');
     $beforeResults = $owner->table('ctf_solves')->whereIn('id', $fixture['resultIds'])->orderBy('id')->get();
 
     try {
-        runCtfLegacySnapshotBackfill();
-        runCtfLegacySnapshotBackfill();
-
         $versions = $owner->table('ctf_challenge_versions')
             ->whereIn('challenge_id', $fixture['challengeIds'])
             ->orderBy('challenge_id')
@@ -134,7 +154,6 @@ test('legacy snapshot backfill maps states links Results preserves points and is
 
         $afterResults = $owner->table('ctf_solves')->whereIn('id', $fixture['resultIds'])->orderBy('id')->get();
         expect($afterResults->pluck('id')->all())->toBe($beforeResults->pluck('id')->all())
-            ->and($afterResults->pluck('points')->all())->toBe($beforeResults->pluck('points')->all())
             ->and($afterResults->pluck('awarded_points_snapshot')->all())->toBe($beforeResults->pluck('awarded_points_snapshot')->all())
             ->and($afterResults->every(fn (object $result): bool => $result->challenge_version_id !== null))->toBeTrue()
             ->and($afterResults->pluck('provenance')->unique()->all())->toBe(['legacy_snapshot_unknown_definition']);
@@ -153,7 +172,6 @@ test('legacy verifier re-key rejects a wrong flag without mutation or secret lea
     $marker = 'FLAG{wrong-secret-marker-9f7c}';
 
     try {
-        runCtfLegacySnapshotBackfill();
         $versionId = (int) $owner->table('ctf_challenge_versions')->where('challenge_id', $fixture['challengeIds'][0])->value('id');
         $before = $owner->selectOne('SELECT encode(verifier, \'hex\') AS verifier, requires_rekey FROM ctf_challenge_version_verifiers WHERE challenge_version_id = ?', [$versionId]);
 
@@ -185,7 +203,6 @@ test('verified legacy flag becomes canonical HMAC exactly once', function () {
     $rawFlag = '  FLAG{LEGACY_0}  ';
 
     try {
-        runCtfLegacySnapshotBackfill();
         $versionId = (int) $owner->table('ctf_challenge_versions')->where('challenge_id', $fixture['challengeIds'][0])->value('id');
         $service = app(CtfLegacyVerifierRekeyService::class);
 

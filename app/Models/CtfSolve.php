@@ -12,7 +12,7 @@ use Illuminate\Support\Carbon;
  * @property int $user_id
  * @property string $tenant_id
  * @property int $challenge_id
- * @property int $points
+ * @property int $awarded_points_snapshot
  * @property Carbon $solved_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -28,7 +28,6 @@ class CtfSolve extends Model
         'tenant_id',
         'challenge_id',
         'challenge_version_id',
-        'points',
         'awarded_points_snapshot',
         'grading_version',
         'provenance',
@@ -36,13 +35,6 @@ class CtfSolve extends Model
     ];
 
     protected $casts = ['solved_at' => 'datetime'];
-
-    protected static function booted(): void
-    {
-        static::creating(function (CtfSolve $solve): void {
-            $solve->awarded_points_snapshot ??= $solve->points;
-        });
-    }
 
     public function user(): BelongsTo
     {

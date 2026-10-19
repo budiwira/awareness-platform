@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\CtfVerifierService;
 use App\Support\Ctf\CtfFlagNormalizer;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Process\Process;
@@ -53,7 +54,7 @@ afterEach(function (): void {
     $GLOBALS['ctf_committed_fixtures'] = [];
 });
 
-function makeCtfFixture(string $algorithm = 'legacy-bcrypt', int $points = 100): array
+function makeCtfFixture(string $algorithm = 'hmac-sha256', int $points = 100): array
 {
     $provenance = $algorithm === 'hmac-sha256' ? 'authored' : 'legacy_snapshot';
     $tenant = Tenant::factory()->make();
@@ -82,9 +83,10 @@ function makeCtfFixture(string $algorithm = 'legacy-bcrypt', int $points = 100):
         'title' => 'Email Misterius',
         'category' => 'phishing',
         'difficulty' => 'beginner',
-        'points' => $points,
-        'flag' => 'FLAG{jangan_klik_link}',
         'is_active' => true,
+        'status' => 'published',
+        'awareness_score_weight' => 100,
+        'awareness_score_enabled' => true,
     ]);
     $versionId = DB::connection('pgsql_owner')->table('ctf_challenge_versions')->insertGetId([
         'challenge_id' => $challenge->id,
@@ -94,7 +96,7 @@ function makeCtfFixture(string $algorithm = 'legacy-bcrypt', int $points = 100):
         'description' => $challenge->description,
         'category' => $challenge->category,
         'difficulty' => $challenge->difficulty,
-        'points' => $challenge->points,
+        'points' => $points,
         'hint' => $challenge->hint,
         'provenance' => $provenance,
         'published_at' => now(),
@@ -104,7 +106,7 @@ function makeCtfFixture(string $algorithm = 'legacy-bcrypt', int $points = 100):
     $candidate = 'FLAG{jangan_klik_link}';
     $verifier = $algorithm === 'hmac-sha256'
         ? hash_hmac('sha256', CtfFlagNormalizer::canonical($candidate), (string) config('ctf.verification.keys.1'), true)
-        : $challenge->flag_hash;
+        : Hash::make(CtfFlagNormalizer::legacy($candidate));
     $normalization = $algorithm === 'hmac-sha256' ? CtfFlagNormalizer::CANONICAL_VERSION : CtfFlagNormalizer::LEGACY_VERSION;
     $keyVersion = $algorithm === 'hmac-sha256' ? 1 : null;
     $requiresRekey = $algorithm !== 'hmac-sha256';
@@ -226,7 +228,32 @@ test('challenge payload never contains flag', function () {
         );
 });
 
-test('correct flag creates solve with points and audit', function () {
+test('catalog uses current Version points while solved display preserves the awarded snapshot', function () {
+    [$user, $challenge, $versionId] = makeCtfFixture('hmac-sha256', 275);
+
+    CtfSolve::on('pgsql_owner')->create([
+        'user_id' => $user->id,
+        'tenant_id' => $user->tenant_id,
+        'challenge_id' => $challenge->id,
+        'challenge_version_id' => $versionId,
+        'awarded_points_snapshot' => 125,
+        'grading_version' => 'ctf-hmac-sha256-v1',
+        'provenance' => 'legacy_snapshot_unknown_definition',
+        'solved_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('user.ctf.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('challenges.0.id', $challenge->id)
+            ->where('challenges.0.points', 275)
+            ->where('challenges.0.solved', true)
+            ->where('challenges.0.solved_points', 125)
+        );
+});
+
+test('correct flag creates Result snapshot and audit', function () {
     [$user, $challenge] = makeCtfFixture();
 
     $this->actingAs($user)
@@ -236,7 +263,7 @@ test('correct flag creates solve with points and audit', function () {
     $this->assertDatabaseHas('ctf_solves', [
         'user_id' => $user->id,
         'challenge_id' => $challenge->id,
-        'points' => 100,
+        'awarded_points_snapshot' => 100,
         'tenant_id' => $user->tenant_id,
     ]);
     $this->assertDatabaseHas('ctf_attempts', ['user_id' => $user->id, 'outcome' => 'correct']);
@@ -272,7 +299,9 @@ test('duplicate solve is prevented', function () {
         'user_id' => $user->id,
         'tenant_id' => $user->tenant_id,
         'challenge_id' => $challenge->id,
-        'points' => 100,
+        'challenge_version_id' => DB::connection('pgsql_owner')->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->value('id'),
+        'awarded_points_snapshot' => 100,
+        'grading_version' => 'ctf-hmac-sha256-v1',
         'solved_at' => now(),
     ]);
 
@@ -301,7 +330,6 @@ test('canonical HMAC grading derives score and creates immutable evidence exactl
         'user_id' => $user->id,
         'challenge_id' => $challenge->id,
         'challenge_version_id' => $versionId,
-        'points' => 275,
         'awarded_points_snapshot' => 275,
         'provenance' => 'authoritative_runtime',
     ]);
@@ -386,12 +414,24 @@ test('non playable challenge states create no grading evidence', function (strin
 test('verifier dispatch fails closed for unknown algorithm and missing HMAC key', function () {
     $service = app(CtfVerifierService::class);
 
-    expect(fn () => $service->verify('unknown', CtfFlagNormalizer::CANONICAL_VERSION, 1, random_bytes(32), false, 'authored', 'FLAG{x}'))
+    expect(fn () => $service->verify('unknown', CtfFlagNormalizer::CANONICAL_VERSION, 1, random_bytes(32), false, 'FLAG{x}'))
         ->toThrow(CtfGradingUnavailableException::class);
 
     config()->set('ctf.verification.keys.99', null);
-    expect(fn () => $service->verify('hmac-sha256', CtfFlagNormalizer::CANONICAL_VERSION, 99, random_bytes(32), false, 'authored', 'FLAG{x}'))
+    expect(fn () => $service->verify('hmac-sha256', CtfFlagNormalizer::CANONICAL_VERSION, 99, random_bytes(32), false, 'FLAG{x}'))
         ->toThrow(CtfGradingUnavailableException::class);
+});
+
+test('current playable legacy verifier fails closed without creating evidence', function () {
+    [$user, $challenge, $versionId, $candidate] = makeCtfFixture('legacy-bcrypt');
+
+    $this->actingAs($user)
+        ->post(route('user.ctf.submit', $challenge), ['flag' => $candidate])
+        ->assertStatus(503)
+        ->assertSessionHasErrors('flag');
+
+    expect(DB::connection('pgsql_owner')->table('ctf_attempts')->where('challenge_version_id', $versionId)->count())->toBe(0)
+        ->and(DB::connection('pgsql_owner')->table('ctf_solves')->where('challenge_id', $challenge->id)->count())->toBe(0);
 });
 
 test('two overlapping correct submissions reconcile to one Result and audit', function () {

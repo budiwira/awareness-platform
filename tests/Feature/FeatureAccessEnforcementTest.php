@@ -46,11 +46,10 @@ beforeEach(function () {
         'description' => 'Desc',
         'category' => 'web',
         'difficulty' => 'easy',
-        'points' => 100,
-        'flag' => 'flag{test}',
         'hint' => 'Hint',
         'status' => 'published',
         'is_active' => true,
+        'awareness_score_weight' => 100,
     ]);
 });
 

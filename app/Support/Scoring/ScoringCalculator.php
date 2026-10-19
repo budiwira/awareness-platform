@@ -2,7 +2,6 @@
 
 namespace App\Support\Scoring;
 
-use App\Models\CtfChallenge;
 use Illuminate\Support\Collection;
 
 class ScoringCalculator
@@ -68,11 +67,6 @@ class ScoringCalculator
         $score = $scenes->count() > 0 ? (int) round($total / $scenes->count()) : 0;
 
         return ['score' => $score, 'breakdown' => $breakdown];
-    }
-
-    public function ctf(CtfChallenge $challenge): int
-    {
-        return $challenge->points;
     }
 
     public function ttx(array $injectScores): int

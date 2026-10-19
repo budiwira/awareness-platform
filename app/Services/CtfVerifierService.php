@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Exceptions\CtfGradingUnavailableException;
 use App\Support\Ctf\CtfFlagNormalizer;
-use Illuminate\Support\Facades\Hash;
 
 class CtfVerifierService
 {
@@ -14,18 +13,9 @@ class CtfVerifierService
         ?int $keyVersion,
         string $verifier,
         bool $requiresRekey,
-        string $versionProvenance,
         string $candidate,
     ): bool {
         return match ($algorithm) {
-            'legacy-bcrypt' => $this->verifyLegacy(
-                $normalizationVersion,
-                $keyVersion,
-                $verifier,
-                $requiresRekey,
-                $versionProvenance,
-                $candidate,
-            ),
             'hmac-sha256' => $this->verifyHmac(
                 $normalizationVersion,
                 $keyVersion,
@@ -35,24 +25,6 @@ class CtfVerifierService
             ),
             default => throw new CtfGradingUnavailableException('CTF grading is unavailable for this verifier contract.'),
         };
-    }
-
-    private function verifyLegacy(
-        string $normalizationVersion,
-        ?int $keyVersion,
-        string $verifier,
-        bool $requiresRekey,
-        string $versionProvenance,
-        string $candidate,
-    ): bool {
-        if ($normalizationVersion !== CtfFlagNormalizer::LEGACY_VERSION
-            || $keyVersion !== null
-            || ! $requiresRekey
-            || $versionProvenance !== 'legacy_snapshot') {
-            throw new CtfGradingUnavailableException('CTF grading is unavailable for this legacy verifier contract.');
-        }
-
-        return Hash::check(CtfFlagNormalizer::legacy($candidate), $verifier);
     }
 
     private function verifyHmac(

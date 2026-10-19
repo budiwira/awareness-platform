@@ -12,7 +12,6 @@ use App\Support\Database\DatabaseSafetyException;
 use App\Support\Database\DestructiveDatabaseGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
 class CtfE2eFixture extends Command
 {
@@ -97,8 +96,7 @@ class CtfE2eFixture extends Command
         $candidate = 'FLAG{ctf_e2e_authoritative}';
         $challengeId = $owner->table('ctf_challenges')->insertGetId([
             'title' => 'CTF Authoritative E2E', 'description' => 'Validasi alur penilaian CTF yang aman.',
-            'category' => 'web', 'difficulty' => 'beginner', 'points' => 240,
-            'flag_hash' => Hash::make('unused-compatibility-value'), 'is_active' => true, 'status' => 'published',
+            'category' => 'web', 'difficulty' => 'beginner', 'is_active' => true, 'status' => 'published',
             'lifecycle_state' => 'active', 'awareness_score_weight' => 100, 'awareness_score_enabled' => true,
             'created_at' => now(), 'updated_at' => now(),
         ]);

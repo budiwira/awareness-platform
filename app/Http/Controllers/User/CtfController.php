@@ -48,11 +48,21 @@ class CtfController extends Controller
             ->get()
             ->keyBy('challenge_id');
 
-        $challenges = CtfChallenge::where('is_active', true)
-            ->where('status', 'published')
-            ->whereNotNull('current_published_version_id')
-            ->orderBy('points')
-            ->get()
+        $challenges = CtfChallenge::query()
+            ->join('ctf_challenge_versions as current_version', 'current_version.id', '=', 'ctf_challenges.current_published_version_id')
+            ->where('ctf_challenges.is_active', true)
+            ->where('ctf_challenges.status', 'published')
+            ->where('current_version.state', 'published')
+            ->orderBy('current_version.points')
+            ->get([
+                'ctf_challenges.id',
+                'current_version.title',
+                'current_version.description',
+                'current_version.category',
+                'current_version.difficulty',
+                'current_version.points',
+                'current_version.hint',
+            ])
             ->map(fn ($c) => [
                 'id' => $c->id,
                 'title' => $c->title,
@@ -62,7 +72,7 @@ class CtfController extends Controller
                 'points' => $c->points,
                 'hint' => $c->hint,
                 'solved' => $solves->has($c->id),
-                'solved_points' => $solves->get($c->id)?->points,
+                'solved_points' => $solves->get($c->id)?->awarded_points_snapshot,
             ]);
 
         return Inertia::render('User/Ctf/Index', ['challenges' => $challenges]);

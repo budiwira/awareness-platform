@@ -6,8 +6,6 @@ use App\Enums\UserRole;
 use App\Models\CaseParticipation;
 use App\Models\CaseScene;
 use App\Models\CaseStudy;
-use App\Models\CtfChallenge;
-use App\Models\CtfSolve;
 use App\Models\ModuleAssignment;
 use App\Models\Package;
 use App\Models\Quiz;
@@ -130,23 +128,6 @@ class DemoSeeder extends Seeder
             ]);
         }
 
-        // ---------- CTF ----------
-        $ctf1 = CtfChallenge::firstOrCreate(['title' => 'Email Misterius'], [
-            'description' => 'Temukan flag di email phishing ini.', 'category' => 'phishing',
-            'difficulty' => 'beginner', 'points' => 100, 'flag' => 'FLAG{jangan_klik_link}',
-            'hint' => 'Periksa alamat pengirim.', 'is_active' => true,
-        ]);
-        $ctf2 = CtfChallenge::firstOrCreate(['title' => 'Password Lemah'], [
-            'description' => 'Flag dari kebiasaan password yang buruk.', 'category' => 'password',
-            'difficulty' => 'beginner', 'points' => 100, 'flag' => 'FLAG{password_kuat}',
-            'hint' => 'Gunakan passphrase.', 'is_active' => true,
-        ]);
-        $ctf3 = CtfChallenge::firstOrCreate(['title' => 'Web Jebakan'], [
-            'description' => 'Flag tersembunyi di halaman login palsu.', 'category' => 'web',
-            'difficulty' => 'intermediate', 'points' => 200, 'flag' => 'FLAG{cek_url}',
-            'hint' => 'Periksa domain.', 'is_active' => true,
-        ]);
-
         // ---------- SUBSCRIPTIONS ----------
         $pro = Package::where('slug', 'pro')->first();
         $starter = Package::where('slug', 'starter')->first();
@@ -160,12 +141,12 @@ class DemoSeeder extends Seeder
 
         // ---------- ACTIVITY PER USER ----------
         $profiles = [
-            ['user' => $acmeUsers[0], 'quiz' => [90, 85, 100], 'case' => 100, 'ctf' => 3, 'ttx' => 90],
-            ['user' => $acmeUsers[1], 'quiz' => [80, 75, 0], 'case' => 80, 'ctf' => 2, 'ttx' => 80],
-            ['user' => $acmeUsers[2], 'quiz' => [50, 40, 0], 'case' => null, 'ctf' => 0, 'ttx' => null],
-            ['user' => $acmeUsers[3], 'quiz' => [70, 80, 60], 'case' => 60, 'ctf' => 1, 'ttx' => 70],
-            ['user' => $acmeUsers[4], 'quiz' => [null, null, null], 'case' => null, 'ctf' => 0, 'ttx' => null],
-            ['user' => $acmeUsers[5], 'quiz' => [100, 90, 80], 'case' => 100, 'ctf' => 2, 'ttx' => 85],
+            ['user' => $acmeUsers[0], 'quiz' => [90, 85, 100], 'case' => 100, 'ttx' => 90],
+            ['user' => $acmeUsers[1], 'quiz' => [80, 75, 0], 'case' => 80, 'ttx' => 80],
+            ['user' => $acmeUsers[2], 'quiz' => [50, 40, 0], 'case' => null, 'ttx' => null],
+            ['user' => $acmeUsers[3], 'quiz' => [70, 80, 60], 'case' => 60, 'ttx' => 70],
+            ['user' => $acmeUsers[4], 'quiz' => [null, null, null], 'case' => null, 'ttx' => null],
+            ['user' => $acmeUsers[5], 'quiz' => [100, 90, 80], 'case' => 100, 'ttx' => 85],
         ];
 
         $modules = collect([$modPhishing, $modPassword, $modSocial]);
@@ -214,12 +195,6 @@ class DemoSeeder extends Seeder
                 );
             }
 
-            foreach (collect([$ctf1, $ctf2, $ctf3])->take($p['ctf']) as $c) {
-                CtfSolve::firstOrCreate(
-                    ['user_id' => $u->id, 'challenge_id' => $c->id],
-                    ['tenant_id' => $u->tenant_id, 'points' => $c->points, 'solved_at' => now()->subDays(rand(1, 10))]
-                );
-            }
         }
 
         // ---------- TTX + SCORES ----------

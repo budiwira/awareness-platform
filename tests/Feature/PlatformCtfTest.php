@@ -84,7 +84,6 @@ test('platform admin creates stable challenge and authored draft v1 with canonic
     $response->assertRedirect(route('platform.ctf.edit', $challenge->id));
     expect($challenge->current_published_version_id)->toBeNull()
         ->and($challenge->lifecycle_state)->toBe('active')
-        ->and($challenge->flag_hash)->toBeNull()
         ->and($version->version_number)->toBe(1)
         ->and($version->state)->toBe('draft')
         ->and($version->provenance)->toBe('authored')
@@ -225,8 +224,10 @@ test('missing HMAC key fails closed without bcrypt fallback', function () {
 test('legacy published clone requires canonical flag before publication', function () {
     $admin = committedCtfUser('super_admin');
     $owner = DB::connection('pgsql_owner');
+    $identity = ctfContent();
+    unset($identity['points'], $identity['flag']);
     $challengeId = $owner->table('ctf_challenges')->insertGetId([
-        ...ctfContent(), 'flag_hash' => password_hash('flag{legacy}', PASSWORD_BCRYPT), 'is_active' => true,
+        ...$identity, 'is_active' => true,
         'status' => 'published', 'lifecycle_state' => 'active', 'awareness_score_weight' => 100,
         'awareness_score_enabled' => true, 'created_by' => $admin->id, 'created_at' => now(), 'updated_at' => now(),
     ]);

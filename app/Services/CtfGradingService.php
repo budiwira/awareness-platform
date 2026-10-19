@@ -96,7 +96,6 @@ class CtfGradingService
                 SELECT challenge.id AS challenge_id,
                        version.id AS version_id,
                        version.points,
-                       version.provenance,
                        verifier.verifier_algorithm,
                        verifier.normalization_version,
                        verifier.verification_key_version,
@@ -130,13 +129,10 @@ class CtfGradingService
                 $definition->verification_key_version === null ? null : (int) $definition->verification_key_version,
                 $verifierBytes,
                 (bool) $definition->requires_rekey,
-                (string) $definition->provenance,
                 $candidate,
             );
 
-            $gradingVersion = $definition->verifier_algorithm === 'hmac-sha256'
-                ? 'ctf-hmac-sha256-v1'
-                : 'ctf-legacy-bcrypt-v1';
+            $gradingVersion = 'ctf-hmac-sha256-v1';
             $grader->table('ctf_attempts')->insert([
                 'tenant_id' => $user->tenant_id,
                 'user_id' => $user->id,
@@ -156,9 +152,9 @@ class CtfGradingService
             $result = $grader->selectOne(<<<'SQL'
                 INSERT INTO ctf_solves (
                     tenant_id, user_id, challenge_id, challenge_version_id,
-                    points, awarded_points_snapshot, grading_version, provenance,
+                    awarded_points_snapshot, grading_version, provenance,
                     solved_at, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'authoritative_runtime', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                ) VALUES (?, ?, ?, ?, ?, ?, 'authoritative_runtime', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 ON CONFLICT (tenant_id, user_id, challenge_id) DO NOTHING
                 RETURNING id
                 SQL, [
@@ -166,7 +162,6 @@ class CtfGradingService
                 $user->id,
                 $definition->challenge_id,
                 $definition->version_id,
-                $definition->points,
                 $definition->points,
                 $gradingVersion,
             ]);

@@ -5,7 +5,6 @@ use App\Models\User;
 use App\Support\Scoring\CtfAwarenessProjection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /** @return array<string, mixed> */
@@ -59,7 +58,7 @@ function seedCtfAwarenessProjectionFixture(): array
     foreach ($challengeSpecs as $key => $spec) {
         $challengeId = $owner->table('ctf_challenges')->insertGetId([
             'title' => "Projection {$key}", 'category' => 'general', 'difficulty' => 'beginner',
-            'points' => $spec['points'], 'flag_hash' => Hash::make("flag-{$key}"), 'is_active' => $spec['active'],
+            'is_active' => $spec['active'],
             'status' => $spec['lifecycle'] === 'archived' ? 'archived' : $spec['state'],
             'lifecycle_state' => $spec['lifecycle'], 'awareness_score_weight' => $spec['weight'],
             'awareness_score_enabled' => $spec['enabled'], 'created_at' => $now, 'updated_at' => $now,
@@ -89,17 +88,17 @@ function seedCtfAwarenessProjectionFixture(): array
     $versionIds['replacement_v1'] = $replacementV1;
     $versionIds['replacement'] = $replacementV2;
     $owner->table('ctf_challenges')->where('id', $challengeIds['replacement'])->update([
-        'current_published_version_id' => $replacementV2, 'points' => 500,
+        'current_published_version_id' => $replacementV2,
         'status' => 'published', 'updated_at' => $now,
     ]);
 
     $resultRows = [
-        ['tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds['replacement'], 'challenge_version_id' => $replacementV1, 'points' => 250, 'awarded_points_snapshot' => 250],
-        ['tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds['archived'], 'challenge_version_id' => $versionIds['archived'], 'points' => 300, 'awarded_points_snapshot' => 300],
-        ['tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds['retired'], 'challenge_version_id' => $versionIds['retired'], 'points' => 500, 'awarded_points_snapshot' => 500],
-        ['tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds['disabled'], 'challenge_version_id' => $versionIds['disabled'], 'points' => 600, 'awarded_points_snapshot' => 600],
-        ['tenant_id' => $tenantId, 'user_id' => $userIds[1], 'challenge_id' => $challengeIds['replacement'], 'challenge_version_id' => $versionIds['replacement'], 'points' => 500, 'awarded_points_snapshot' => 500],
-        ['tenant_id' => $foreignTenantId, 'user_id' => $userIds[2], 'challenge_id' => $challengeIds['second'], 'challenge_version_id' => $versionIds['second'], 'points' => 1000, 'awarded_points_snapshot' => 1000],
+        ['tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds['replacement'], 'challenge_version_id' => $replacementV1, 'awarded_points_snapshot' => 250],
+        ['tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds['archived'], 'challenge_version_id' => $versionIds['archived'], 'awarded_points_snapshot' => 300],
+        ['tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds['retired'], 'challenge_version_id' => $versionIds['retired'], 'awarded_points_snapshot' => 500],
+        ['tenant_id' => $tenantId, 'user_id' => $userIds[0], 'challenge_id' => $challengeIds['disabled'], 'challenge_version_id' => $versionIds['disabled'], 'awarded_points_snapshot' => 600],
+        ['tenant_id' => $tenantId, 'user_id' => $userIds[1], 'challenge_id' => $challengeIds['replacement'], 'challenge_version_id' => $versionIds['replacement'], 'awarded_points_snapshot' => 500],
+        ['tenant_id' => $foreignTenantId, 'user_id' => $userIds[2], 'challenge_id' => $challengeIds['second'], 'challenge_version_id' => $versionIds['second'], 'awarded_points_snapshot' => 1000],
     ];
     $resultIds = [];
     foreach ($resultRows as $row) {
@@ -179,7 +178,7 @@ test('canonical CTF projection separates awareness weights from version and Resu
             'tenant_id' => $fixture['tenantId'], 'user_id' => $fixture['userIds'][0],
             'challenge_id' => $fixture['challengeIds']['replacement'],
             'challenge_version_id' => $fixture['versionIds']['replacement'],
-            'points' => 500, 'awarded_points_snapshot' => 500, 'grading_version' => 'hmac-v1',
+            'awarded_points_snapshot' => 500, 'grading_version' => 'hmac-v1',
             'provenance' => 'authored', 'solved_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]))->toThrow(QueryException::class);
     } finally {

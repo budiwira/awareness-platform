@@ -94,20 +94,18 @@ test('user only sees published and versioned ctf challenges', function () {
         'title' => 'Draft Challenge',
         'category' => 'general',
         'difficulty' => 'beginner',
-        'points' => 100,
-        'flag' => 'FLAG{test}',
         'status' => 'draft',
         'is_active' => true,
+        'awareness_score_weight' => 100,
     ]);
 
     $published = CtfChallenge::create([
         'title' => 'Published Challenge',
         'category' => 'general',
         'difficulty' => 'beginner',
-        'points' => 100,
-        'flag' => 'FLAG{test2}',
         'status' => 'published',
         'is_active' => true,
+        'awareness_score_weight' => 100,
     ]);
     $publishedVersion = CtfChallengeVersion::create([
         'challenge_id' => $published->id,
@@ -117,7 +115,7 @@ test('user only sees published and versioned ctf challenges', function () {
         'description' => $published->description,
         'category' => $published->category,
         'difficulty' => $published->difficulty,
-        'points' => $published->points,
+        'points' => 100,
         'provenance' => 'authored',
         'published_at' => now(),
     ]);
@@ -174,10 +172,9 @@ test('user cannot submit flag to draft ctf challenge', function () {
         'title' => 'Draft Challenge',
         'category' => 'general',
         'difficulty' => 'beginner',
-        'points' => 100,
-        'flag' => 'FLAG{test}',
         'status' => 'draft',
         'is_active' => true,
+        'awareness_score_weight' => 100,
     ]);
 
     $this->actingAs($user)
