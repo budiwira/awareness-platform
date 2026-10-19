@@ -96,6 +96,14 @@ class CtfGradingService
                 [(string) $user->tenant_id, (string) $user->id, (string) $challenge->id],
             );
 
+            $currentVersionId = $grader->scalar(
+                'SELECT public.ctf_lock_current_grading_version(?::bigint)',
+                [(string) $challenge->id],
+            );
+            if ($currentVersionId === null || (int) $currentVersionId !== $expectedVersionId) {
+                return new CtfGradingOutcome(CtfGradingOutcome::UNAVAILABLE);
+            }
+
             $definition = $grader->selectOne(<<<'SQL'
                 SELECT challenge.id AS challenge_id,
                        version.id AS version_id,

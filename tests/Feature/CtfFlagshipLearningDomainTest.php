@@ -10,13 +10,16 @@ use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\CtfAuthoringService;
 use App\Services\CtfLearningService;
+use App\Support\Ctf\CtfFlagNormalizer;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Process\Process;
 
 $GLOBALS['ctf_flagship_learning_fixtures'] = [];
+$GLOBALS['ctf_flagship_platform_admin_ids'] = [];
 
 /** @return array<string, mixed> */
 function makeCtfFlagshipLearningFixture(): array
@@ -248,7 +251,158 @@ afterEach(function (): void {
         cleanupCtfFlagshipLearningFixture($fixture);
     }
     $GLOBALS['ctf_flagship_learning_fixtures'] = [];
+    User::on('pgsql_owner')->whereIn('id', $GLOBALS['ctf_flagship_platform_admin_ids'])->forceDelete();
+    $GLOBALS['ctf_flagship_platform_admin_ids'] = [];
 });
+
+/** @return array<string, mixed> */
+function makeCtfPublicationRaceFixture(): array
+{
+    $fixture = makeCtfFlagshipLearningFixture();
+    $owner = DB::connection('pgsql_owner');
+    $admin = User::factory()->superAdmin()->make();
+    $admin->setConnection('pgsql_owner');
+    $admin->save();
+    $GLOBALS['ctf_flagship_platform_admin_ids'][] = $admin->id;
+
+    $oldCandidate = 'FLAG{publication-race-v1}';
+    $keyVersion = (int) config('ctf.verification.current_key_version');
+    $key = (string) config("ctf.verification.keys.{$keyVersion}");
+    $verifierHex = hash_hmac('sha256', CtfFlagNormalizer::canonical($oldCandidate), $key);
+    $owner->statement(<<<'SQL'
+        INSERT INTO ctf_challenge_version_verifiers
+            (challenge_version_id, verifier_algorithm, normalization_version, verification_key_version, verifier, requires_rekey, created_at, updated_at)
+        VALUES (?, 'hmac-sha256', 'ascii-trim-casefold-v1', ?, decode(?, 'hex'), false, now(), now())
+        SQL, [$fixture['publishedVersionId'], $keyVersion, $verifierHex]);
+
+    app(CtfAuthoringService::class)->updateDraft($admin, $fixture['challenge']->id, $fixture['draftVersionId'], [
+        'title' => 'Flagship v2 replacement',
+        'description' => 'Replacement publication.',
+        'category' => 'phishing',
+        'difficulty' => 'intermediate',
+        'points' => 175,
+        'flag' => 'FLAG{publication-race-v2}',
+        'hints' => [
+            ['position' => 1, 'title' => 'V2 hint', 'body_html' => '<p>V2 only.</p>', 'unlock_after_incorrect_attempts' => 0],
+        ],
+        'review' => [
+            'solution_explanation_html' => '<p>V2 solution.</p>',
+            'security_concept_html' => '<p>V2 concept.</p>',
+            'common_mistakes_html' => null,
+            'remediation_html' => '<p>V2 remediation.</p>',
+        ],
+    ]);
+
+    return [...$fixture, 'admin' => $admin, 'oldCandidate' => $oldCandidate];
+}
+
+/** @return array<string, string> */
+function ctfRaceWorkerEnvironment(): array
+{
+    return [
+        'APP_ENV' => 'testing',
+        'DB_DATABASE' => config('database.connections.pgsql.database'),
+        'DB_OWNER_DATABASE' => config('database.connections.pgsql_owner.database'),
+        'DB_USERNAME' => config('database.connections.pgsql.username'),
+        'DB_PASSWORD' => config('database.connections.pgsql.password'),
+        'DB_APP_USERNAME' => env('DB_APP_USERNAME'),
+        'DB_APP_PASSWORD' => env('DB_APP_PASSWORD'),
+        'DB_OWNER_USERNAME' => config('database.connections.pgsql_owner.username'),
+        'DB_OWNER_PASSWORD' => config('database.connections.pgsql_owner.password'),
+        'DB_CTF_AUTHORING_USERNAME' => config('database.connections.pgsql_ctf_authoring.username'),
+        'DB_CTF_AUTHORING_PASSWORD' => config('database.connections.pgsql_ctf_authoring.password'),
+        'DB_CTF_GRADER_USERNAME' => config('database.connections.pgsql_ctf_grader.username'),
+        'DB_CTF_GRADER_PASSWORD' => config('database.connections.pgsql_ctf_grader.password'),
+        'CTF_FLAG_VERIFICATION_KEY_V1' => config('ctf.verification.keys.1'),
+    ];
+}
+
+function waitForCtfWorkerLock(string $applicationName, Process $process): void
+{
+    $owner = DB::connection('pgsql_owner');
+    $deadline = microtime(true) + 10;
+    do {
+        $waiting = (bool) $owner->table('pg_locks as lock')
+            ->join('pg_stat_activity as activity', 'activity.pid', '=', 'lock.pid')
+            ->where('activity.application_name', $applicationName)
+            ->where('lock.granted', false)
+            ->exists();
+        if ($waiting) {
+            return;
+        }
+        if (! $process->isRunning()) {
+            break;
+        }
+        usleep(50000);
+    } while (microtime(true) < $deadline);
+
+    expect($waiting)->toBeTrue(json_encode([
+        'application_name' => $applicationName,
+        'running' => $process->isRunning(),
+        'output' => $process->getIncrementalOutput(),
+        'error' => $process->getIncrementalErrorOutput(),
+    ], JSON_THROW_ON_ERROR));
+}
+
+function startCtfPublisher(array $fixture, string $applicationName, ?int $barrierLockKey = null): Process
+{
+    $payload = [
+        'operation' => 'publish',
+        'actor_id' => $fixture['admin']->id,
+        'challenge_id' => $fixture['challenge']->id,
+        'version_id' => $fixture['draftVersionId'],
+        'application_name' => $applicationName,
+    ];
+    if ($barrierLockKey !== null) {
+        $payload['barrier_lock_key'] = $barrierLockKey;
+    }
+    $process = new Process(
+        [PHP_BINARY, base_path('tests/Support/ctf-authoring-worker.php'), json_encode($payload, JSON_THROW_ON_ERROR)],
+        base_path(),
+        ctfRaceWorkerEnvironment(),
+    );
+    $process->setTimeout(20);
+    $process->start();
+
+    return $process;
+}
+
+function startCtfReveal(array $fixture, string $applicationName, ?int $barrierLockKey = null): Process
+{
+    $payload = [
+        'tenant_id' => $fixture['tenant']->id,
+        'user_id' => $fixture['learner']->id,
+        'challenge_id' => $fixture['challenge']->id,
+        'version_id' => $fixture['publishedVersionId'],
+        'hint_id' => $fixture['hintIds'][1],
+        'application_name' => $applicationName,
+    ];
+    if ($barrierLockKey !== null) {
+        $payload['barrier_lock_key'] = $barrierLockKey;
+    }
+    $process = new Process([PHP_BINARY, base_path('tests/Support/ctf-hint-reveal-worker.php')], base_path(), ctfRaceWorkerEnvironment());
+    $process->setInput(json_encode($payload, JSON_THROW_ON_ERROR));
+    $process->setTimeout(20);
+    $process->start();
+
+    return $process;
+}
+
+function startCtfGrade(array $fixture, string $applicationName): Process
+{
+    $process = new Process([PHP_BINARY, base_path('tests/Support/ctf-grading-worker.php')], base_path(), ctfRaceWorkerEnvironment());
+    $process->setInput(json_encode([
+        'tenant_id' => $fixture['tenant']->id,
+        'user_id' => $fixture['learner']->id,
+        'challenge_id' => $fixture['challenge']->id,
+        'candidate' => $fixture['oldCandidate'],
+        'application_name' => $applicationName,
+    ], JSON_THROW_ON_ERROR));
+    $process->setTimeout(20);
+    $process->start();
+
+    return $process;
+}
 
 function ctfFlagshipPdo(string $connection): PDO
 {
@@ -279,6 +433,13 @@ function expectCtfFlagshipDenied(PDO $pdo, string $sql, array $bindings = []): v
     } finally {
         $pdo->rollBack();
     }
+}
+
+function releaseCtfRuntimeTestLocks(): void
+{
+    $runtime = DB::connection();
+    $runtime->commit();
+    $runtime->beginTransaction();
 }
 
 test('flagship learning schema enforces constraints grandfathering and idempotent legacy hint migration', function () {
@@ -430,8 +591,10 @@ test('hint reveal denies forged relation foreign context wrong role stale state 
     expect($service->revealHint($fixture['otherLearner'], $fixture['challenge']->id, $fixture['publishedVersionId'], $fixture['hintIds'][1])['status'])->toBe('access_denied');
     $fixture['otherLearner']->forceFill(['is_active' => true])->save();
 
+    releaseCtfRuntimeTestLocks();
     $owner->table('ctf_challenges')->where('id', $fixture['challenge']->id)->update(['lifecycle_state' => 'archived']);
     expect($service->revealHint($fixture['learner'], $fixture['challenge']->id, $fixture['publishedVersionId'], $fixture['hintIds'][1])['status'])->toBe('unavailable');
+    releaseCtfRuntimeTestLocks();
     $owner->table('ctf_challenges')->where('id', $fixture['challenge']->id)->update(['lifecycle_state' => 'active']);
 
     $draftHintId = $owner->table('ctf_challenge_version_hints')->insertGetId([
@@ -442,6 +605,7 @@ test('hint reveal denies forged relation foreign context wrong role stale state 
     expect($service->revealHint($fixture['learner'], $fixture['challenge']->id, $fixture['publishedVersionId'], $fixture['hintIds'][1])['status'])->toBe('stale_version');
     expect($service->revealHint($fixture['learner'], $fixture['challenge']->id, $fixture['draftVersionId'], $draftHintId)['status'])->toBe('invalid_relation');
     expect($owner->table('ctf_hint_unlocks')->where('user_id', $fixture['learner']->id)->count())->toBe(0);
+    releaseCtfRuntimeTestLocks();
     $owner->table('ctf_challenges')->where('id', $fixture['challenge']->id)->update(['current_published_version_id' => $fixture['publishedVersionId']]);
 
     $owner->table('ctf_solves')->insert([
@@ -513,6 +677,245 @@ test('concurrent hint reveal converges to one canonical evidence row', function 
     }
 });
 
+test('replacement publication winning the Challenge lock makes an old-version reveal stale', function () {
+    $fixture = makeCtfPublicationRaceFixture();
+    $owner = DB::connection('pgsql_owner');
+    $barrier = random_int(100000, 2000000000);
+    $suffix = bin2hex(random_bytes(4));
+    $publishName = "ctf-publish-wins-{$suffix}";
+    $revealName = "ctf-reveal-loses-{$suffix}";
+    $processes = [];
+    $owner->select('SELECT pg_advisory_lock(?)', [$barrier]);
+
+    try {
+        $publisher = startCtfPublisher($fixture, $publishName, $barrier);
+        $processes[] = $publisher;
+        waitForCtfWorkerLock($publishName, $publisher);
+
+        $reveal = startCtfReveal($fixture, $revealName);
+        $processes[] = $reveal;
+        waitForCtfWorkerLock($revealName, $reveal);
+
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        $publisher->wait();
+        $reveal->wait();
+
+        expect($publisher->isSuccessful())->toBeTrue($publisher->getErrorOutput())
+            ->and(json_decode($publisher->getOutput(), true, flags: JSON_THROW_ON_ERROR)['status'])->toBe('ok')
+            ->and($reveal->isSuccessful())->toBeTrue($reveal->getErrorOutput())
+            ->and(json_decode($reveal->getOutput(), true, flags: JSON_THROW_ON_ERROR)['status'])->toBe('stale_version')
+            ->and($owner->table('ctf_hint_unlocks')
+                ->where('user_id', $fixture['learner']->id)
+                ->where('challenge_version_id', $fixture['publishedVersionId'])
+                ->count())->toBe(0)
+            ->and((int) $owner->table('ctf_challenges')->where('id', $fixture['challenge']->id)->value('current_published_version_id'))
+            ->toBe($fixture['draftVersionId']);
+    } finally {
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        foreach ($processes as $process) {
+            if ($process->isRunning()) {
+                $process->stop();
+            }
+        }
+    }
+});
+
+test('old-version reveal winning the Challenge lock completes before replacement publication', function () {
+    $fixture = makeCtfPublicationRaceFixture();
+    $owner = DB::connection('pgsql_owner');
+    $barrier = random_int(100000, 2000000000);
+    $suffix = bin2hex(random_bytes(4));
+    $revealName = "ctf-reveal-wins-{$suffix}";
+    $publishName = "ctf-publish-waits-{$suffix}";
+    $processes = [];
+    $owner->select('SELECT pg_advisory_lock(?)', [$barrier]);
+
+    try {
+        $reveal = startCtfReveal($fixture, $revealName, $barrier);
+        $processes[] = $reveal;
+        waitForCtfWorkerLock($revealName, $reveal);
+
+        $publisher = startCtfPublisher($fixture, $publishName);
+        $processes[] = $publisher;
+        waitForCtfWorkerLock($publishName, $publisher);
+
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        $reveal->wait();
+        $publisher->wait();
+
+        expect($reveal->isSuccessful())->toBeTrue($reveal->getErrorOutput())
+            ->and(json_decode($reveal->getOutput(), true, flags: JSON_THROW_ON_ERROR)['status'])->toBe('revealed')
+            ->and($publisher->isSuccessful())->toBeTrue($publisher->getErrorOutput())
+            ->and(json_decode($publisher->getOutput(), true, flags: JSON_THROW_ON_ERROR)['status'])->toBe('ok')
+            ->and($owner->table('ctf_hint_unlocks')
+                ->where('user_id', $fixture['learner']->id)
+                ->where('challenge_version_id', $fixture['publishedVersionId'])
+                ->count())->toBe(1)
+            ->and((int) $owner->table('ctf_challenges')->where('id', $fixture['challenge']->id)->value('current_published_version_id'))
+            ->toBe($fixture['draftVersionId']);
+    } finally {
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        foreach ($processes as $process) {
+            if ($process->isRunning()) {
+                $process->stop();
+            }
+        }
+    }
+});
+
+test('replacement publication winning the Challenge lock rejects stale grading evidence', function () {
+    $fixture = makeCtfPublicationRaceFixture();
+    $owner = DB::connection('pgsql_owner');
+    $barrier = random_int(100000, 2000000000);
+    $suffix = bin2hex(random_bytes(4));
+    $publishName = "ctf-publish-grade-wins-{$suffix}";
+    $gradeName = "ctf-grade-loses-{$suffix}";
+    $processes = [];
+    $owner->select('SELECT pg_advisory_lock(?)', [$barrier]);
+
+    try {
+        $publisher = startCtfPublisher($fixture, $publishName, $barrier);
+        $processes[] = $publisher;
+        waitForCtfWorkerLock($publishName, $publisher);
+
+        $grader = startCtfGrade($fixture, $gradeName);
+        $processes[] = $grader;
+        waitForCtfWorkerLock($gradeName, $grader);
+
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        $publisher->wait();
+        $grader->wait();
+
+        expect($publisher->isSuccessful())->toBeTrue($publisher->getErrorOutput())
+            ->and($grader->isSuccessful())->toBeTrue($grader->getErrorOutput())
+            ->and(json_decode($grader->getOutput(), true, flags: JSON_THROW_ON_ERROR)['status'])->toBe('unavailable')
+            ->and($owner->table('ctf_attempts')->where('challenge_version_id', $fixture['publishedVersionId'])->count())->toBe(0)
+            ->and($owner->table('ctf_solves')->where('challenge_id', $fixture['challenge']->id)->count())->toBe(0);
+    } finally {
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        foreach ($processes as $process) {
+            if ($process->isRunning()) {
+                $process->stop();
+            }
+        }
+    }
+});
+
+test('grading winning the Challenge lock commits old-version evidence before replacement publication', function () {
+    $fixture = makeCtfPublicationRaceFixture();
+    $owner = DB::connection('pgsql_owner');
+    $barrier = random_int(100000, 2000000000);
+    $suffix = bin2hex(random_bytes(4));
+    $function = "ctf_test_grade_publish_gate_{$suffix}";
+    $trigger = "ctf_test_grade_publish_gate_{$suffix}";
+    $gradeName = "ctf-grade-wins-{$suffix}";
+    $publishName = "ctf-publish-grade-waits-{$suffix}";
+    $processes = [];
+
+    $owner->unprepared(<<<SQL
+        CREATE FUNCTION public.{$function}()
+        RETURNS trigger LANGUAGE plpgsql AS \$gate\$
+        BEGIN
+            IF pg_catalog.current_setting('application_name', true) = '{$gradeName}' THEN
+                PERFORM pg_catalog.pg_advisory_xact_lock({$barrier});
+            END IF;
+            RETURN NEW;
+        END;
+        \$gate\$;
+        CREATE TRIGGER {$trigger} BEFORE INSERT ON public.ctf_attempts
+        FOR EACH ROW EXECUTE FUNCTION public.{$function}();
+        SQL);
+    $owner->select('SELECT pg_advisory_lock(?)', [$barrier]);
+
+    try {
+        $grader = startCtfGrade($fixture, $gradeName);
+        $processes[] = $grader;
+        waitForCtfWorkerLock($gradeName, $grader);
+
+        $publisher = startCtfPublisher($fixture, $publishName);
+        $processes[] = $publisher;
+        waitForCtfWorkerLock($publishName, $publisher);
+
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        $grader->wait();
+        $publisher->wait();
+
+        expect($grader->isSuccessful())->toBeTrue($grader->getErrorOutput())
+            ->and(json_decode($grader->getOutput(), true, flags: JSON_THROW_ON_ERROR)['status'])->toBe('solved')
+            ->and($publisher->isSuccessful())->toBeTrue($publisher->getErrorOutput())
+            ->and($owner->table('ctf_solves')
+                ->where('challenge_id', $fixture['challenge']->id)
+                ->where('challenge_version_id', $fixture['publishedVersionId'])
+                ->count())->toBe(1)
+            ->and((int) $owner->table('ctf_challenges')->where('id', $fixture['challenge']->id)->value('current_published_version_id'))
+            ->toBe($fixture['draftVersionId']);
+    } finally {
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        foreach ($processes as $process) {
+            if ($process->isRunning()) {
+                $process->stop();
+            }
+        }
+        $owner->unprepared("DROP TRIGGER IF EXISTS {$trigger} ON public.ctf_attempts; DROP FUNCTION IF EXISTS public.{$function}();");
+    }
+});
+
+test('solve and reveal concurrency preserves the canonical Result without a post-solve unlock', function () {
+    $fixture = makeCtfPublicationRaceFixture();
+    $owner = DB::connection('pgsql_owner');
+    $barrier = random_int(100000, 2000000000);
+    $suffix = bin2hex(random_bytes(4));
+    $function = "ctf_test_solve_reveal_gate_{$suffix}";
+    $trigger = "ctf_test_solve_reveal_gate_{$suffix}";
+    $gradeName = "ctf-solve-wins-{$suffix}";
+    $revealName = "ctf-reveal-after-solve-{$suffix}";
+    $processes = [];
+
+    $owner->unprepared(<<<SQL
+        CREATE FUNCTION public.{$function}()
+        RETURNS trigger LANGUAGE plpgsql AS \$gate\$
+        BEGIN
+            IF pg_catalog.current_setting('application_name', true) = '{$gradeName}' THEN
+                PERFORM pg_catalog.pg_advisory_xact_lock({$barrier});
+            END IF;
+            RETURN NEW;
+        END;
+        \$gate\$;
+        CREATE TRIGGER {$trigger} BEFORE INSERT ON public.ctf_attempts
+        FOR EACH ROW EXECUTE FUNCTION public.{$function}();
+        SQL);
+    $owner->select('SELECT pg_advisory_lock(?)', [$barrier]);
+
+    try {
+        $grader = startCtfGrade($fixture, $gradeName);
+        $processes[] = $grader;
+        waitForCtfWorkerLock($gradeName, $grader);
+
+        $reveal = startCtfReveal($fixture, $revealName);
+        $processes[] = $reveal;
+        waitForCtfWorkerLock($revealName, $reveal);
+
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        $grader->wait();
+        $reveal->wait();
+
+        expect($grader->isSuccessful())->toBeTrue($grader->getErrorOutput())
+            ->and(json_decode($grader->getOutput(), true, flags: JSON_THROW_ON_ERROR)['status'])->toBe('solved')
+            ->and($reveal->isSuccessful())->toBeTrue($reveal->getErrorOutput())
+            ->and(json_decode($reveal->getOutput(), true, flags: JSON_THROW_ON_ERROR)['status'])->toBe('already_solved')
+            ->and($owner->table('ctf_solves')->where('challenge_id', $fixture['challenge']->id)->count())->toBe(1)
+            ->and($owner->table('ctf_hint_unlocks')->where('challenge_id', $fixture['challenge']->id)->count())->toBe(0);
+    } finally {
+        $owner->select('SELECT pg_advisory_unlock(?)', [$barrier]);
+        foreach ($processes as $process) {
+            if ($process->isRunning()) {
+                $process->stop();
+            }
+        }
+        $owner->unprepared("DROP TRIGGER IF EXISTS {$trigger} ON public.ctf_attempts; DROP FUNCTION IF EXISTS public.{$function}();");
+    }
+});
+
 test('database roles and SECURITY DEFINER functions preserve least privilege', function () {
     $fixture = makeCtfFlagshipLearningFixture();
     $owner = DB::connection('pgsql_owner');
@@ -541,13 +944,29 @@ test('database roles and SECURITY DEFINER functions preserve least privilege', f
         WHERE namespace.nspname = 'public' AND procedure.proname = 'reveal_ctf_hint'
         SQL);
     $publicExecute = (bool) $owner->scalar("SELECT has_function_privilege('public', 'public.reveal_ctf_hint(bigint,bigint,bigint)', 'EXECUTE')");
+    $gradingLock = $owner->selectOne(<<<'SQL'
+        SELECT procedure.prosecdef,
+               procedure.proconfig,
+               has_function_privilege('awareness_app', procedure.oid, 'EXECUTE') AS app_execute,
+               has_function_privilege('awareness_ctf_grader', procedure.oid, 'EXECUTE') AS grader_execute
+        FROM pg_proc procedure
+        JOIN pg_namespace namespace ON namespace.oid = procedure.pronamespace
+        WHERE namespace.nspname = 'public' AND procedure.proname = 'ctf_lock_current_grading_version'
+        SQL);
+    $publicGradingLockExecute = (bool) $owner->scalar("SELECT has_function_privilege('public', 'public.ctf_lock_current_grading_version(bigint)', 'EXECUTE')");
 
     expect((bool) $function->prosecdef)->toBeTrue()
         ->and((string) $function->proconfig)->toContain('search_path=pg_catalog, public')
         ->and((string) $function->proconfig)->toContain('row_security=off')
         ->and((bool) $function->app_execute)->toBeTrue()
         ->and((bool) $function->grader_execute)->toBeFalse()
-        ->and($publicExecute)->toBeFalse();
+        ->and($publicExecute)->toBeFalse()
+        ->and((bool) $gradingLock->prosecdef)->toBeTrue()
+        ->and((string) $gradingLock->proconfig)->toContain('search_path=pg_catalog, public')
+        ->and((string) $gradingLock->proconfig)->toContain('row_security=off')
+        ->and((bool) $gradingLock->app_execute)->toBeFalse()
+        ->and((bool) $gradingLock->grader_execute)->toBeTrue()
+        ->and($publicGradingLockExecute)->toBeFalse();
 });
 
 test('post-solve review resolves exact Result version including archived history without fallback', function () {
