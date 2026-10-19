@@ -57,6 +57,7 @@ test('platform authoring publishes replacement consumed by learner and archives 
   await expect(page.getByText('Flag sudah dikonfigurasi.')).toBeVisible();
   expect(await page.content()).not.toContain(candidate);
 
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const theme of ['light', 'dark']) {
     await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme);
     await expectAccessible(page);

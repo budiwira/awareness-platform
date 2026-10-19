@@ -51,6 +51,7 @@ test('canonical HMAC learner journey reconciles incorrect, solved, refresh, acce
   await expect(page.getByText(new RegExp(`Selesai.*\\+${fixture.points} poin`))).toBeVisible();
   await expect(page.getByPlaceholder('FLAG{...}')).toHaveCount(0);
 
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const theme of ['light', 'dark']) {
     await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme);
     const axe = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze();
