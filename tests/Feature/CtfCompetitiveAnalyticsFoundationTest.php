@@ -1,0 +1,414 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\Tenant;
+use App\Services\CtfCompetitionProjection;
+use App\Services\Reporting\CtfTenantAnalyticsService;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+/** @return array<string, mixed> */
+function seedCtfCompetitiveAnalyticsFixture(): array
+{
+    $owner = DB::connection('pgsql_owner');
+    $now = now()->startOfSecond();
+    $tenantId = (string) Str::uuid();
+    $foreignTenantId = (string) Str::uuid();
+
+    $owner->table('tenants')->insert([
+        ['id' => $tenantId, 'name' => 'CTF Analytics', 'slug' => 'ctf-analytics-'.uniqid(), 'created_at' => $now, 'updated_at' => $now],
+        ['id' => $foreignTenantId, 'name' => 'CTF Analytics Foreign', 'slug' => 'ctf-analytics-foreign-'.uniqid(), 'created_at' => $now, 'updated_at' => $now],
+    ]);
+    $packageId = $owner->table('packages')->insertGetId([
+        'name' => 'CTF Analytics', 'slug' => 'ctf-analytics-'.uniqid(), 'price_monthly' => 0,
+        'max_users' => 100, 'features' => json_encode(['ctf']), 'includes_all_modules' => false,
+        'is_active' => true, 'is_free' => false, 'created_at' => $now, 'updated_at' => $now,
+    ]);
+    $subscriptionIds = [
+        $owner->table('subscriptions')->insertGetId(['tenant_id' => $tenantId, 'package_id' => $packageId, 'kind' => 'standard', 'status' => 'active', 'started_at' => $now->copy()->subDay(), 'created_at' => $now, 'updated_at' => $now]),
+        $owner->table('subscriptions')->insertGetId(['tenant_id' => $foreignTenantId, 'package_id' => $packageId, 'kind' => 'standard', 'status' => 'active', 'started_at' => $now->copy()->subDay(), 'created_at' => $now, 'updated_at' => $now]),
+    ];
+
+    $users = [];
+    $userSpecs = [
+        'admin' => [$tenantId, UserRole::TenantAdmin->value, true, true],
+        'learner_a' => [$tenantId, UserRole::User->value, true, true],
+        'learner_b' => [$tenantId, UserRole::User->value, true, true],
+        'opted_out' => [$tenantId, UserRole::User->value, true, false],
+        'inactive' => [$tenantId, UserRole::User->value, false, true],
+        'denied' => [$tenantId, UserRole::User->value, true, true],
+        'no_result' => [$tenantId, UserRole::User->value, true, true],
+        'tie_early' => [$tenantId, UserRole::User->value, true, true],
+        'tie_same_a' => [$tenantId, UserRole::User->value, true, true],
+        'tie_same_b' => [$tenantId, UserRole::User->value, true, true],
+        'points_leader' => [$tenantId, UserRole::User->value, true, true],
+        'foreign_admin' => [$foreignTenantId, UserRole::TenantAdmin->value, true, true],
+        'foreign_learner' => [$foreignTenantId, UserRole::User->value, true, true],
+    ];
+    foreach ($userSpecs as $key => [$userTenantId, $role, $active, $visible]) {
+        $users[$key] = $owner->table('users')->insertGetId([
+            'tenant_id' => $userTenantId, 'name' => str_replace('_', ' ', ucfirst($key)),
+            'email' => $key.'-'.uniqid().'@test.local', 'email_verified_at' => $now,
+            'password' => Hash::make('password'), 'role' => $role, 'is_active' => $active,
+            'show_on_leaderboard' => $visible, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+    }
+    $featureAccessId = $owner->table('user_feature_access')->insertGetId([
+        'tenant_id' => $tenantId, 'user_id' => $users['denied'], 'feature_key' => 'ctf',
+        'is_allowed' => false, 'granted_by' => $users['admin'], 'granted_at' => $now,
+        'created_at' => $now, 'updated_at' => $now,
+    ]);
+
+    $challenges = [];
+    $versions = [];
+    foreach (range(1, 9) as $number) {
+        $challengeId = $owner->table('ctf_challenges')->insertGetId([
+            'title' => "Analytics challenge {$number}", 'description' => 'Safe analytics label',
+            'category' => $number === 3 ? 'network' : 'phishing',
+            'difficulty' => $number === 3 ? 'intermediate' : 'beginner',
+            'is_active' => true, 'status' => 'published', 'lifecycle_state' => 'active',
+            'awareness_score_weight' => 10, 'awareness_score_enabled' => true,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $versionId = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $challengeId, 'version_number' => 1, 'state' => 'published',
+            'title' => "Analytics challenge {$number} v1", 'description' => 'Historical definition',
+            'category' => $number === 3 ? 'network' : 'phishing',
+            'difficulty' => $number === 3 ? 'intermediate' : 'beginner',
+            'points' => 100, 'provenance' => 'authored', 'published_at' => $now,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $owner->table('ctf_challenges')->where('id', $challengeId)->update(['current_published_version_id' => $versionId]);
+        $challenges[$number] = $challengeId;
+        $versions[$number] = $versionId;
+    }
+    $oldVersionId = $owner->table('ctf_challenge_versions')->insertGetId([
+        'challenge_id' => $challenges[3], 'version_number' => 0, 'state' => 'retired',
+        'title' => 'Analytics challenge 3 legacy', 'description' => 'Historical definition',
+        'category' => 'legacy-category', 'difficulty' => 'beginner', 'points' => 75,
+        'provenance' => 'authored', 'published_at' => $now->copy()->subMonth(), 'retired_at' => $now->copy()->subDay(),
+        'created_at' => $now, 'updated_at' => $now,
+    ]);
+    $versions['old_3'] = $oldVersionId;
+
+    $resultIds = [];
+    $resultRows = [
+        [$users['learner_a'], $challenges[1], $versions[1], 100, $now->copy()->subDays(5)],
+        [$users['learner_a'], $challenges[2], $versions[2], 100, $now->copy()->subDays(2)],
+        [$users['learner_b'], $challenges[3], $versions[3], 200, $now->copy()->subDay()],
+        [$users['tie_early'], $challenges[4], $versions[4], 200, $now->copy()->subDays(4)],
+        [$users['tie_same_a'], $challenges[5], $versions[5], 200, $now->copy()->subDays(3)],
+        [$users['tie_same_b'], $challenges[6], $versions[6], 200, $now->copy()->subDays(3)],
+        [$users['points_leader'], $challenges[7], null, 300, $now->copy()->subDays(6)],
+        [$users['opted_out'], $challenges[8], $versions[8], 1000, $now->copy()->subDay()],
+        [$users['inactive'], $challenges[8], $versions[8], 400, $now->copy()->subDay()],
+        [$users['denied'], $challenges[9], $versions[9], 500, $now->copy()->subDay()],
+    ];
+    foreach ($resultRows as [$userId, $challengeId, $versionId, $points, $solvedAt]) {
+        $resultIds[] = $owner->table('ctf_solves')->insertGetId([
+            'tenant_id' => $tenantId, 'user_id' => $userId, 'challenge_id' => $challengeId,
+            'challenge_version_id' => $versionId, 'awarded_points_snapshot' => $points,
+            'grading_version' => 'test', 'provenance' => 'authoritative_runtime',
+            'solved_at' => $solvedAt, 'created_at' => $solvedAt, 'updated_at' => $solvedAt,
+        ]);
+    }
+    $resultIds[] = $owner->table('ctf_solves')->insertGetId([
+        'tenant_id' => $foreignTenantId, 'user_id' => $users['foreign_learner'],
+        'challenge_id' => $challenges[9], 'challenge_version_id' => $versions[9],
+        'awarded_points_snapshot' => 9999, 'grading_version' => 'test', 'provenance' => 'authoritative_runtime',
+        'solved_at' => $now, 'created_at' => $now, 'updated_at' => $now,
+    ]);
+
+    $attemptIds = [];
+    $attemptRows = [
+        [$tenantId, $users['learner_a'], $versions[1], $now->copy()->subDays(8), 'incorrect'],
+        [$tenantId, $users['learner_a'], $versions[1], $now->copy()->subDays(7), 'incorrect'],
+        [$tenantId, $users['learner_a'], $versions[1], $now->copy()->subDays(6), 'correct'],
+        [$tenantId, $users['learner_b'], $oldVersionId, $now->copy()->subDays(6), 'incorrect'],
+        [$tenantId, $users['learner_b'], $versions[3], $now->copy()->subDays(2), 'correct'],
+        [$tenantId, $users['learner_b'], $versions[3], $now->copy(), 'incorrect'],
+        [$tenantId, $users['tie_early'], $versions[4], $now->copy()->subDays(5), 'correct'],
+        [$tenantId, $users['no_result'], $versions[9], $now->copy()->subDay(), 'incorrect'],
+        [$tenantId, $users['inactive'], $versions[8], $now->copy()->subDays(2), 'correct'],
+        [$tenantId, $users['denied'], $versions[9], $now->copy()->subDays(2), 'correct'],
+        [$foreignTenantId, $users['foreign_learner'], $versions[9], $now->copy()->subDay(), 'correct'],
+    ];
+    foreach ($attemptRows as [$attemptTenantId, $userId, $versionId, $submittedAt, $outcome]) {
+        $attemptIds[] = $owner->table('ctf_attempts')->insertGetId([
+            'tenant_id' => $attemptTenantId, 'user_id' => $userId, 'challenge_version_id' => $versionId,
+            'outcome' => $outcome, 'submitted_at' => $submittedAt, 'grading_version' => 'test',
+            'created_at' => $submittedAt, 'updated_at' => $submittedAt,
+        ]);
+    }
+
+    return compact(
+        'tenantId', 'foreignTenantId', 'packageId', 'subscriptionIds', 'users',
+        'featureAccessId', 'challenges', 'versions', 'resultIds', 'attemptIds'
+    );
+}
+
+/** @param array<string, mixed> $fixture */
+function cleanupCtfCompetitiveAnalyticsFixture(array $fixture): void
+{
+    $owner = DB::connection('pgsql_owner');
+    foreach (['ctf_solves', 'ctf_attempts', 'ctf_challenge_versions'] as $table) {
+        $owner->statement("ALTER TABLE {$table} DISABLE TRIGGER USER");
+    }
+    try {
+        $owner->table('ctf_solves')->whereIn('id', $fixture['resultIds'])->delete();
+        $owner->table('ctf_attempts')->whereIn('id', $fixture['attemptIds'])->delete();
+        $owner->table('ctf_challenges')->whereIn('id', array_values($fixture['challenges']))->update(['current_published_version_id' => null]);
+        $owner->table('ctf_challenge_versions')->whereIn('id', array_values($fixture['versions']))->delete();
+        $owner->table('ctf_challenges')->whereIn('id', array_values($fixture['challenges']))->delete();
+    } finally {
+        foreach (array_reverse(['ctf_solves', 'ctf_attempts', 'ctf_challenge_versions']) as $table) {
+            $owner->statement("ALTER TABLE {$table} ENABLE TRIGGER USER");
+        }
+    }
+    $owner->table('user_feature_access')->where('id', $fixture['featureAccessId'])->delete();
+    $owner->table('subscriptions')->whereIn('id', $fixture['subscriptionIds'])->delete();
+    $owner->table('users')->whereIn('id', array_values($fixture['users']))->delete();
+    $owner->table('packages')->where('id', $fixture['packageId'])->delete();
+    $owner->table('tenants')->whereIn('id', [$fixture['tenantId'], $fixture['foreignTenantId']])->delete();
+}
+
+/** @param array<string, mixed> $fixture */
+function setCtfAnalyticsContext(array $fixture, string $actor, string $role): void
+{
+    DB::statement("SELECT set_config('app.tenant_id', ?, false), set_config('app.user_id', ?, false), set_config('app.role', ?, false)", [
+        $fixture['tenantId'], (string) $fixture['users'][$actor], $role,
+    ]);
+}
+
+function ctfAnalyticsPdo(string $connection): PDO
+{
+    $config = config("database.connections.{$connection}");
+    $username = $connection === 'pgsql' ? env('DB_APP_USERNAME') : $config['username'];
+    $password = $connection === 'pgsql' ? env('DB_APP_PASSWORD') : $config['password'];
+
+    return new PDO(
+        sprintf('pgsql:host=%s;port=%s;dbname=%s', $config['host'], $config['port'], $config['database']),
+        $username,
+        $password,
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
+}
+
+function setCtfAnalyticsPdoContext(PDO $pdo, string $tenantId, int $userId, string $role): void
+{
+    $statement = $pdo->prepare("SELECT set_config('app.tenant_id', ?, false), set_config('app.user_id', ?, false), set_config('app.role', ?, false)");
+    $statement->execute([$tenantId, (string) $userId, $role]);
+}
+
+test('competitive leaderboard uses immutable snapshot totals and deterministic privacy-safe ranking', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+
+    try {
+        setCtfAnalyticsContext($fixture, 'learner_a', 'user');
+        $tenant = Tenant::on('pgsql_owner')->findOrFail($fixture['tenantId']);
+        $projection = app(CtfCompetitionProjection::class)->leaderboard($tenant, $fixture['users']['learner_b'], 2);
+
+        expect($projection['total_participants'])->toBe(6)
+            ->and(array_column($projection['entries'], 'user_id'))->toBe([
+                $fixture['users']['points_leader'],
+                $fixture['users']['learner_a'],
+            ])
+            ->and($projection['entries'][0]['total_points'])->toBe(300)
+            ->and($projection['entries'][0]['challenges_solved'])->toBe(1)
+            ->and($projection['entries'][1]['total_points'])->toBe(200)
+            ->and($projection['entries'][1]['challenges_solved'])->toBe(2)
+            ->and($projection['own']['user_id'])->toBe($fixture['users']['learner_b'])
+            ->and($projection['own']['rank'])->toBe(6)
+            ->and(array_keys($projection['own']))->toBe([
+                'user_id', 'display_name', 'avatar_path', 'total_points',
+                'challenges_solved', 'last_solved_at', 'rank',
+            ]);
+
+        $all = app(CtfCompetitionProjection::class)->leaderboard($tenant, null, 20);
+        expect(array_column($all['entries'], 'user_id'))->toBe([
+            $fixture['users']['points_leader'],
+            $fixture['users']['learner_a'],
+            $fixture['users']['tie_early'],
+            $fixture['users']['tie_same_a'],
+            $fixture['users']['tie_same_b'],
+            $fixture['users']['learner_b'],
+        ])->not->toContain(
+            $fixture['users']['opted_out'],
+            $fixture['users']['inactive'],
+            $fixture['users']['denied'],
+            $fixture['users']['foreign_learner'],
+            $fixture['users']['no_result'],
+        );
+
+        $unranked = app(CtfCompetitionProjection::class)->leaderboard($tenant, $fixture['users']['no_result'], 2);
+        expect($unranked['own'])->toBeNull();
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('tenant analytics separates current cohort from historical evidence and preserves exact provenance', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+
+    try {
+        setCtfAnalyticsContext($fixture, 'admin', 'tenant_admin');
+        $analytics = app(CtfTenantAnalyticsService::class)->allTime();
+
+        expect($analytics['status'])->toBe('available')
+            ->and($analytics['scope'])->toBe('all_time')
+            ->and($analytics['current_cohort'])->toMatchArray([
+                'eligible_learners' => 8,
+                'participants' => 4,
+            ])
+            ->and((float) $analytics['current_cohort']['participation_rate'])->toBe(50.0)
+            ->and($analytics['historical_totals'])->toMatchArray([
+                'learners_solved' => 9,
+                'challenges_solved' => 10,
+                'competitive_points_awarded' => 3200,
+                'missing_version_provenance' => 1,
+            ])
+            ->and($analytics['solve_rate'])->toMatchArray([
+                'attempted_pairs' => 6,
+                'solved_attempted_pairs' => 5,
+                'legacy_result_without_attempt_evidence' => 5,
+            ])
+            ->and((float) $analytics['solve_rate']['rate'])->toBe(83.33)
+            ->and($analytics['average_attempts_to_solve'])->toMatchArray([
+                'results_included' => 5,
+                'results_missing_attempt_evidence' => 4,
+                'results_missing_version_provenance' => 1,
+            ])
+            ->and((float) $analytics['average_attempts_to_solve']['value'])->toBe(1.4);
+
+        $network = collect($analytics['category_performance'])->firstWhere('category', 'network');
+        $legacy = collect($analytics['category_performance'])->firstWhere('category', 'legacy-category');
+        expect($network)->toMatchArray([
+            'difficulty' => 'intermediate',
+            'results' => 1,
+            'results_with_attempt_evidence' => 1,
+        ])->and($legacy)->toMatchArray([
+            'difficulty' => 'beginner',
+            'results' => 0,
+            'attempted_learner_versions' => 1,
+        ]);
+
+        $hardest = collect($analytics['hardest_challenges'])->firstWhere('challenge_id', $fixture['challenges'][1]);
+        expect($hardest)->toMatchArray([
+            'unique_attempted_learners' => 1,
+            'solved_attempted_pairs' => 1,
+            'sample_sufficient' => false,
+        ])->and((float) $hardest['average_attempts_to_solve'])->toBe(3.0);
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('zero current cohort and legacy-only evidence return null rates instead of fabricated zeroes', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+    $owner = DB::connection('pgsql_owner');
+
+    try {
+        $owner->table('subscriptions')->where('tenant_id', $fixture['tenantId'])->update(['status' => 'cancelled']);
+        $owner->statement('ALTER TABLE ctf_attempts DISABLE TRIGGER USER');
+        try {
+            $owner->table('ctf_attempts')->whereIn('id', array_slice($fixture['attemptIds'], 0, -1))->delete();
+        } finally {
+            $owner->statement('ALTER TABLE ctf_attempts ENABLE TRIGGER USER');
+        }
+        setCtfAnalyticsContext($fixture, 'admin', 'tenant_admin');
+        $analytics = app(CtfTenantAnalyticsService::class)->allTime();
+
+        expect($analytics['current_cohort'])->toMatchArray([
+            'eligible_learners' => 0,
+            'participants' => 0,
+            'participation_rate' => null,
+        ])->and($analytics['solve_rate'])->toMatchArray([
+            'attempted_pairs' => 0,
+            'solved_attempted_pairs' => 0,
+            'rate' => null,
+            'legacy_result_without_attempt_evidence' => 10,
+        ])->and($analytics['average_attempts_to_solve'])->toMatchArray([
+            'value' => null,
+            'results_included' => 0,
+            'results_missing_attempt_evidence' => 9,
+            'results_missing_version_provenance' => 1,
+        ]);
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('analytics function enforces least privilege and cannot be steered to another tenant', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+    $owner = DB::connection('pgsql_owner');
+    $app = ctfAnalyticsPdo('pgsql');
+    $authoring = ctfAnalyticsPdo('pgsql_ctf_authoring');
+    $grader = ctfAnalyticsPdo('pgsql_ctf_grader');
+
+    try {
+        setCtfAnalyticsPdoContext($app, $fixture['tenantId'], $fixture['users']['admin'], 'tenant_admin');
+        $projection = json_decode((string) $app->query('SELECT public.ctf_tenant_analytics_projection()')->fetchColumn(), true, flags: JSON_THROW_ON_ERROR);
+        expect($projection['status'])->toBe('available')
+            ->and($projection['historical_totals']['competitive_points_awarded'])->toBe(3200)
+            ->and((int) $app->query('SELECT COALESCE(sum(awarded_points_snapshot), 0) FROM public.ctf_solves')->fetchColumn())->toBe(3200);
+
+        expect(fn () => $app->query('SELECT * FROM public.ctf_attempts')->fetchAll())->toThrow(PDOException::class);
+
+        setCtfAnalyticsPdoContext($app, $fixture['tenantId'], $fixture['users']['learner_a'], 'user');
+        $learnerProjection = json_decode((string) $app->query('SELECT public.ctf_tenant_analytics_projection()')->fetchColumn(), true, flags: JSON_THROW_ON_ERROR);
+        expect($learnerProjection)->toBe(['status' => 'access_denied']);
+
+        setCtfAnalyticsPdoContext($app, $fixture['foreignTenantId'], $fixture['users']['admin'], 'tenant_admin');
+        $forgedProjection = json_decode((string) $app->query('SELECT public.ctf_tenant_analytics_projection()')->fetchColumn(), true, flags: JSON_THROW_ON_ERROR);
+        expect($forgedProjection)->toBe(['status' => 'access_denied'])
+            ->and(fn () => $authoring->query('SELECT public.ctf_tenant_analytics_projection()'))->toThrow(PDOException::class)
+            ->and(fn () => $grader->query('SELECT public.ctf_tenant_analytics_projection()'))->toThrow(PDOException::class);
+
+        $audit = $owner->selectOne(<<<'SQL'
+            SELECT procedure.prosecdef,
+                   procedure.proconfig,
+                   pg_get_userbyid(procedure.proowner) AS owner_name,
+                   has_function_privilege('awareness_app', procedure.oid, 'EXECUTE') AS app_execute,
+                   has_function_privilege('awareness_ctf_authoring', procedure.oid, 'EXECUTE') AS authoring_execute,
+                   has_function_privilege('awareness_ctf_grader', procedure.oid, 'EXECUTE') AS grader_execute
+            FROM pg_proc procedure
+            JOIN pg_namespace namespace ON namespace.oid = procedure.pronamespace
+            WHERE namespace.nspname = 'public'
+              AND procedure.proname = 'ctf_tenant_analytics_projection'
+            SQL);
+        $publicExecute = (bool) $owner->scalar("SELECT has_function_privilege('public', 'public.ctf_tenant_analytics_projection()', 'EXECUTE')");
+        $definition = (string) $owner->scalar("SELECT pg_get_functiondef('public.ctf_tenant_analytics_projection()'::regprocedure)");
+
+        expect((bool) $audit->prosecdef)->toBeTrue()
+            ->and((string) $audit->proconfig)->toContain('search_path=pg_catalog, public')
+            ->and((string) $audit->proconfig)->toContain('row_security=off')
+            ->and((bool) $audit->app_execute)->toBeTrue()
+            ->and((bool) $audit->authoring_execute)->toBeFalse()
+            ->and((bool) $audit->grader_execute)->toBeFalse()
+            ->and($publicExecute)->toBeFalse()
+            ->and($definition)->not->toContain('EXECUTE ')
+            ->and($definition)->not->toContain('candidate')
+            ->and($definition)->not->toContain('verifier')
+            ->and($definition)->not->toContain('hint');
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('result identity uniqueness remains unchanged', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+    $owner = DB::connection('pgsql_owner');
+
+    try {
+        expect(fn () => $owner->table('ctf_solves')->insert([
+            'tenant_id' => $fixture['tenantId'], 'user_id' => $fixture['users']['learner_a'],
+            'challenge_id' => $fixture['challenges'][1], 'challenge_version_id' => $fixture['versions'][1],
+            'awarded_points_snapshot' => 999, 'grading_version' => 'forged', 'provenance' => 'test',
+            'solved_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]))->toThrow(QueryException::class);
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
