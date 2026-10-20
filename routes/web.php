@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\CtfEventLeaderboardController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PhishingTrapController;
 use App\Http\Controllers\Platform\BillingRequestController as PlatformBillingRequestController;
@@ -357,6 +358,9 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/reports/export', [TenantReportController::class, 'export'])->name('reports.export');
             Route::get('/reports/users/{user}', [TenantReportController::class, 'showUser'])->name('reports.users.show');
             Route::get('/reports/ctf', TenantCtfAnalyticsController::class)->name('reports.ctf');
+            Route::get('/ctf/events/{event}/leaderboard', CtfEventLeaderboardController::class)
+                ->whereNumber('event')
+                ->name('ctf.events.leaderboard');
             Route::get('/reports', [TenantReportController::class, 'index'])->name('reports');
 
             // Route TTX
@@ -510,6 +514,9 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             // Route CTF for Users
             Route::get('/ctf', [UserCtfController::class, 'index'])->name('ctf.index');
             Route::get('/ctf/leaderboard', UserCtfLeaderboardController::class)->name('ctf.leaderboard');
+            Route::get('/ctf/events/{event}/leaderboard', CtfEventLeaderboardController::class)
+                ->whereNumber('event')
+                ->name('ctf.events.leaderboard');
             Route::get('/ctf/{challenge}', [UserCtfController::class, 'show'])->whereNumber('challenge')->name('ctf.show');
             Route::post('/ctf/{challenge}/hints/{hint}/reveal', [UserCtfController::class, 'revealHint'])
                 ->whereNumber('challenge')
