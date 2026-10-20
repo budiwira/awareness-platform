@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Enums\CtfEventMode;
 use App\Enums\CtfEventStatus;
 use App\Models\CtfEvent;
+use App\Models\CtfEventParticipant;
+use App\Models\CtfEventTeam;
+use App\Models\CtfEventTeamMember;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Carbon\CarbonImmutable;
@@ -14,7 +17,10 @@ use Illuminate\Validation\ValidationException;
 
 class CtfEventService
 {
-    public function __construct(private readonly TenantEntitlement $entitlement) {}
+    public function __construct(
+        private readonly TenantEntitlement $entitlement,
+        private readonly UserAccessManager $access,
+    ) {}
 
     public function createDraft(
         User $actor,
@@ -78,6 +84,8 @@ class CtfEventService
                 }
             }
 
+            $this->assertActivationValid($locked);
+
             $locked->forceFill([
                 'status' => CtfEventStatus::Scheduled,
                 'scheduled_at' => $this->databaseTimestamp(now()),
@@ -110,6 +118,7 @@ class CtfEventService
                 ])->save();
                 Audit::logAs($actor, 'ctf.event.completed', $locked, ['from' => CtfEventStatus::Scheduled->value]);
             } elseif ($locked->status === CtfEventStatus::Scheduled && $instant->greaterThanOrEqualTo($locked->starts_at)) {
+                $this->assertActivationValid($locked);
                 $locked->forceFill([
                     'status' => CtfEventStatus::Active,
                     'activated_at' => $this->databaseTimestamp($instant),
@@ -124,6 +133,327 @@ class CtfEventService
             }
 
             return $locked->fresh();
+        });
+    }
+
+    public function addParticipant(User $actor, CtfEvent $event, User $learner, ?CtfEventTeam $team = null): CtfEventParticipant
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        return DB::transaction(function () use ($actor, $event, $learner, $team): CtfEventParticipant {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            $this->assertRosterMutable($lockedEvent);
+            $lockedLearner = User::query()->withTrashed()->lockForUpdate()->findOrFail($learner->id);
+            $this->assertEligibleLearner($lockedEvent, $lockedLearner);
+            abort_if(CtfEventParticipant::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('user_id', $lockedLearner->id)
+                ->exists(), 409, 'Learner sudah terdaftar pada Event.');
+
+            $participant = CtfEventParticipant::query()->create([
+                'tenant_id' => $lockedEvent->tenant_id,
+                'event_id' => $lockedEvent->id,
+                'user_id' => $lockedLearner->id,
+                'added_by' => $actor->id,
+            ]);
+
+            if ($lockedEvent->mode === CtfEventMode::Team) {
+                if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                    abort_if($team === null, 409, 'Participant Event terjadwal harus ditambahkan ke Team secara atomik.');
+                }
+                if ($team !== null) {
+                    $lockedTeam = $this->lockTeam($lockedEvent, $team->id);
+                    $membership = $this->createMembership($actor, $lockedEvent, $participant, $lockedTeam);
+                    Audit::logAs($actor, 'ctf.event.team.member.added', $lockedEvent, [
+                        'participant_id' => $participant->id,
+                        'team_id' => $lockedTeam->id,
+                        'membership_id' => $membership->id,
+                    ]);
+                }
+            } else {
+                abort_if($team !== null, 409, 'Event individual tidak memiliki Team.');
+            }
+
+            if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                $this->assertActivationValid($lockedEvent, lockRows: false);
+            }
+            Audit::logAs($actor, 'ctf.event.participant.added', $lockedEvent, [
+                'participant_id' => $participant->id,
+                'user_id' => $lockedLearner->id,
+                'team_id' => $team?->id,
+            ]);
+
+            return $participant->fresh();
+        });
+    }
+
+    public function removeParticipant(User $actor, CtfEvent $event, CtfEventParticipant $participant): void
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        DB::transaction(function () use ($actor, $event, $participant): void {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            $this->assertRosterMutable($lockedEvent);
+            $lockedParticipant = $this->lockParticipant($lockedEvent, $participant->id);
+            $teamId = CtfEventTeamMember::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('participant_id', $lockedParticipant->id)
+                ->value('team_id');
+            $lockedTeam = $teamId === null ? null : $this->lockTeam($lockedEvent, (int) $teamId);
+            $membership = CtfEventTeamMember::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('participant_id', $lockedParticipant->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($membership !== null) {
+                $membershipId = $membership->id;
+                $membership->delete();
+                Audit::logAs($actor, 'ctf.event.team.member.removed', $lockedEvent, [
+                    'participant_id' => $lockedParticipant->id,
+                    'team_id' => $lockedTeam?->id,
+                    'membership_id' => $membershipId,
+                ]);
+            }
+            $participantId = $lockedParticipant->id;
+            $userId = $lockedParticipant->user_id;
+            $lockedParticipant->delete();
+
+            if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                $this->assertActivationValid($lockedEvent, lockRows: false);
+            }
+            Audit::logAs($actor, 'ctf.event.participant.removed', $lockedEvent, [
+                'participant_id' => $participantId,
+                'user_id' => $userId,
+                'team_id' => $lockedTeam?->id,
+            ]);
+        });
+    }
+
+    public function createTeam(User $actor, CtfEvent $event, string $name): CtfEventTeam
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+        $name = $this->normalizeTeamName($name);
+
+        return DB::transaction(function () use ($actor, $event, $name): CtfEventTeam {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            $this->assertRosterMutable($lockedEvent);
+            abort_unless($lockedEvent->mode === CtfEventMode::Team, 409, 'Event individual tidak memiliki Team.');
+            abort_if($this->teamNameExists($lockedEvent, $name), 409, 'Nama Team sudah digunakan pada Event.');
+
+            $team = CtfEventTeam::query()->create([
+                'tenant_id' => $lockedEvent->tenant_id,
+                'event_id' => $lockedEvent->id,
+                'name' => $name,
+            ]);
+            if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                $this->assertActivationValid($lockedEvent, lockRows: false);
+            }
+            Audit::logAs($actor, 'ctf.event.team.created', $lockedEvent, ['team_id' => $team->id]);
+
+            return $team;
+        });
+    }
+
+    public function renameTeam(User $actor, CtfEvent $event, CtfEventTeam $team, string $name): CtfEventTeam
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+        $name = $this->normalizeTeamName($name);
+
+        return DB::transaction(function () use ($actor, $event, $team, $name): CtfEventTeam {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            $this->assertRosterMutable($lockedEvent);
+            abort_unless($lockedEvent->mode === CtfEventMode::Team, 409, 'Event individual tidak memiliki Team.');
+            $lockedTeam = $this->lockTeam($lockedEvent, $team->id);
+            abort_if($this->teamNameExists($lockedEvent, $name, $lockedTeam->id), 409, 'Nama Team sudah digunakan pada Event.');
+            $before = $lockedTeam->name;
+            $lockedTeam->forceFill(['name' => $name])->save();
+            if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                $this->assertActivationValid($lockedEvent, lockRows: false);
+            }
+            Audit::logAs($actor, 'ctf.event.team.renamed', $lockedEvent, [
+                'team_id' => $lockedTeam->id,
+                'before' => $before,
+                'after' => $name,
+            ]);
+
+            return $lockedTeam->fresh();
+        });
+    }
+
+    public function removeTeam(User $actor, CtfEvent $event, CtfEventTeam $team, ?CtfEventTeam $replacement = null): void
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        DB::transaction(function () use ($actor, $event, $team, $replacement): void {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            $this->assertRosterMutable($lockedEvent);
+            abort_unless($lockedEvent->mode === CtfEventMode::Team, 409, 'Event individual tidak memiliki Team.');
+            abort_if($replacement !== null && $replacement->id === $team->id, 409, 'Team pengganti harus berbeda.');
+
+            $memberParticipantIds = CtfEventTeamMember::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('team_id', $team->id)
+                ->orderBy('participant_id')
+                ->pluck('participant_id');
+            CtfEventParticipant::query()->whereIn('id', $memberParticipantIds)->orderBy('id')->lockForUpdate()->get();
+            $teamIds = collect([$team->id, $replacement?->id])->filter()->unique()->sort()->values();
+            $lockedTeams = CtfEventTeam::query()
+                ->where('event_id', $lockedEvent->id)
+                ->whereIn('id', $teamIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            $lockedTeam = $lockedTeams->get($team->id);
+            abort_if($lockedTeam === null, 404);
+            $lockedReplacement = $replacement === null ? null : $lockedTeams->get($replacement->id);
+            abort_if($replacement !== null && $lockedReplacement === null, 404);
+            $memberships = CtfEventTeamMember::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('team_id', $lockedTeam->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($memberships as $membership) {
+                if ($lockedReplacement !== null) {
+                    $membership->forceFill(['team_id' => $lockedReplacement->id])->save();
+                    Audit::logAs($actor, 'ctf.event.team.member.moved', $lockedEvent, [
+                        'participant_id' => $membership->participant_id,
+                        'from_team_id' => $lockedTeam->id,
+                        'to_team_id' => $lockedReplacement->id,
+                        'membership_id' => $membership->id,
+                    ]);
+                } else {
+                    $membershipId = $membership->id;
+                    $participantId = $membership->participant_id;
+                    $membership->delete();
+                    Audit::logAs($actor, 'ctf.event.team.member.removed', $lockedEvent, [
+                        'participant_id' => $participantId,
+                        'team_id' => $lockedTeam->id,
+                        'membership_id' => $membershipId,
+                    ]);
+                }
+            }
+            $teamId = $lockedTeam->id;
+            $lockedTeam->delete();
+            if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                $this->assertActivationValid($lockedEvent, lockRows: false);
+            }
+            Audit::logAs($actor, 'ctf.event.team.removed', $lockedEvent, [
+                'team_id' => $teamId,
+                'replacement_team_id' => $lockedReplacement?->id,
+            ]);
+        });
+    }
+
+    public function assignParticipantToTeam(User $actor, CtfEvent $event, CtfEventParticipant $participant, CtfEventTeam $team): CtfEventTeamMember
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        return DB::transaction(function () use ($actor, $event, $participant, $team): CtfEventTeamMember {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            $this->assertRosterMutable($lockedEvent);
+            abort_unless($lockedEvent->mode === CtfEventMode::Team, 409, 'Event individual tidak memiliki Team.');
+            $lockedParticipant = $this->lockParticipant($lockedEvent, $participant->id);
+            $lockedTeam = $this->lockTeam($lockedEvent, $team->id);
+            abort_if(CtfEventTeamMember::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('participant_id', $lockedParticipant->id)
+                ->exists(), 409, 'Participant sudah menjadi anggota Team.');
+            $membership = $this->createMembership($actor, $lockedEvent, $lockedParticipant, $lockedTeam);
+            if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                $this->assertActivationValid($lockedEvent, lockRows: false);
+            }
+            Audit::logAs($actor, 'ctf.event.team.member.added', $lockedEvent, [
+                'participant_id' => $lockedParticipant->id,
+                'team_id' => $lockedTeam->id,
+                'membership_id' => $membership->id,
+            ]);
+
+            return $membership;
+        });
+    }
+
+    public function moveParticipantToTeam(User $actor, CtfEvent $event, CtfEventParticipant $participant, CtfEventTeam $destination): CtfEventTeamMember
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        return DB::transaction(function () use ($actor, $event, $participant, $destination): CtfEventTeamMember {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            $this->assertRosterMutable($lockedEvent);
+            abort_unless($lockedEvent->mode === CtfEventMode::Team, 409, 'Event individual tidak memiliki Team.');
+            $lockedParticipant = $this->lockParticipant($lockedEvent, $participant->id);
+            $sourceTeamId = CtfEventTeamMember::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('participant_id', $lockedParticipant->id)
+                ->value('team_id');
+            abort_if($sourceTeamId === null, 409, 'Participant belum memiliki Team.');
+            abort_if((int) $sourceTeamId === $destination->id, 409, 'Participant sudah berada pada Team tujuan.');
+            $lockedTeams = CtfEventTeam::query()
+                ->where('event_id', $lockedEvent->id)
+                ->whereIn('id', [(int) $sourceTeamId, $destination->id])
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            $source = $lockedTeams->get((int) $sourceTeamId);
+            $target = $lockedTeams->get($destination->id);
+            abort_if($source === null || $target === null, 404);
+            $membership = CtfEventTeamMember::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('participant_id', $lockedParticipant->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $membership->forceFill(['team_id' => $target->id])->save();
+            if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                $this->assertActivationValid($lockedEvent, lockRows: false);
+            }
+            Audit::logAs($actor, 'ctf.event.team.member.moved', $lockedEvent, [
+                'participant_id' => $lockedParticipant->id,
+                'from_team_id' => $source->id,
+                'to_team_id' => $target->id,
+                'membership_id' => $membership->id,
+            ]);
+
+            return $membership->fresh();
+        });
+    }
+
+    public function removeTeamMember(User $actor, CtfEvent $event, CtfEventTeamMember $membership): void
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        DB::transaction(function () use ($actor, $event, $membership): void {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            $this->assertRosterMutable($lockedEvent);
+            abort_unless($lockedEvent->mode === CtfEventMode::Team, 409, 'Event individual tidak memiliki Team.');
+            $lockedParticipant = $this->lockParticipant($lockedEvent, $membership->participant_id);
+            $lockedTeam = $this->lockTeam($lockedEvent, $membership->team_id);
+            $lockedMembership = CtfEventTeamMember::query()
+                ->where('event_id', $lockedEvent->id)
+                ->whereKey($membership->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $membershipId = $lockedMembership->id;
+            $lockedMembership->delete();
+            if ($lockedEvent->status === CtfEventStatus::Scheduled) {
+                $this->assertActivationValid($lockedEvent, lockRows: false);
+            }
+            Audit::logAs($actor, 'ctf.event.team.member.removed', $lockedEvent, [
+                'participant_id' => $lockedParticipant->id,
+                'team_id' => $lockedTeam->id,
+                'membership_id' => $membershipId,
+            ]);
         });
     }
 
@@ -159,6 +489,136 @@ class CtfEventService
         if ($requireEntitlement) {
             abort_unless($actor->tenant !== null && $this->entitlement->hasFeature($actor->tenant, 'ctf'), 403);
         }
+    }
+
+    private function lockEvent(User $actor, CtfEvent $event): CtfEvent
+    {
+        $locked = CtfEvent::query()->lockForUpdate()->findOrFail($event->id);
+        abort_unless($locked->tenant_id === $actor->tenant_id, 403);
+
+        return $locked;
+    }
+
+    private function lockParticipant(CtfEvent $event, int $participantId): CtfEventParticipant
+    {
+        return CtfEventParticipant::query()
+            ->where('tenant_id', $event->tenant_id)
+            ->where('event_id', $event->id)
+            ->whereKey($participantId)
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
+
+    private function lockTeam(CtfEvent $event, int $teamId): CtfEventTeam
+    {
+        return CtfEventTeam::query()
+            ->where('tenant_id', $event->tenant_id)
+            ->where('event_id', $event->id)
+            ->whereKey($teamId)
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
+
+    private function assertEligibleLearner(CtfEvent $event, User $learner): void
+    {
+        abort_unless(
+            $learner->tenant_id === $event->tenant_id
+            && $learner->isUser()
+            && $learner->is_active
+            && $learner->deleted_at === null,
+            422,
+            'Participant harus learner aktif dari tenant Event.',
+        );
+        abort_unless($this->access->hasFeatureAccess($learner, 'ctf'), 403, 'Learner tidak memiliki akses CTF aktif.');
+    }
+
+    private function assertRosterMutable(CtfEvent $event): void
+    {
+        if ($event->status === CtfEventStatus::Draft) {
+            return;
+        }
+        abort_unless($event->status === CtfEventStatus::Scheduled, 409, 'Roster Event tidak dapat diubah pada status ini.');
+        abort_if(now()->utc()->greaterThanOrEqualTo($event->starts_at->utc()), 409, 'Roster Event tidak dapat diubah setelah waktu mulai tercapai.');
+    }
+
+    private function assertActivationValid(CtfEvent $event, bool $lockRows = true): void
+    {
+        $participantQuery = CtfEventParticipant::query()
+            ->where('event_id', $event->id)
+            ->orderBy('id');
+        $teamQuery = CtfEventTeam::query()
+            ->where('event_id', $event->id)
+            ->orderBy('id');
+        $membershipQuery = CtfEventTeamMember::query()
+            ->where('event_id', $event->id)
+            ->orderBy('id');
+        if ($lockRows) {
+            $participantQuery->lockForUpdate();
+            $teamQuery->lockForUpdate();
+            $membershipQuery->lockForUpdate();
+        }
+        $participants = $participantQuery->get(['id']);
+        $teams = $teamQuery->get(['id']);
+        $memberships = $membershipQuery->get(['id', 'participant_id', 'team_id']);
+
+        if ($event->mode === CtfEventMode::Individual) {
+            if ($participants->isEmpty() || $teams->isNotEmpty() || $memberships->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'composition' => 'Event individual memerlukan minimal satu Participant tanpa Team atau membership.',
+                ]);
+            }
+
+            return;
+        }
+
+        $participantIds = $participants->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $memberParticipantIds = $memberships->pluck('participant_id')->map(fn ($id): int => (int) $id)->all();
+        $emptyTeam = $teams->contains(fn ($team): bool => ! $memberships->contains('team_id', $team->id));
+        if (
+            $participantIds === []
+            || $teams->isEmpty()
+            || count($memberParticipantIds) !== count($participantIds)
+            || array_diff($participantIds, $memberParticipantIds) !== []
+            || $emptyTeam
+        ) {
+            throw ValidationException::withMessages([
+                'composition' => 'Event Team memerlukan Participant, Team, tepat satu membership per Participant, dan tanpa Team kosong.',
+            ]);
+        }
+    }
+
+    private function createMembership(
+        User $actor,
+        CtfEvent $event,
+        CtfEventParticipant $participant,
+        CtfEventTeam $team,
+    ): CtfEventTeamMember {
+        return CtfEventTeamMember::query()->create([
+            'tenant_id' => $event->tenant_id,
+            'event_id' => $event->id,
+            'team_id' => $team->id,
+            'participant_id' => $participant->id,
+            'added_by' => $actor->id,
+        ]);
+    }
+
+    private function normalizeTeamName(string $name): string
+    {
+        $normalized = preg_replace('/\s+/u', ' ', trim($name)) ?? '';
+        if ($normalized === '' || mb_strlen($normalized) > 255) {
+            throw ValidationException::withMessages(['name' => 'Nama Team wajib diisi dan maksimal 255 karakter.']);
+        }
+
+        return $normalized;
+    }
+
+    private function teamNameExists(CtfEvent $event, string $name, ?int $exceptTeamId = null): bool
+    {
+        return CtfEventTeam::query()
+            ->where('event_id', $event->id)
+            ->when($exceptTeamId !== null, fn ($query) => $query->whereKeyNot($exceptTeamId))
+            ->whereRaw('LOWER(name) = LOWER(?)', [$name])
+            ->exists();
     }
 
     private function setTransactionContext(User $actor): void

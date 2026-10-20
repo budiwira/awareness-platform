@@ -347,6 +347,7 @@ test('event lifecycle service schedules reconciles and cancels with immutable ev
         'challenge_version_id' => $fixture['versionId'], 'points_snapshot' => 100, 'position' => 1,
         'created_at' => now(), 'updated_at' => now(),
     ]);
+    $service->addParticipant($fixture['admin'], $event, $fixture['learner']);
     $scheduled = $service->schedule($fixture['admin'], $event);
     expect($scheduled->status)->toBe(CtfEventStatus::Scheduled);
     expectCtfEventQueryFailure(DB::connection(), fn () => DB::table('ctf_event_challenges')->where('event_id', $event->id)->update(['points_snapshot' => 999]));
@@ -390,6 +391,7 @@ test('scheduling rejects missing or non published challenge and late reconciliat
         'challenge_version_id' => $fixture['versionId'], 'points_snapshot' => 100, 'position' => 1,
         'created_at' => now(), 'updated_at' => now(),
     ]);
+    $service->addParticipant($fixture['admin'], $expired, $fixture['learner']);
     $expired = $service->schedule($fixture['admin'], $expired);
     $expired = $service->reconcileTimeState($fixture['admin'], $expired, CarbonImmutable::now('UTC'));
     expect($expired->status)->toBe(CtfEventStatus::Completed)

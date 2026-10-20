@@ -4,10 +4,18 @@ namespace App\Models;
 
 use App\Enums\CtfEventMode;
 use App\Enums\CtfEventStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property string $tenant_id
+ * @property CtfEventMode $mode
+ * @property CtfEventStatus $status
+ * @property CarbonImmutable $starts_at
+ * @property CarbonImmutable $ends_at
+ */
 class CtfEvent extends Model
 {
     protected $fillable = [
