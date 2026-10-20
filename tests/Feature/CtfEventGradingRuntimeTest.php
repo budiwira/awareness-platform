@@ -224,6 +224,9 @@ function makeCtfEventGradingFixture(
                 'scheduled_by' => $admin->id,
                 'activated_at' => $status === CtfEventStatus::Active ? $databaseNow->subMinute() : null,
                 'completed_at' => $status === CtfEventStatus::Completed ? $databaseNow : null,
+                'cancelled_at' => $status === CtfEventStatus::Cancelled ? $databaseNow : null,
+                'cancelled_by' => $status === CtfEventStatus::Cancelled ? $admin->id : null,
+                'cancellation_reason' => $status === CtfEventStatus::Cancelled ? 'Cancelled for state-boundary verification.' : null,
             ]);
         } finally {
             $owner->statement('ALTER TABLE ctf_events ENABLE TRIGGER ctf_events_lifecycle_guard');
@@ -256,11 +259,23 @@ afterEach(function (): void {
         $owner->statement('ALTER TABLE ctf_challenge_versions DISABLE TRIGGER ctf_challenge_versions_immutable');
         try {
             $owner->table('audit_logs')->where('tenant_id', $fixture['tenant']->id)->delete();
+            $owner->table('user_feature_access')->whereIn('user_id', [
+                $fixture['learnerA']->id,
+                $fixture['learnerB']->id,
+                $fixture['learnerC']->id,
+                $fixture['outsider']->id,
+            ])->delete();
             foreach (['ctf_event_solves', 'ctf_event_attempts', 'ctf_event_team_members', 'ctf_event_teams', 'ctf_event_participants', 'ctf_event_challenges'] as $table) {
                 $owner->table($table)->where('event_id', $fixture['eventId'])->delete();
             }
             $owner->table('ctf_events')->where('id', $fixture['eventId'])->delete();
             $versionIds = $owner->table('ctf_challenge_versions')->where('challenge_id', $fixture['challengeId'])->pluck('id');
+            $owner->statement('ALTER TABLE ctf_challenge_version_reviews DISABLE TRIGGER ctf_version_reviews_draft_only');
+            try {
+                $owner->table('ctf_challenge_version_reviews')->whereIn('challenge_version_id', $versionIds)->delete();
+            } finally {
+                $owner->statement('ALTER TABLE ctf_challenge_version_reviews ENABLE TRIGGER ctf_version_reviews_draft_only');
+            }
             $owner->table('ctf_challenge_version_verifiers')->whereIn('challenge_version_id', $versionIds)->delete();
             $owner->table('ctf_challenges')->where('id', $fixture['challengeId'])->update(['current_published_version_id' => null]);
             $owner->table('ctf_challenge_versions')->whereIn('id', $versionIds)->delete();
@@ -292,6 +307,26 @@ function gradeCtfEvent(array $fixture, User $actor, ?string $candidate = null): 
     $challenge = CtfEventChallenge::on('pgsql_owner')->findOrFail($fixture['eventChallengeId']);
 
     return app(CtfEventGradingService::class)->grade($actor, $challenge, $candidate ?? $fixture['candidate']);
+}
+
+/** @param array<string, mixed> $fixture */
+function addCtfEventReview(array $fixture, int $versionId, string $marker): void
+{
+    $owner = DB::connection('pgsql_owner');
+    $owner->statement('ALTER TABLE ctf_challenge_version_reviews DISABLE TRIGGER ctf_version_reviews_draft_only');
+    try {
+        $owner->table('ctf_challenge_version_reviews')->insert([
+            'challenge_version_id' => $versionId,
+            'solution_explanation_html' => "<p>{$marker} solution</p>",
+            'security_concept_html' => "<p>{$marker} concept</p>",
+            'common_mistakes_html' => "<p>{$marker} mistakes</p>",
+            'remediation_html' => "<p>{$marker} remediation</p>",
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    } finally {
+        $owner->statement('ALTER TABLE ctf_challenge_version_reviews ENABLE TRIGGER ctf_version_reviews_draft_only');
+    }
 }
 
 /** @return array<string, string|false> */
@@ -676,6 +711,137 @@ test('learner runtime returns only explicit non-Draft Events and exact pinned sa
     $teamFixture = makeCtfEventGradingFixture(CtfEventMode::Team);
     $teamDetail = $runtime->event($teamFixture['learnerA'], CtfEvent::on('pgsql_owner')->findOrFail($teamFixture['eventId']));
     expect($teamDetail['team'])->toBe(['id' => $teamFixture['teamIds'][0], 'name' => 'Alpha']);
+});
+
+test('completed Event review returns only the exact retired pinned Version learner-safe fields', function () {
+    $fixture = makeCtfEventGradingFixture(status: CtfEventStatus::Completed, retirePinnedVersion: true);
+    addCtfEventReview($fixture, $fixture['pinnedVersionId'], 'PINNED-V1');
+    addCtfEventReview($fixture, $fixture['currentVersionId'], 'CURRENT-V2');
+
+    $review = app(CtfEventRuntimeService::class)->completedReview(
+        $fixture['learnerA'],
+        CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']),
+        CtfEventChallenge::on('pgsql_owner')->findOrFail($fixture['eventChallengeId']),
+    );
+    $serialized = json_encode($review, JSON_THROW_ON_ERROR);
+
+    expect(array_keys($review))->toEqualCanonicalizing([
+        'status', 'review_available', 'solution_explanation_html', 'security_concept_html',
+        'common_mistakes_html', 'remediation_html',
+    ])->and($review['status'])->toBe('available')
+        ->and($review['review_available'])->toBeTrue()
+        ->and($review['solution_explanation_html'])->toBe('<p>PINNED-V1 solution</p>')
+        ->and($review['security_concept_html'])->toBe('<p>PINNED-V1 concept</p>')
+        ->and($review['common_mistakes_html'])->toBe('<p>PINNED-V1 mistakes</p>')
+        ->and($review['remediation_html'])->toBe('<p>PINNED-V1 remediation</p>')
+        ->and($serialized)->not->toContain(
+            'CURRENT-V2', 'FLAG{', 'verifier', 'digest', 'key_version', 'candidate',
+            'challenge_version_id', 'author', 'SECRET HINT BODY',
+        );
+});
+
+test('completed Event review denies every non-completed Event state', function (CtfEventStatus $status) {
+    $fixture = makeCtfEventGradingFixture(status: $status);
+    addCtfEventReview($fixture, $fixture['pinnedVersionId'], 'STATE');
+
+    expect(fn () => app(CtfEventRuntimeService::class)->completedReview(
+        $fixture['learnerA'],
+        CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']),
+        CtfEventChallenge::on('pgsql_owner')->findOrFail($fixture['eventChallengeId']),
+    ))->toThrow(NotFoundHttpException::class);
+})->with([
+    'draft' => CtfEventStatus::Draft,
+    'scheduled' => CtfEventStatus::Scheduled,
+    'active' => CtfEventStatus::Active,
+    'cancelled' => CtfEventStatus::Cancelled,
+]);
+
+test('completed Event review revalidates participant tenant actor and current entitlement', function () {
+    $fixture = makeCtfEventGradingFixture(status: CtfEventStatus::Completed);
+    addCtfEventReview($fixture, $fixture['pinnedVersionId'], 'AUTHORIZED');
+    $runtime = app(CtfEventRuntimeService::class);
+    $event = CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']);
+    $challenge = CtfEventChallenge::on('pgsql_owner')->findOrFail($fixture['eventChallengeId']);
+    $denied = fn (User $actor) => $runtime->completedReview($actor, $event, $challenge);
+
+    expect(fn () => $denied($fixture['outsider']))->toThrow(NotFoundHttpException::class);
+    expect(fn () => $denied($fixture['foreignLearner']))->toThrow(NotFoundHttpException::class);
+    expect(fn () => $denied($fixture['admin']))->toThrow(NotFoundHttpException::class);
+    expect(fn () => $denied($fixture['platformAdmin']))->toThrow(NotFoundHttpException::class);
+
+    $owner = DB::connection('pgsql_owner');
+    $owner->table('users')->where('id', $fixture['learnerA']->id)->update(['is_active' => false]);
+    expect(fn () => $denied($fixture['learnerA']))->toThrow(NotFoundHttpException::class);
+    $owner->table('users')->where('id', $fixture['learnerA']->id)->update(['is_active' => true]);
+
+    $owner->table('user_feature_access')->insert([
+        'tenant_id' => $fixture['tenant']->id,
+        'user_id' => $fixture['learnerA']->id,
+        'feature_key' => 'ctf',
+        'is_allowed' => false,
+        'granted_by' => $fixture['admin']->id,
+        'granted_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    expect(fn () => $denied($fixture['learnerA']))->toThrow(NotFoundHttpException::class);
+    $owner->table('user_feature_access')->where('user_id', $fixture['learnerA']->id)->where('feature_key', 'ctf')->delete();
+    expect($denied($fixture['learnerA'])['status'])->toBe('available');
+});
+
+test('completed Event review denies a foreign EventChallenge and preserves the privilege boundary', function () {
+    $fixtureA = makeCtfEventGradingFixture(status: CtfEventStatus::Completed);
+    $fixtureB = makeCtfEventGradingFixture(status: CtfEventStatus::Completed);
+    addCtfEventReview($fixtureA, $fixtureA['pinnedVersionId'], 'EVENT-A');
+    addCtfEventReview($fixtureB, $fixtureB['pinnedVersionId'], 'EVENT-B');
+    $runtime = app(CtfEventRuntimeService::class);
+
+    expect(fn () => $runtime->completedReview(
+        $fixtureA['learnerA'],
+        CtfEvent::on('pgsql_owner')->findOrFail($fixtureA['eventId']),
+        CtfEventChallenge::on('pgsql_owner')->findOrFail($fixtureB['eventChallengeId']),
+    ))->toThrow(NotFoundHttpException::class);
+
+    $owner = DB::connection('pgsql_owner');
+    expect((bool) $owner->scalar("SELECT has_function_privilege('awareness_app', 'public.ctf_event_completed_review(bigint,bigint)', 'EXECUTE')"))->toBeTrue()
+        ->and((bool) $owner->scalar("SELECT has_table_privilege('awareness_app', 'ctf_challenge_version_reviews', 'SELECT')"))->toBeFalse()
+        ->and((bool) $owner->scalar("SELECT has_function_privilege('awareness_ctf_grader', 'public.ctf_event_completed_review(bigint,bigint)', 'EXECUTE')"))->toBeFalse()
+        ->and((bool) $owner->scalar("SELECT has_function_privilege('awareness_ctf_authoring', 'public.ctf_event_completed_review(bigint,bigint)', 'EXECUTE')"))->toBeFalse()
+        ->and((bool) $owner->scalar(<<<'SQL'
+            SELECT NOT EXISTS (
+                SELECT 1
+                FROM pg_catalog.pg_proc procedure,
+                     LATERAL pg_catalog.aclexplode(COALESCE(procedure.proacl, pg_catalog.acldefault('f', procedure.proowner))) acl
+                WHERE procedure.oid = 'public.ctf_event_completed_review(bigint,bigint)'::regprocedure
+                  AND acl.grantee = 0
+                  AND acl.privilege_type = 'EXECUTE'
+            )
+            SQL))->toBeTrue();
+
+    $connection = config('database.connections.pgsql');
+    $appPdo = new PDO(
+        sprintf('pgsql:host=%s;port=%s;dbname=%s', $connection['host'], $connection['port'], $connection['database']),
+        env('DB_APP_USERNAME'),
+        env('DB_APP_PASSWORD'),
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+    );
+    $directSelectDenied = false;
+    $appPdo->beginTransaction();
+    $context = $appPdo->prepare("SELECT set_config('app.tenant_id', ?, true), set_config('app.user_id', ?, true), set_config('app.role', 'user', true)");
+    $context->execute([(string) $fixtureA['tenant']->id, (string) $fixtureA['learnerA']->id]);
+    $function = $appPdo->prepare('SELECT public.ctf_event_completed_review(?::bigint, ?::bigint)');
+    $function->execute([$fixtureA['eventId'], $fixtureA['eventChallengeId']]);
+    $functionPayload = json_decode((string) $function->fetchColumn(), true, flags: JSON_THROW_ON_ERROR);
+    expect($functionPayload['status'])->toBe('available');
+
+    try {
+        $appPdo->query('SELECT count(*) FROM public.ctf_challenge_version_reviews');
+    } catch (PDOException) {
+        $directSelectDenied = true;
+    } finally {
+        $appPdo->rollBack();
+    }
+    expect($directSelectDenied)->toBeTrue();
 });
 
 test('Event evidence is database immutable and successful audit is minimal', function () {

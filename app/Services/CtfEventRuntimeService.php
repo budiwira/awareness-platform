@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CtfEvent;
+use App\Models\CtfEventChallenge;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +29,22 @@ class CtfEventRuntimeService
             abort_if($value === null, 404);
             $decoded = $this->decode($value);
             abort_if(array_is_list($decoded), 404);
+
+            return $decoded;
+        });
+    }
+
+    /** @return array<string, mixed> */
+    public function completedReview(User $actor, CtfEvent $event, CtfEventChallenge $eventChallenge): array
+    {
+        return DB::transaction(function () use ($actor, $event, $eventChallenge): array {
+            $this->setActorContext($actor);
+            $value = DB::scalar(
+                'SELECT public.ctf_event_completed_review(?::bigint, ?::bigint)',
+                [$event->id, $eventChallenge->id],
+            );
+            $decoded = $this->decode($value);
+            abort_if(array_is_list($decoded) || ($decoded['status'] ?? null) !== 'available', 404);
 
             return $decoded;
         });
