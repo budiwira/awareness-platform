@@ -86,7 +86,7 @@ async function globalSetup(config: FullConfig) {
   execSync('php artisan ctf:e2e-fixture', { env: E2E_ENV, stdio: 'inherit', timeout: 30_000 });
   execSync('php artisan ctf:e2e-fixture', { env: E2E_ENV, stdio: 'inherit', timeout: 30_000 });
   const ctfMetadata = JSON.parse(readFileSync(resolve(__dirname, '.fixtures/ctf.json'), 'utf-8'));
-  if (!ctfMetadata.learnerEmail || !ctfMetadata.challengeId || !ctfMetadata.versionId || !ctfMetadata.candidate || !ctfMetadata.leaderboardOutsideEmail || !ctfMetadata.leaderboardNoResultEmail || !ctfMetadata.leaderboardOptOutEmail || !ctfMetadata.leaderboardForeignName || !ctfMetadata.leaderboardForeignPoints || !ctfMetadata.analyticsAdminEmail || !ctfMetadata.eventAdminEmail || !ctfMetadata.analyticsEmptyAdminEmail) {
+  if (!ctfMetadata.learnerEmail || !ctfMetadata.secondLearnerEmail || !ctfMetadata.challengeId || !ctfMetadata.versionId || !ctfMetadata.candidate || !ctfMetadata.eventCandidate || !ctfMetadata.scheduledEventId || !ctfMetadata.scheduledEventChallengeId || !ctfMetadata.activeIndividualEventId || !ctfMetadata.activeIndividualEventChallengeId || !ctfMetadata.activeTeamEventId || !ctfMetadata.activeTeamEventChallengeId || !ctfMetadata.completedEventId || !ctfMetadata.completedEventChallengeId || !ctfMetadata.cancelledEventId || !ctfMetadata.cancelledEventChallengeId || !ctfMetadata.leaderboardOutsideEmail || !ctfMetadata.leaderboardNoResultEmail || !ctfMetadata.leaderboardOptOutEmail || !ctfMetadata.leaderboardForeignName || !ctfMetadata.leaderboardForeignPoints || !ctfMetadata.analyticsAdminEmail || !ctfMetadata.eventAdminEmail || !ctfMetadata.analyticsEmptyAdminEmail) {
     throw new Error('CTF fixture metadata is incomplete after repeatability run.');
   }
 

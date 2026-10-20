@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Ctf\CtfFlagNormalizer;
 use App\Support\Database\DatabaseSafetyException;
 use App\Support\Database\DestructiveDatabaseGuard;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -102,6 +103,7 @@ class CtfE2eFixture extends Command
         );
 
         $owner = DB::connection('pgsql_owner');
+        $databaseNow = CarbonImmutable::parse((string) $owner->scalar('SELECT CURRENT_TIMESTAMP'));
         $eventIds = $owner->table('ctf_events')->where('tenant_id', $tenant->id)->pluck('id');
         if ($eventIds->isNotEmpty()) {
             $owner->statement('ALTER TABLE ctf_event_attempts DISABLE TRIGGER ctf_event_attempts_immutable');
@@ -122,6 +124,7 @@ class CtfE2eFixture extends Command
         }
         $existingChallenges = $owner->table('ctf_challenges')
             ->where('title', 'CTF Authoritative E2E')
+            ->orWhere('title', 'CTF Event Exact Version E2E')
             ->orWhere('title', 'like', 'CTF Authoring Browser %')
             ->orWhere('title', 'like', 'CTF Analytics Browser %')
             ->get();
@@ -206,6 +209,110 @@ class CtfE2eFixture extends Command
             'state' => 'published', 'published_at' => now(), 'updated_at' => now(),
         ]);
         $owner->table('ctf_challenges')->where('id', $challengeId)->update(['current_published_version_id' => $versionId]);
+
+        $eventCandidate = 'FLAG{ctf_event_e2e_exact_version}';
+        $eventChallengeId = $owner->table('ctf_challenges')->insertGetId([
+            'title' => 'CTF Event Exact Version E2E', 'description' => 'Identitas mutable yang tidak boleh mengubah Event.',
+            'category' => 'phishing', 'difficulty' => 'advanced', 'is_active' => true, 'status' => 'published',
+            'lifecycle_state' => 'active', 'awareness_score_weight' => 100, 'awareness_score_enabled' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $eventVersionId = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $eventChallengeId, 'version_number' => 1, 'state' => 'draft',
+            'title' => 'Investigasi Phishing Event',
+            'description' => 'Analisis indikator phishing pada artefak yang disediakan dan kirim flag hasil investigasi.',
+            'category' => 'phishing', 'difficulty' => 'advanced', 'points' => 500,
+            'review_required' => true, 'provenance' => 'authored',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $owner->table('ctf_challenge_version_reviews')->insert([
+            'challenge_version_id' => $eventVersionId,
+            'solution_explanation_html' => '<p>Versi Event mengunci artefak dan solusi pada versi pertama.</p>',
+            'security_concept_html' => '<p>Validasi indikator, domain, dan konteks sebelum mempercayai pesan.</p>',
+            'common_mistakes_html' => '<p>Mengandalkan nama pengirim tanpa memeriksa indikator teknis.</p>',
+            'remediation_html' => '<p>Laporkan pesan mencurigakan dan verifikasi melalui kanal resmi.</p>',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $eventVerifier = hash_hmac('sha256', CtfFlagNormalizer::canonical($eventCandidate), $key, true);
+        $owner->statement(<<<'SQL'
+            INSERT INTO ctf_challenge_version_verifiers
+                (challenge_version_id, verifier_algorithm, normalization_version, verification_key_version, verifier, requires_rekey, created_at, updated_at)
+            VALUES (?, 'hmac-sha256', 'ascii-trim-casefold-v1', 1, decode(?, 'hex'), false, now(), now())
+            SQL, [$eventVersionId, bin2hex($eventVerifier)]);
+        $owner->table('ctf_challenge_versions')->where('id', $eventVersionId)->update([
+            'state' => 'retired', 'published_at' => now()->subDay(), 'retired_at' => now(), 'updated_at' => now(),
+        ]);
+        $eventCurrentVersionId = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $eventChallengeId, 'version_number' => 2, 'state' => 'published',
+            'title' => 'Investigasi Phishing Event Versi Baru',
+            'description' => 'Versi mandiri yang tidak boleh bocor ke Event.',
+            'category' => 'investigation', 'difficulty' => 'beginner', 'points' => 10,
+            'review_required' => true, 'provenance' => 'authored', 'published_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $owner->table('ctf_challenges')->where('id', $eventChallengeId)->update([
+            'current_published_version_id' => $eventCurrentVersionId,
+        ]);
+
+        $createLearnerEvent = function (string $title, string $status, string $mode, \DateTimeInterface $startsAt, \DateTimeInterface $endsAt) use (
+            $owner, $tenant, $analyticsAdmin, $learner, $secondLearner, $eventChallengeId, $eventVersionId, $databaseNow
+        ): array {
+            $eventId = $owner->table('ctf_events')->insertGetId([
+                'tenant_id' => $tenant->id, 'mode' => $mode, 'title' => $title,
+                'description' => 'Event pembelajaran CTF dengan otoritas server dan versi Challenge terkunci.',
+                'status' => 'draft', 'starts_at' => $startsAt, 'ends_at' => $endsAt,
+                'created_by' => $analyticsAdmin->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $pinnedChallengeId = $owner->table('ctf_event_challenges')->insertGetId([
+                'tenant_id' => $tenant->id, 'event_id' => $eventId, 'challenge_id' => $eventChallengeId,
+                'challenge_version_id' => $eventVersionId, 'points_snapshot' => 375, 'position' => 1,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $participantIds = [];
+            foreach ([$learner, $secondLearner] as $participant) {
+                $participantIds[$participant->id] = $owner->table('ctf_event_participants')->insertGetId([
+                    'tenant_id' => $tenant->id, 'event_id' => $eventId, 'user_id' => $participant->id,
+                    'added_by' => $analyticsAdmin->id, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+            if ($mode === 'team') {
+                $teamId = $owner->table('ctf_event_teams')->insertGetId([
+                    'tenant_id' => $tenant->id, 'event_id' => $eventId, 'name' => 'Tim Garuda',
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+                foreach ([$learner, $secondLearner] as $participant) {
+                    $owner->table('ctf_event_team_members')->insert([
+                        'tenant_id' => $tenant->id, 'event_id' => $eventId, 'team_id' => $teamId,
+                        'participant_id' => $participantIds[$participant->id], 'added_by' => $analyticsAdmin->id,
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            }
+
+            $owner->statement('ALTER TABLE ctf_events DISABLE TRIGGER ctf_events_lifecycle_guard');
+            try {
+                $owner->table('ctf_events')->where('id', $eventId)->update([
+                    'status' => $status,
+                    'scheduled_at' => $databaseNow->subDay(), 'scheduled_by' => $analyticsAdmin->id,
+                    'activated_at' => in_array($status, ['active', 'completed'], true) ? $databaseNow->subHours(3) : null,
+                    'completed_at' => $status === 'completed' ? $databaseNow->subHours(2) : null,
+                    'cancelled_at' => $status === 'cancelled' ? $databaseNow->subHour() : null,
+                    'cancelled_by' => $status === 'cancelled' ? $analyticsAdmin->id : null,
+                    'cancellation_reason' => $status === 'cancelled' ? 'Event dibatalkan untuk latihan boundary learner.' : null,
+                    'updated_at' => now(),
+                ]);
+            } finally {
+                $owner->statement('ALTER TABLE ctf_events ENABLE TRIGGER ctf_events_lifecycle_guard');
+            }
+
+            return ['eventId' => $eventId, 'challengeId' => $pinnedChallengeId];
+        };
+
+        $scheduledEvent = $createLearnerEvent('Event Terjadwal: Siaga Phishing', 'scheduled', 'individual', $databaseNow->addHours(2), $databaseNow->addHours(4));
+        $activeIndividualEvent = $createLearnerEvent('Event Aktif: Investigasi Individu', 'active', 'individual', $databaseNow->subHour(), $databaseNow->addHours(2));
+        $activeTeamEvent = $createLearnerEvent('Event Aktif: Respons Team', 'active', 'team', $databaseNow->subHour(), $databaseNow->addHours(2));
+        $completedEvent = $createLearnerEvent('Event Selesai: Review Exact Version', 'completed', 'individual', $databaseNow->subHours(4), $databaseNow->subHours(2));
+        $cancelledEvent = $createLearnerEvent('Event Dibatalkan: Boundary Aman', 'cancelled', 'individual', $databaseNow->subHours(2), $databaseNow->addHour());
 
         $leaderboardSolvedAt = now()->startOfSecond();
         foreach (range(1, 20) as $rank) {
@@ -391,6 +498,17 @@ class CtfE2eFixture extends Command
             'challengeId' => $challengeId,
             'versionId' => $versionId,
             'candidate' => $candidate,
+            'eventCandidate' => $eventCandidate,
+            'scheduledEventId' => $scheduledEvent['eventId'],
+            'scheduledEventChallengeId' => $scheduledEvent['challengeId'],
+            'activeIndividualEventId' => $activeIndividualEvent['eventId'],
+            'activeIndividualEventChallengeId' => $activeIndividualEvent['challengeId'],
+            'activeTeamEventId' => $activeTeamEvent['eventId'],
+            'activeTeamEventChallengeId' => $activeTeamEvent['challengeId'],
+            'completedEventId' => $completedEvent['eventId'],
+            'completedEventChallengeId' => $completedEvent['challengeId'],
+            'cancelledEventId' => $cancelledEvent['eventId'],
+            'cancelledEventChallengeId' => $cancelledEvent['challengeId'],
             'points' => 240,
             'leaderboardOutsideEmail' => $learner->email,
             'leaderboardNoResultEmail' => $noResultLearner->email,

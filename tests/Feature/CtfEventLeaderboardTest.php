@@ -4,6 +4,8 @@ use App\Enums\CtfEventMode;
 use App\Enums\CtfEventStatus;
 use App\Enums\UserRole;
 use App\Models\CtfEvent;
+use App\Models\Package;
+use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CtfEventLeaderboardProjection;
@@ -24,6 +26,25 @@ function makeCtfEventLeaderboardFixture(CtfEventMode $mode = CtfEventMode::Indiv
     $foreignTenant = Tenant::factory()->make();
     $foreignTenant->setConnection('pgsql_owner');
     $foreignTenant->save();
+    $package = Package::on('pgsql_owner')->create([
+        'name' => 'Event Leaderboard '.uniqid(),
+        'slug' => 'event-leaderboard-'.uniqid(),
+        'price_monthly' => 100,
+        'max_users' => 100,
+        'features' => ['ctf'],
+        'includes_all_modules' => false,
+        'is_active' => true,
+    ]);
+    $subscriptions = [];
+    foreach ([$tenant, $foreignTenant] as $entitledTenant) {
+        $subscriptions[] = Subscription::on('pgsql_owner')->create([
+            'tenant_id' => $entitledTenant->id,
+            'package_id' => $package->id,
+            'kind' => 'standard',
+            'status' => 'active',
+            'started_at' => $now->subHour(),
+        ]);
+    }
 
     $makeUser = function (?Tenant $forTenant, UserRole $role, string $name, bool $show = true): User {
         $user = User::factory()->make([
@@ -154,7 +175,7 @@ function makeCtfEventLeaderboardFixture(CtfEventMode $mode = CtfEventMode::Indiv
     setCtfEventLeaderboardStatus($eventId, CtfEventStatus::Scheduled, $admin->id, $now);
 
     $fixture = compact(
-        'tenant', 'foreignTenant', 'admin', 'learners', 'outsider', 'foreignLearner', 'platformAdmin',
+        'tenant', 'foreignTenant', 'package', 'subscriptions', 'admin', 'learners', 'outsider', 'foreignLearner', 'platformAdmin',
         'challengeIds', 'versionIds', 'eventId', 'eventChallengeIds', 'participantIds', 'teamIds', 'now',
     );
     $GLOBALS['ctf_event_leaderboard_fixtures'][] = $fixture;
@@ -251,7 +272,9 @@ afterEach(function (): void {
             foreach ([$fixture['admin'], ...$fixture['learners'], $fixture['outsider'], $fixture['foreignLearner'], $fixture['platformAdmin']] as $user) {
                 User::on('pgsql_owner')->whereKey($user->id)->forceDelete();
             }
+            Subscription::on('pgsql_owner')->whereIn('id', collect($fixture['subscriptions'])->pluck('id'))->delete();
             Tenant::on('pgsql_owner')->whereIn('id', [$fixture['tenant']->id, $fixture['foreignTenant']->id])->delete();
+            Package::on('pgsql_owner')->whereKey($fixture['package']->id)->delete();
         } finally {
             $owner->statement('ALTER TABLE ctf_challenge_versions ENABLE TRIGGER ctf_challenge_versions_immutable');
             $owner->statement('ALTER TABLE ctf_events ENABLE TRIGGER ctf_events_lifecycle_guard');

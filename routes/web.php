@@ -41,6 +41,7 @@ use App\Http\Controllers\User\CourseCaseStudyController as UserCourseCaseStudyCo
 use App\Http\Controllers\User\CourseLearningController as UserCourseLearningController;
 use App\Http\Controllers\User\CourseQuizController as UserCourseQuizController;
 use App\Http\Controllers\User\CtfController as UserCtfController;
+use App\Http\Controllers\User\CtfEventController as UserCtfEventController;
 use App\Http\Controllers\User\CtfLeaderboardController as UserCtfLeaderboardController;
 use App\Http\Controllers\User\LeaderboardController;
 use App\Http\Controllers\User\ModuleQuizController as UserQuizController;
@@ -530,9 +531,19 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             // Route CTF for Users
             Route::get('/ctf', [UserCtfController::class, 'index'])->name('ctf.index');
             Route::get('/ctf/leaderboard', UserCtfLeaderboardController::class)->name('ctf.leaderboard');
+            Route::get('/ctf/events', [UserCtfEventController::class, 'index'])->name('ctf.events.index');
             Route::get('/ctf/events/{event}/leaderboard', CtfEventLeaderboardController::class)
                 ->whereNumber('event')
                 ->name('ctf.events.leaderboard');
+            Route::get('/ctf/events/{event}', [UserCtfEventController::class, 'show'])
+                ->whereNumber('event')
+                ->name('ctf.events.show');
+            Route::get('/ctf/events/{event}/challenges/{eventChallenge}', [UserCtfEventController::class, 'challenge'])
+                ->whereNumber(['event', 'eventChallenge'])
+                ->name('ctf.events.challenges.show');
+            Route::post('/ctf/events/{event}/challenges/{eventChallenge}/submit', [UserCtfEventController::class, 'submit'])
+                ->whereNumber(['event', 'eventChallenge'])
+                ->name('ctf.events.challenges.submit');
             Route::get('/ctf/{challenge}', [UserCtfController::class, 'show'])->whereNumber('challenge')->name('ctf.show');
             Route::post('/ctf/{challenge}/hints/{hint}/reveal', [UserCtfController::class, 'revealHint'])
                 ->whereNumber('challenge')

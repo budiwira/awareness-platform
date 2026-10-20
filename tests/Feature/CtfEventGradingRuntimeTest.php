@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Process\Process;
 
@@ -37,8 +38,12 @@ function makeCtfEventGradingFixture(
 ): array {
     $owner = DB::connection('pgsql_owner');
     $databaseNow = ctfEventDatabaseNow();
-    $startsAt ??= $databaseNow->subMinute();
-    $endsAt ??= $databaseNow->addHour();
+    $startsAt ??= $status === CtfEventStatus::Scheduled
+        ? $databaseNow->addHour()
+        : $databaseNow->subMinute();
+    $endsAt ??= $status === CtfEventStatus::Scheduled
+        ? $databaseNow->addHours(2)
+        : $databaseNow->addHour();
     $tenant = Tenant::factory()->make();
     $tenant->setConnection('pgsql_owner');
     $tenant->save();
@@ -645,7 +650,11 @@ test('server time denies early play activates scheduled Event and completes expi
     expect(gradeCtfEvent($early, $early['learnerA'])->status)->toBe(CtfEventGradingOutcome::UNAVAILABLE)
         ->and(DB::connection('pgsql_owner')->table('ctf_events')->where('id', $early['eventId'])->value('status'))->toBe('scheduled');
 
-    $started = makeCtfEventGradingFixture(status: CtfEventStatus::Scheduled);
+    $started = makeCtfEventGradingFixture(
+        status: CtfEventStatus::Scheduled,
+        startsAt: $databaseNow->subMinute(),
+        endsAt: $databaseNow->addHour(),
+    );
     expect(gradeCtfEvent($started, $started['learnerA'])->status)->toBe(CtfEventGradingOutcome::SOLVED)
         ->and(DB::connection('pgsql_owner')->table('ctf_events')->where('id', $started['eventId'])->value('status'))->toBe('active');
 
@@ -842,6 +851,156 @@ test('completed Event review denies a foreign EventChallenge and preserves the p
         $appPdo->rollBack();
     }
     expect($directSelectDenied)->toBeTrue();
+});
+
+test('learner Event HTTP list exposes only rostered non-Draft Events and denies revoked access', function () {
+    $fixture = makeCtfEventGradingFixture(status: CtfEventStatus::Scheduled);
+    $draft = makeCtfEventGradingFixture(status: CtfEventStatus::Draft);
+
+    $response = $this->actingAs($fixture['learnerA'])->get(route('user.ctf.events.index'));
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('User/Ctf/Events/Index')
+        ->has('events', 1)
+        ->where('events.0.id', $fixture['eventId'])
+        ->where('events.0.status', 'scheduled')
+        ->where('events.0.challenge_count', 1)
+        ->missing('events.0.challenge_version_id'));
+    expect($response->getContent())->not->toContain(
+        $fixture['candidate'], 'SECRET HINT BODY', 'verifier', 'digest', 'review',
+        (string) $draft['eventId'],
+    );
+
+    $this->actingAs($fixture['outsider'])->get(route('user.ctf.events.show', $fixture['eventId']))->assertNotFound();
+    $this->actingAs($fixture['foreignLearner'])->get(route('user.ctf.events.show', $fixture['eventId']))->assertNotFound();
+    $this->actingAs($fixture['admin'])->get(route('user.ctf.events.index'))->assertForbidden();
+    $this->actingAs($fixture['platformAdmin'])->get(route('user.ctf.events.index'))->assertForbidden();
+    auth()->logout();
+    $this->get(route('user.ctf.events.index'))->assertRedirect('/login');
+
+    DB::connection('pgsql_owner')->table('user_feature_access')->insert([
+        'tenant_id' => $fixture['tenant']->id,
+        'user_id' => $fixture['learnerA']->id,
+        'feature_key' => 'ctf',
+        'is_allowed' => false,
+        'granted_by' => $fixture['admin']->id,
+        'granted_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $this->actingAs($fixture['learnerA'])->get(route('user.ctf.events.index'))->assertForbidden();
+    $this->getJson(route('user.ctf.events.leaderboard', $fixture['eventId']))->assertNotFound();
+});
+
+test('scheduled learner Event is read only with pinned safe Challenge and zero-score leaderboard', function () {
+    $fixture = makeCtfEventGradingFixture(status: CtfEventStatus::Scheduled, retirePinnedVersion: true);
+
+    $response = $this->actingAs($fixture['learnerA'])->get(route('user.ctf.events.show', $fixture['eventId']));
+    $response->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('User/Ctf/Events/Show')
+        ->where('event.status', 'scheduled')
+        ->where('event.challenges.0.title', 'Pinned Event Version')
+        ->where('event.challenges.0.points_snapshot', 73)
+        ->where('event.challenges.0.solved', false)
+        ->where('leaderboard.entries.0.total_points', 0));
+
+    $challenge = $this->get(route('user.ctf.events.challenges.show', [$fixture['eventId'], $fixture['eventChallengeId']]));
+    $challenge->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('User/Ctf/Events/Challenge')
+        ->where('event.status', 'scheduled')
+        ->where('challenge.title', 'Pinned Event Version')
+        ->where('review', null));
+    expect($challenge->getContent())->not->toContain(
+        $fixture['candidate'], 'SECRET HINT BODY', 'New Standalone Version', 'review_available', 'verifier',
+    );
+    $this->post(route('user.ctf.events.challenges.submit', [$fixture['eventId'], $fixture['eventChallengeId']]), ['flag' => 'wrong'])
+        ->assertNotFound();
+});
+
+test('active individual Event HTTP submission is server authoritative secret safe and rate limited', function () {
+    $fixture = makeCtfEventGradingFixture();
+    $route = route('user.ctf.events.challenges.submit', [$fixture['eventId'], $fixture['eventChallengeId']]);
+    $candidate = 'FLAG{browser-secret-'.bin2hex(random_bytes(4)).'}';
+
+    $wrong = $this->actingAs($fixture['learnerA'])->from(route('user.ctf.events.challenges.show', [$fixture['eventId'], $fixture['eventChallengeId']]))
+        ->post($route, ['flag' => $candidate, 'team_id' => 999]);
+    $wrong->assertSessionHasErrors('team_id');
+    expect(serialize(session()->all()))->not->toContain($candidate);
+    expect(DB::connection('pgsql_owner')->table('ctf_event_attempts')->where('event_id', $fixture['eventId'])->count())->toBe(0);
+
+    $wrong = $this->post($route, ['flag' => 'definitely-wrong']);
+    $wrong->assertSessionHasErrors(['flag' => 'Flag belum tepat.']);
+    expect(DB::connection('pgsql_owner')->table('ctf_event_attempts')->where('event_id', $fixture['eventId'])->count())->toBe(1)
+        ->and(DB::connection('pgsql_owner')->table('ctf_solves')->where('user_id', $fixture['learnerA']->id)->count())->toBe(0);
+
+    $correct = $this->post($route, ['flag' => $fixture['candidate']]);
+    $correct->assertRedirect(route('user.ctf.events.challenges.show', [$fixture['eventId'], $fixture['eventChallengeId']]))
+        ->assertSessionHas('success', 'Challenge berhasil diselesaikan.');
+    expect(DB::connection('pgsql_owner')->table('ctf_event_solves')->where('event_id', $fixture['eventId'])->count())->toBe(1)
+        ->and(DB::connection('pgsql_owner')->table('ctf_solves')->where('user_id', $fixture['learnerA']->id)->count())->toBe(0);
+
+    $this->post($route, ['flag' => $fixture['candidate']])
+        ->assertSessionHas('success', 'Challenge ini sudah diselesaikan.');
+
+    $limited = makeCtfEventGradingFixture();
+    config()->set('ctf.event_actor_submissions_per_minute', 1);
+    $limitedRoute = route('user.ctf.events.challenges.submit', [$limited['eventId'], $limited['eventChallengeId']]);
+    $this->actingAs($limited['learnerA'])->post($limitedRoute, ['flag' => 'wrong-one'])->assertSessionHasErrors('flag');
+    $this->post($limitedRoute, ['flag' => 'wrong-two'])
+        ->assertStatus(429)
+        ->assertSessionHasErrors(['flag' => 'Terlalu banyak percobaan. Coba lagi beberapa saat.']);
+    expect(DB::connection('pgsql_owner')->table('ctf_event_attempts')->where('event_id', $limited['eventId'])->count())->toBe(1);
+});
+
+test('Team Event solve is shared server derived and reflected in Team leaderboard', function () {
+    $fixture = makeCtfEventGradingFixture(CtfEventMode::Team);
+    $submitRoute = route('user.ctf.events.challenges.submit', [$fixture['eventId'], $fixture['eventChallengeId']]);
+
+    $this->actingAs($fixture['learnerA'])->post($submitRoute, ['flag' => $fixture['candidate']])
+        ->assertSessionHas('success', 'Challenge berhasil diselesaikan untuk Team Anda.');
+    expect(DB::connection('pgsql_owner')->table('ctf_event_solves')->where('event_id', $fixture['eventId'])->count())->toBe(1);
+
+    $this->actingAs($fixture['learnerB'])
+        ->get(route('user.ctf.events.challenges.show', [$fixture['eventId'], $fixture['eventChallengeId']]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('challenge.solved', true));
+    $this->get(route('user.ctf.events.show', $fixture['eventId']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('event.team.name', 'Alpha')
+            ->where('leaderboard.mode', 'team')
+            ->where('leaderboard.entries.0.team_name', 'Alpha')
+            ->where('leaderboard.entries.0.total_points', 73));
+});
+
+test('completed review remains exact-version while cancelled and crafted Event relations stay hidden', function () {
+    $completed = makeCtfEventGradingFixture(status: CtfEventStatus::Completed, retirePinnedVersion: true);
+    addCtfEventReview($completed, $completed['pinnedVersionId'], 'EVENT-V1');
+    addCtfEventReview($completed, $completed['currentVersionId'], 'STANDALONE-V2');
+
+    $review = $this->actingAs($completed['learnerA'])->get(route('user.ctf.events.challenges.show', [$completed['eventId'], $completed['eventChallengeId']]));
+    $review->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('User/Ctf/Events/Challenge')
+        ->where('event.status', 'completed')
+        ->where('review.review_available', true)
+        ->where('review.solution_explanation_html', '<p>EVENT-V1 solution</p>'));
+    expect($review->getContent())->not->toContain('STANDALONE-V2', $completed['candidate'], 'verifier', 'digest');
+    $this->post(route('user.ctf.events.challenges.submit', [$completed['eventId'], $completed['eventChallengeId']]), ['flag' => 'wrong'])
+        ->assertNotFound();
+
+    $cancelled = makeCtfEventGradingFixture(status: CtfEventStatus::Cancelled);
+    addCtfEventReview($cancelled, $cancelled['pinnedVersionId'], 'CANCELLED-SECRET');
+    $cancelledPage = $this->actingAs($cancelled['learnerA'])->get(route('user.ctf.events.challenges.show', [$cancelled['eventId'], $cancelled['eventChallengeId']]));
+    $cancelledPage->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('event.status', 'cancelled')
+        ->where('review', null));
+    expect($cancelledPage->getContent())->not->toContain('CANCELLED-SECRET', 'review_available');
+
+    $other = makeCtfEventGradingFixture();
+    $this->actingAs($completed['learnerA'])
+        ->get(route('user.ctf.events.challenges.show', [$completed['eventId'], $other['eventChallengeId']]))
+        ->assertNotFound();
+    $this->get(route('user.ctf.events.show', $other['eventId']))->assertNotFound();
+    $this->getJson(route('user.ctf.events.leaderboard', $other['eventId']))->assertNotFound();
 });
 
 test('Event evidence is database immutable and successful audit is minimal', function () {

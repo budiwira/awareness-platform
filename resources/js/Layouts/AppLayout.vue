@@ -197,6 +197,7 @@ const menus = computed(() => {
             { label: 'Course Saya', route: 'user.courses.index' },
             { label: 'Case Studies', route: 'user.cases.index', locked: !entitlements?.features?.includes('case_studies') },
             { label: 'CTF', route: 'user.ctf.index', locked: !entitlements?.features?.includes('ctf') },
+            { label: 'CTF Events Saya', route: 'user.ctf.events.index', activePrefix: '/me/ctf/events', locked: !entitlements?.features?.includes('ctf') },
             { label: 'Tabletop — My Exercises', route: 'user.ttx.index', locked: !entitlements?.features?.includes('ttx') },
         ]},
         { section: 'Progress', items: [
