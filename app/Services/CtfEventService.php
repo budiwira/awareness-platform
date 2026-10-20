@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Enums\CtfEventMode;
 use App\Enums\CtfEventStatus;
+use App\Models\CtfChallenge;
 use App\Models\CtfEvent;
+use App\Models\CtfEventChallenge;
 use App\Models\CtfEventParticipant;
 use App\Models\CtfEventTeam;
 use App\Models\CtfEventTeamMember;
@@ -53,6 +55,173 @@ class CtfEventService
             Audit::logAs($actor, 'ctf.event.created', $event, ['mode' => $mode->value]);
 
             return $event;
+        });
+    }
+
+    public function updateDraft(
+        User $actor,
+        CtfEvent $event,
+        CtfEventMode $mode,
+        string $title,
+        ?string $description,
+        CarbonInterface $startsAt,
+        CarbonInterface $endsAt,
+    ): CtfEvent {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+        $title = trim($title);
+        if ($title === '' || mb_strlen($title) > 255 || $endsAt->lessThanOrEqualTo($startsAt)) {
+            throw ValidationException::withMessages([
+                'event' => 'Judul dan rentang waktu Event tidak valid.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($actor, $event, $mode, $title, $description, $startsAt, $endsAt): CtfEvent {
+            $this->setTransactionContext($actor);
+            $locked = $this->lockEvent($actor, $event);
+            abort_unless($locked->status === CtfEventStatus::Draft, 409, 'Hanya Event draft yang dapat diubah.');
+
+            if ($locked->mode === CtfEventMode::Team && $mode === CtfEventMode::Individual) {
+                $hasTeamConfiguration = CtfEventTeam::query()
+                    ->where('event_id', $locked->id)
+                    ->exists()
+                    || CtfEventTeamMember::query()->where('event_id', $locked->id)->exists();
+                abort_if($hasTeamConfiguration, 409, 'Hapus konfigurasi Team sebelum mengubah Event menjadi individual.');
+            }
+
+            $beforeMode = $locked->mode->value;
+            $locked->forceFill([
+                'mode' => $mode,
+                'title' => $title,
+                'description' => $description === null || trim($description) === '' ? null : trim($description),
+                'starts_at' => $this->databaseTimestamp($startsAt),
+                'ends_at' => $this->databaseTimestamp($endsAt),
+            ])->save();
+            Audit::logAs($actor, 'ctf.event.draft.updated', $locked, [
+                'event_id' => $locked->id,
+                'before_mode' => $beforeMode,
+                'after_mode' => $mode->value,
+            ]);
+
+            return $locked->fresh();
+        });
+    }
+
+    public function addChallenge(User $actor, CtfEvent $event, CtfChallenge $challenge): CtfEventChallenge
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        return DB::transaction(function () use ($actor, $event, $challenge): CtfEventChallenge {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            abort_unless($lockedEvent->status === CtfEventStatus::Draft, 409, 'Challenge hanya dapat diubah pada Event draft.');
+            abort_if(CtfEventChallenge::query()
+                ->where('event_id', $lockedEvent->id)
+                ->where('challenge_id', $challenge->id)
+                ->exists(), 409, 'Challenge sudah dipilih untuk Event.');
+
+            $published = DB::table('ctf_challenges as challenge')
+                ->join('ctf_challenge_versions as version', function ($join): void {
+                    $join->on('version.id', '=', 'challenge.current_published_version_id')
+                        ->on('version.challenge_id', '=', 'challenge.id');
+                })
+                ->where('challenge.id', $challenge->id)
+                ->where('challenge.lifecycle_state', 'active')
+                ->where('challenge.is_active', true)
+                ->where('version.state', 'published')
+                ->first(['challenge.id as challenge_id', 'version.id as version_id', 'version.points']);
+            if ($published === null || ! (bool) DB::scalar('SELECT public.ctf_event_version_ready(?, ?)', [
+                $challenge->id,
+                $published->version_id,
+            ])) {
+                throw ValidationException::withMessages([
+                    'challenge' => 'Challenge harus memiliki Published Version aktif dengan verifier yang siap.',
+                ]);
+            }
+
+            $nextPosition = (int) CtfEventChallenge::query()
+                ->where('event_id', $lockedEvent->id)
+                ->max('position') + 1;
+            $eventChallenge = CtfEventChallenge::query()->create([
+                'tenant_id' => $lockedEvent->tenant_id,
+                'event_id' => $lockedEvent->id,
+                'challenge_id' => (int) $published->challenge_id,
+                'challenge_version_id' => (int) $published->version_id,
+                'points_snapshot' => (int) $published->points,
+                'position' => $nextPosition,
+            ]);
+            Audit::logAs($actor, 'ctf.event.challenge.added', $lockedEvent, [
+                'event_id' => $lockedEvent->id,
+                'challenge_id' => $eventChallenge->challenge_id,
+                'event_challenge_id' => $eventChallenge->id,
+            ]);
+
+            return $eventChallenge;
+        });
+    }
+
+    public function removeChallenge(User $actor, CtfEvent $event, CtfEventChallenge $eventChallenge): void
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        DB::transaction(function () use ($actor, $event, $eventChallenge): void {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            abort_unless($lockedEvent->status === CtfEventStatus::Draft, 409, 'Challenge hanya dapat diubah pada Event draft.');
+            $lockedChallenge = CtfEventChallenge::query()
+                ->where('tenant_id', $lockedEvent->tenant_id)
+                ->where('event_id', $lockedEvent->id)
+                ->whereKey($eventChallenge->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $metadata = [
+                'event_id' => $lockedEvent->id,
+                'challenge_id' => $lockedChallenge->challenge_id,
+                'event_challenge_id' => $lockedChallenge->id,
+            ];
+            $lockedChallenge->delete();
+            Audit::logAs($actor, 'ctf.event.challenge.removed', $lockedEvent, $metadata);
+        });
+    }
+
+    /** @param list<int> $orderedEventChallengeIds */
+    public function reorderChallenges(User $actor, CtfEvent $event, array $orderedEventChallengeIds): void
+    {
+        $this->authorizeTenantAdmin($actor, requireEntitlement: true, event: $event);
+
+        DB::transaction(function () use ($actor, $event, $orderedEventChallengeIds): void {
+            $this->setTransactionContext($actor);
+            $lockedEvent = $this->lockEvent($actor, $event);
+            abort_unless($lockedEvent->status === CtfEventStatus::Draft, 409, 'Challenge hanya dapat diubah pada Event draft.');
+            $lockedChallenges = CtfEventChallenge::query()
+                ->where('tenant_id', $lockedEvent->tenant_id)
+                ->where('event_id', $lockedEvent->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id', 'position']);
+            $currentIds = $lockedChallenges->pluck('id')->map(fn ($id): int => (int) $id)->all();
+            $validIds = count($orderedEventChallengeIds) === count(array_unique($orderedEventChallengeIds))
+                && collect($orderedEventChallengeIds)->every(fn ($id): bool => is_int($id) && $id > 0)
+                && array_values(array_diff($currentIds, $orderedEventChallengeIds)) === []
+                && array_values(array_diff($orderedEventChallengeIds, $currentIds)) === [];
+            if (! $validIds) {
+                throw ValidationException::withMessages([
+                    'challenge_order' => 'Urutan harus memuat tepat seluruh Event Challenge tanpa duplikasi.',
+                ]);
+            }
+
+            $offset = max(1, (int) $lockedChallenges->max('position'));
+            foreach ($lockedChallenges as $lockedChallenge) {
+                CtfEventChallenge::query()->whereKey($lockedChallenge->id)->update([
+                    'position' => $lockedChallenge->position + $offset,
+                ]);
+            }
+            foreach ($orderedEventChallengeIds as $index => $eventChallengeId) {
+                CtfEventChallenge::query()->whereKey($eventChallengeId)->update(['position' => $index + 1]);
+            }
+            Audit::logAs($actor, 'ctf.event.challenge.reordered', $lockedEvent, [
+                'event_id' => $lockedEvent->id,
+                'event_challenge_ids' => $orderedEventChallengeIds,
+            ]);
         });
     }
 
