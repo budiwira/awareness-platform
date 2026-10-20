@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "child_process";
-import { mkdirSync, readFileSync } from "fs";
+import { mkdirSync, readFileSync, rmSync } from "fs";
 
 let fixture: Record<string, string | number>;
 const evidenceDir = "report_artifacts/ctf-flagship-3g";
@@ -12,6 +12,29 @@ const e2eEnv = {
     DB_OWNER_DATABASE: "awareness_e2e",
     CTF_FLAG_VERIFICATION_KEY_V1: "ctf-e2e-verification-key-v1-only-32-bytes",
 };
+
+async function captureEvidence(page: Page, filename: string) {
+    const path = `${evidenceDir}/${filename}`;
+    await page.evaluate(() =>
+        document.documentElement.setAttribute("data-theme", "light"),
+    );
+    await page.waitForTimeout(350);
+    await page
+        .locator("#nprogress")
+        .waitFor({ state: "detached", timeout: 5_000 })
+        .catch(() => undefined);
+    await page.mouse.move(0, 0);
+    const evidenceStyles = await page.addStyleTag({
+        content: `
+            #nprogress,
+            .toast-region { display: none !important; }
+            header.sticky { position: relative !important; top: auto !important; }
+        `,
+    });
+    rmSync(path, { force: true });
+    await page.screenshot({ path, fullPage: true });
+    await evidenceStyles.evaluate((element) => element.remove());
+}
 
 async function login(page: Page) {
     await page.context().clearCookies();
@@ -37,18 +60,10 @@ async function createEvent(
     await expect(
         page.getByRole("heading", { name: "Tenant CTF Events" }),
     ).toBeVisible();
-    await page.screenshot({
-        path: `${evidenceDir}/01-event-list.png`,
-        fullPage: true,
-    });
     await page.getByRole("link", { name: "Buat Event" }).first().click();
     await expect(
         page.getByRole("heading", { name: "Buat Event draft" }),
     ).toBeVisible();
-    await page.screenshot({
-        path: `${evidenceDir}/02-create-event.png`,
-        fullPage: true,
-    });
     await page.getByLabel("Judul").fill(title);
     await page.getByRole("radio", { name: new RegExp(`^${mode}`) }).check();
     await page.getByLabel("Mulai").fill(localDateTime(2));
@@ -85,17 +100,18 @@ test("Tenant Admin completes Individual Event flow with validation, cancellation
     });
     await login(page);
     await createEvent(page, "Individual Flagship E2E", "Individual");
-    await page.screenshot({
-        path: `${evidenceDir}/03-draft-event-detail.png`,
-        fullPage: true,
-    });
+    await captureEvidence(page, "03-draft-event-detail.png");
 
-    await page
-        .getByRole("button", { name: "Konfirmasi dan jadwalkan" })
-        .click();
-    await expect(page.getByRole("alert")).toContainText(
-        "minimal satu Challenge",
-    );
+    const scheduleButton = page.getByRole("button", {
+        name: "Konfirmasi dan jadwalkan",
+    });
+    await expect(scheduleButton).toBeDisabled();
+    await expect(
+        page.getByText("Tambahkan minimal 1 Challenge."),
+    ).toBeVisible();
+    await expect(
+        page.getByText("Tambahkan minimal 1 Participant."),
+    ).toBeVisible();
     await page
         .getByLabel("Pilih Challenge")
         .selectOption(String(fixture.challengeId));
@@ -106,37 +122,47 @@ test("Tenant Admin completes Individual Event flow with validation, cancellation
             exact: true,
         }),
     ).toBeVisible();
-    await page.screenshot({
-        path: `${evidenceDir}/04-challenge-management.png`,
-        fullPage: true,
-    });
+    await expect(scheduleButton).toBeDisabled();
+    await expect(page.getByText("Tambahkan minimal 1 Challenge.")).toHaveCount(
+        0,
+    );
+    await expect(
+        page.getByText("Tambahkan minimal 1 Participant."),
+    ).toBeVisible();
+    await captureEvidence(page, "04-challenge-management.png");
     await page
         .getByLabel("Pilih learner")
         .selectOption({ label: `CTF E2E Learner — ${fixture.learnerEmail}` });
     await page.getByRole("button", { name: "Tambah Participant" }).click();
     await expect(page.getByText("ctf-learner@e2e.local")).toBeVisible();
-    await page.screenshot({
-        path: `${evidenceDir}/05-participant-roster.png`,
-        fullPage: true,
-    });
-    await page
-        .getByRole("button", { name: "Konfirmasi dan jadwalkan" })
-        .click();
+    await expect(scheduleButton).toBeEnabled();
+    await scheduleButton.focus();
+    await expect(scheduleButton).toBeFocused();
+    await expect(page.getByText("Lengkapi sebelum menjadwalkan")).toHaveCount(
+        0,
+    );
+    await captureEvidence(page, "05-participant-roster.png");
+    await scheduleButton.click();
     await expect(page.getByText("Terjadwal", { exact: true })).toBeVisible();
+    await expect(
+        page.getByRole("note", { name: "Ketentuan Event terjadwal" }),
+    ).toContainText("Konfigurasi Challenge terkunci");
     await expect(
         page.getByRole("heading", { name: "Leaderboard" }),
     ).toBeVisible();
     await expect(
+        page.getByText(
+            "Event belum dimulai. Standing akan diperbarui setelah Event aktif.",
+        ),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("columnheader", { name: "Challenge selesai" }),
+    ).toBeVisible();
+    await expect(
         page.getByRole("cell", { name: "0", exact: true }).first(),
     ).toBeVisible();
-    await page.screenshot({
-        path: `${evidenceDir}/07-scheduled-individual.png`,
-        fullPage: true,
-    });
-    await page.screenshot({
-        path: `${evidenceDir}/09-individual-leaderboard.png`,
-        fullPage: true,
-    });
+    await captureEvidence(page, "07-scheduled-individual-event.png");
+    await captureEvidence(page, "09-individual-leaderboard.png");
 
     for (const width of [390, 768, 1440]) {
         await page.setViewportSize({ width, height: 1000 });
@@ -180,6 +206,10 @@ test("Tenant Admin completes Team Event composition and sees zero-score Team lea
     test.setTimeout(120_000);
     await login(page);
     await createEvent(page, "Team Flagship E2E", "Team");
+    const scheduleButton = page.getByRole("button", {
+        name: "Konfirmasi dan jadwalkan",
+    });
+    await expect(scheduleButton).toBeDisabled();
     await page
         .getByLabel("Pilih Challenge")
         .selectOption(String(fixture.challengeId));
@@ -199,57 +229,58 @@ test("Tenant Admin completes Team Event composition and sees zero-score Team lea
         .selectOption({ label: `CTF E2E Learner — ${fixture.learnerEmail}` });
     await page.getByRole("button", { name: "Tambah Participant" }).click();
     await expect(page.getByText(String(fixture.learnerEmail))).toBeVisible();
-    await page
-        .getByLabel("Pilih learner")
-        .selectOption({
-            label: `CTF E2E Second Learner — ${fixture.secondLearnerEmail}`,
-        });
+    await page.getByLabel("Pilih learner").selectOption({
+        label: `CTF E2E Second Learner — ${fixture.secondLearnerEmail}`,
+    });
     await page.getByRole("button", { name: "Tambah Participant" }).click();
     await expect(
         page.getByText(String(fixture.secondLearnerEmail)),
+    ).toBeVisible();
+    await expect(scheduleButton).toBeDisabled();
+    await expect(
+        page.getByText(
+            "Tempatkan setiap Participant ke Team yang memiliki anggota.",
+        ),
     ).toBeVisible();
     await page
         .getByLabel("Team untuk CTF E2E Learner")
         .selectOption({ label: "Blue Team" });
     await expect(
-        page
-            .locator("article")
-            .filter({
-                has: page.getByRole("heading", {
-                    name: "Blue Team",
-                    exact: true,
-                }),
+        page.locator("article").filter({
+            has: page.getByRole("heading", {
+                name: "Blue Team",
+                exact: true,
             }),
+        }),
     ).toContainText("CTF E2E Learner");
+    await expect(scheduleButton).toBeDisabled();
     await page
         .getByLabel("Team untuk CTF E2E Second Learner")
         .selectOption({ label: "Gold Team" });
     await expect(
-        page
-            .locator("article")
-            .filter({
-                has: page.getByRole("heading", {
-                    name: "Gold Team",
-                    exact: true,
-                }),
+        page.locator("article").filter({
+            has: page.getByRole("heading", {
+                name: "Gold Team",
+                exact: true,
             }),
+        }),
     ).toContainText("CTF E2E Second Learner");
-    await page.screenshot({
-        path: `${evidenceDir}/06-team-management.png`,
-        fullPage: true,
-    });
-    await page
-        .getByRole("button", { name: "Konfirmasi dan jadwalkan" })
-        .click();
+    await expect(scheduleButton).toBeEnabled();
+    await scheduleButton.click();
     await expect(page.getByText("Terjadwal", { exact: true })).toBeVisible();
+    await expect(
+        page.getByRole("note", { name: "Ketentuan Event terjadwal" }),
+    ).toContainText("Konfigurasi Challenge terkunci");
+    await expect(
+        page.getByText(
+            "Event belum dimulai. Standing akan diperbarui setelah Event aktif.",
+        ),
+    ).toBeVisible();
+    await expect(
+        page.getByRole("columnheader", { name: "Challenge selesai" }),
+    ).toBeVisible();
     await expect(page.getByRole("cell", { name: "Blue Team" })).toBeVisible();
     await expect(page.getByRole("cell", { name: "Gold Team" })).toBeVisible();
-    await page.screenshot({
-        path: `${evidenceDir}/08-scheduled-team.png`,
-        fullPage: true,
-    });
-    await page.screenshot({
-        path: `${evidenceDir}/10-team-leaderboard.png`,
-        fullPage: true,
-    });
+    await captureEvidence(page, "08-scheduled-team-event.png");
+    await captureEvidence(page, "10-team-leaderboard.png");
 });

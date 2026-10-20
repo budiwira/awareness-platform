@@ -29,6 +29,52 @@ const rosterMutable = computed(
         (props.event.status === "scheduled" &&
             new Date(props.server_now) < new Date(props.event.starts_at)),
 );
+const missingScheduleRequirements = computed(() => {
+    const requirements = [];
+
+    if (!props.event.challenges.length) {
+        requirements.push("Tambahkan minimal 1 Challenge.");
+    }
+
+    if (!props.event.participants.length) {
+        requirements.push("Tambahkan minimal 1 Participant.");
+    }
+
+    if (props.event.mode === "team" && props.event.participants.length) {
+        const assignedParticipantIds = new Set(
+            props.event.teams.flatMap((team) => team.participant_ids),
+        );
+        const compositionAppearsComplete =
+            props.event.teams.length > 0 &&
+            props.event.teams.every(
+                (team) => team.participant_ids.length > 0,
+            ) &&
+            props.event.participants.every((participant) =>
+                assignedParticipantIds.has(participant.id),
+            );
+
+        if (!compositionAppearsComplete) {
+            requirements.push(
+                "Tempatkan setiap Participant ke Team yang memiliki anggota.",
+            );
+        }
+    }
+
+    return requirements;
+});
+const scheduleReady = computed(
+    () => missingScheduleRequirements.value.length === 0,
+);
+const scheduledWithZeroScores = computed(
+    () =>
+        props.event.status === "scheduled" &&
+        Boolean(props.leaderboard?.entries?.length) &&
+        props.leaderboard.entries.every(
+            (entry) =>
+                Number(entry.total_points) === 0 &&
+                Number(entry.challenges_solved) === 0,
+        ),
+);
 const processing = ref("");
 const challengeForm = useForm({ challenge_id: "" });
 const participantForm = useForm({ user_id: "", team_id: "" });
@@ -137,7 +183,7 @@ const reorder = (index, delta) => {
                             v-if="isDraft"
                             :href="route('tenant.ctf.events.edit', event.id)"
                             class="btn btn-secondary min-h-[44px]"
-                            >Edit draft</Link
+                            >Edit Draft</Link
                         >
                     </div>
                 </div>
@@ -202,6 +248,31 @@ const reorder = (index, delta) => {
                     </div>
                 </dl>
             </header>
+
+            <div
+                v-if="event.status === 'scheduled'"
+                class="flex items-start gap-3 rounded-2xl border b-line bg-surface2 p-4 text-sm t-ink"
+                role="note"
+                aria-label="Ketentuan Event terjadwal"
+            >
+                <svg
+                    class="mt-0.5 h-5 w-5 shrink-0 text-[var(--brand)]"
+                    aria-hidden="true"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="2"
+                >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 11v5m0-8h.01" />
+                </svg>
+                <p>
+                    Konfigurasi Challenge terkunci setelah Event dijadwalkan.
+                    Roster dan Team masih dapat diubah sebelum Event mulai
+                    selama invariant server tetap valid. Waktu server dan
+                    lifecycle tetap menjadi acuan.
+                </p>
+            </div>
 
             <div v-if="firstError" class="card badge-danger p-5" role="alert">
                 <p class="font-semibold">Tindakan tidak dapat diproses</p>
@@ -667,10 +738,31 @@ const reorder = (index, delta) => {
                         <dd class="font-semibold">{{ event.team_count }}</dd>
                     </div>
                 </dl>
+                <div
+                    v-if="missingScheduleRequirements.length"
+                    id="schedule-readiness"
+                    class="mt-5 rounded-2xl border b-line bg-surface2 p-4"
+                    role="status"
+                >
+                    <p class="font-semibold t-ink">
+                        Lengkapi sebelum menjadwalkan
+                    </p>
+                    <ul class="mt-2 list-disc space-y-1 pl-5 text-sm t-muted">
+                        <li
+                            v-for="requirement in missingScheduleRequirements"
+                            :key="requirement"
+                        >
+                            {{ requirement }}
+                        </li>
+                    </ul>
+                </div>
                 <button
                     type="button"
                     class="btn btn-primary mt-6 min-h-[44px]"
-                    :disabled="processing === 'schedule'"
+                    :disabled="processing === 'schedule' || !scheduleReady"
+                    :aria-describedby="
+                        scheduleReady ? undefined : 'schedule-readiness'
+                    "
                     @click="
                         mutate(
                             'post',
@@ -704,6 +796,14 @@ const reorder = (index, delta) => {
                         Peringkat dan poin dihitung oleh projection server.
                         Baris tanpa skor tetap ditampilkan.
                     </p>
+                    <p
+                        v-if="scheduledWithZeroScores"
+                        class="mt-3 rounded-xl border b-line bg-surface2 px-4 py-3 text-sm t-ink"
+                        role="note"
+                    >
+                        Event belum dimulai. Standing akan diperbarui setelah
+                        Event aktif.
+                    </p>
                 </div>
                 <div v-if="leaderboard.entries.length" class="overflow-x-auto">
                     <table class="w-full min-w-[560px] text-sm">
@@ -718,7 +818,9 @@ const reorder = (index, delta) => {
                                     }}
                                 </th>
                                 <th class="px-5 py-4 text-right">Poin</th>
-                                <th class="px-5 py-4 text-right">Selesai</th>
+                                <th class="px-5 py-4 text-right">
+                                    Challenge selesai
+                                </th>
                                 <th class="px-5 py-4">Terakhir selesai</th>
                             </tr>
                         </thead>
