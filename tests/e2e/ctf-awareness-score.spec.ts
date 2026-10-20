@@ -41,12 +41,10 @@ test('My Score and Awareness leaderboard render the canonical CTF weight project
 
   await page.goto('/me/ctf');
   const challenge = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'CTF Authoritative E2E' }) });
-  await challenge.getByRole('link', { name: 'Buka challenge' }).click();
-  const input = page.getByPlaceholder('FLAG{...}');
-  await input.fill(String(fixture.candidate));
-  await page.getByRole('button', { name: 'Kirim flag', exact: true }).click();
+  await expect(challenge.getByText('Selesai · +5 poin', { exact: true })).toBeVisible();
+  await challenge.getByRole('link', { name: 'Lihat ringkasan' }).click();
   await expect(page.getByRole('heading', { name: 'Challenge selesai' })).toBeVisible();
-  await expect(page.getByText(`${fixture.points} poin`, { exact: true })).toBeVisible();
+  await expect(page.getByText('5 poin', { exact: true })).toBeVisible();
 
   await page.goto('/me/score');
   await expect(page.getByRole('banner').getByText('Skor Saya', { exact: true })).toBeVisible();

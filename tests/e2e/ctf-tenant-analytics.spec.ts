@@ -1,8 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 
-const fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
+let fixture: Record<string, string | number>;
+
+const e2eEnv = {
+  ...process.env,
+  APP_ENV: 'e2e',
+  DB_DATABASE: 'awareness_e2e',
+  DB_OWNER_DATABASE: 'awareness_e2e',
+  CTF_FLAG_VERIFICATION_KEY_V1: 'ctf-e2e-verification-key-v1-only-32-bytes',
+};
 
 async function login(page: Page, email: string) {
   await page.context().clearCookies();
@@ -15,6 +24,8 @@ async function login(page: Page, email: string) {
 
 test.beforeEach(async ({}, testInfo) => {
   test.skip(testInfo.project.name !== 'authenticated', 'Matriks CTF Analytics dijalankan deterministik dalam satu project desktop.');
+  execFileSync('php', ['artisan', 'ctf:e2e-fixture'], { env: e2eEnv, stdio: 'pipe' });
+  fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
 });
 
 test('tenant admin opens aggregate CTF Analytics with truthful partial evidence coverage', async ({ page }) => {

@@ -68,7 +68,7 @@ test('platform authors ordered hints and required review before immutable public
   await page.getByLabel('Flag rahasia').fill(candidate);
   await page.getByRole('button', { name: 'Buat Draft v1' }).click();
   await expect(page).toHaveURL(/\/platform\/ctf\/\d+\/edit$/);
-  await expect(page.getByText('Flag sudah dikonfigurasi.')).toBeVisible();
+  await expect(page.getByText('Masukkan flag setiap kali menyimpan untuk memvalidasi konten')).toBeVisible();
   expect(await page.content()).not.toContain(candidate);
 
   await page.getByRole('button', { name: 'Tambah Hint' }).click();
@@ -80,6 +80,7 @@ test('platform authors ordered hints and required review before immutable public
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Judul opsional').nth(1)).toHaveValue('Validasi akhir');
   await page.getByRole('button', { name: 'Hapus Hint 3' }).click();
+  await page.getByLabel('Flag rahasia').fill(candidate);
   await page.getByRole('button', { name: 'Simpan Draft' }).click();
   await expect(page.getByText('2/3')).toBeVisible();
 
@@ -91,6 +92,7 @@ test('platform authors ordered hints and required review before immutable public
   await page.getByRole('textbox', { name: 'Security Concept' }).fill('Validasi identitas mencegah phishing dan spoofing.');
   await page.getByRole('textbox', { name: 'Common Mistakes' }).fill('Terburu-buru mempercayai nama tampilan.');
   await page.getByRole('textbox', { name: 'Remediation' }).fill('Laporkan pesan dan verifikasi melalui kanal resmi.');
+  await page.getByLabel('Flag rahasia').fill(candidate);
   await page.getByRole('button', { name: 'Simpan Draft' }).click();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
