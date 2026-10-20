@@ -67,6 +67,18 @@ class CtfE2eFixture extends Command
             ['email' => 'ctf-second-learner@e2e.local'],
             ['name' => 'CTF E2E Second Learner', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true, 'show_on_leaderboard' => true],
         );
+        $noResultLearner = User::updateOrCreate(
+            ['email' => 'ctf-leaderboard-no-result@e2e.local'],
+            ['name' => 'Learner Tanpa Hasil', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true, 'show_on_leaderboard' => true],
+        );
+        $optedOutLearner = User::updateOrCreate(
+            ['email' => 'ctf-leaderboard-opt-out@e2e.local'],
+            ['name' => 'Learner Privat', 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true, 'show_on_leaderboard' => false],
+        );
+        $privateAnalyticsLearners = collect(range(1, 3))->map(fn (int $number): User => User::updateOrCreate(
+            ['email' => "ctf-analytics-private-{$number}@e2e.local"],
+            ['name' => "CTF Analytics Private Learner {$number}", 'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id, 'is_active' => true, 'show_on_leaderboard' => false],
+        ));
         $analyticsAdmin = User::updateOrCreate(
             ['email' => 'ctf-analytics-admin@e2e.local'],
             ['name' => 'CTF Analytics Admin', 'password' => 'password', 'role' => UserRole::TenantAdmin, 'tenant_id' => $tenant->id, 'is_active' => true],
@@ -93,6 +105,7 @@ class CtfE2eFixture extends Command
         $existingChallenges = $owner->table('ctf_challenges')
             ->where('title', 'CTF Authoritative E2E')
             ->orWhere('title', 'like', 'CTF Authoring Browser %')
+            ->orWhere('title', 'like', 'CTF Analytics Browser %')
             ->get();
         foreach ($existingChallenges as $existing) {
             $versionIds = $owner->table('ctf_challenge_versions')->where('challenge_id', $existing->id)->pluck('id');
@@ -124,7 +137,10 @@ class CtfE2eFixture extends Command
         }
 
         $staleLeaderboardUserIds = $owner->table('users')
-            ->where('email', 'like', 'ctf-leaderboard-%@e2e.local')
+            ->where(function ($query): void {
+                $query->where('email', 'like', 'ctf-leaderboard-top-%@e2e.local')
+                    ->orWhere('email', 'ctf-leaderboard-foreign@e2e.local');
+            })
             ->pluck('id');
         if ($staleLeaderboardUserIds->isNotEmpty()) {
             $owner->table('user_feature_access')->whereIn('user_id', $staleLeaderboardUserIds)->delete();
@@ -197,6 +213,88 @@ class CtfE2eFixture extends Command
                 'updated_at' => $leaderboardSolvedAt,
             ]);
         }
+        $analyticsLearners = [
+            1 => $optedOutLearner,
+            2 => $privateAnalyticsLearners[0],
+            3 => $privateAnalyticsLearners[1],
+            4 => $privateAnalyticsLearners[2],
+            5 => $noResultLearner,
+        ];
+
+        $createAnalyticsChallenge = function (string $title, string $category, int $points, bool $retired = false) use ($owner, $leaderboardSolvedAt): array {
+            $analyticsChallengeId = $owner->table('ctf_challenges')->insertGetId([
+                'title' => $title, 'description' => 'Evidence agregat untuk browser analytics.',
+                'category' => $category, 'difficulty' => 'intermediate', 'is_active' => true,
+                'status' => 'published', 'lifecycle_state' => 'active', 'awareness_score_weight' => 1,
+                'awareness_score_enabled' => false, 'created_at' => $leaderboardSolvedAt, 'updated_at' => $leaderboardSolvedAt,
+            ]);
+            $analyticsVersionId = $owner->table('ctf_challenge_versions')->insertGetId([
+                'challenge_id' => $analyticsChallengeId, 'version_number' => 1, 'state' => $retired ? 'retired' : 'published',
+                'title' => $title, 'description' => 'Evidence agregat untuk browser analytics.',
+                'category' => $category, 'difficulty' => 'intermediate', 'points' => $points,
+                'provenance' => 'authored', 'published_at' => $leaderboardSolvedAt,
+                'retired_at' => $retired ? $leaderboardSolvedAt : null,
+                'created_at' => $leaderboardSolvedAt, 'updated_at' => $leaderboardSolvedAt,
+            ]);
+            if (! $retired) {
+                $owner->table('ctf_challenges')->where('id', $analyticsChallengeId)->update([
+                    'current_published_version_id' => $analyticsVersionId,
+                ]);
+            }
+
+            return [$analyticsChallengeId, $analyticsVersionId];
+        };
+        $recordAnalyticsAttempt = function (User $actor, int $analyticsVersionId, int $sequence) use ($owner, $tenant, $leaderboardSolvedAt): void {
+            $submittedAt = $leaderboardSolvedAt->copy()->subMinutes(20 - $sequence);
+            $owner->table('ctf_attempts')->insert([
+                'tenant_id' => $tenant->id, 'user_id' => $actor->id,
+                'challenge_version_id' => $analyticsVersionId, 'outcome' => 'incorrect',
+                'submitted_at' => $submittedAt, 'grading_version' => 'e2e-fixture',
+                'created_at' => $submittedAt, 'updated_at' => $submittedAt,
+            ]);
+        };
+        $recordAnalyticsResult = function (User $actor, int $analyticsChallengeId, int $analyticsVersionId, int $points) use ($owner, $tenant, $leaderboardSolvedAt): void {
+            $owner->table('ctf_solves')->insert([
+                'tenant_id' => $tenant->id, 'user_id' => $actor->id,
+                'challenge_id' => $analyticsChallengeId, 'challenge_version_id' => $analyticsVersionId,
+                'awarded_points_snapshot' => $points, 'grading_version' => 'e2e-fixture',
+                'provenance' => 'authoritative_runtime', 'solved_at' => $leaderboardSolvedAt,
+                'created_at' => $leaderboardSolvedAt, 'updated_at' => $leaderboardSolvedAt,
+            ]);
+        };
+
+        [$hardestChallengeId, $hardestV1Id] = $createAnalyticsChallenge('CTF Analytics Browser A', 'phishing', 100, true);
+        $hardestV2Id = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $hardestChallengeId, 'version_number' => 2, 'state' => 'published',
+            'title' => 'CTF Analytics Browser A v2', 'description' => 'Replacement category evidence.',
+            'category' => 'investigation', 'difficulty' => 'advanced', 'points' => 100,
+            'provenance' => 'authored', 'published_at' => $leaderboardSolvedAt,
+            'created_at' => $leaderboardSolvedAt, 'updated_at' => $leaderboardSolvedAt,
+        ]);
+        $owner->table('ctf_challenges')->where('id', $hardestChallengeId)->update([
+            'current_published_version_id' => $hardestV2Id,
+        ]);
+        $recordAnalyticsAttempt($analyticsLearners[1], $hardestV1Id, 1);
+        $recordAnalyticsAttempt($analyticsLearners[2], $hardestV1Id, 2);
+        $recordAnalyticsAttempt($analyticsLearners[3], $hardestV2Id, 3);
+        $recordAnalyticsAttempt($analyticsLearners[3], $hardestV2Id, 4);
+        $recordAnalyticsAttempt($analyticsLearners[4], $hardestV2Id, 5);
+        $recordAnalyticsAttempt($analyticsLearners[5], $hardestV2Id, 6);
+        $recordAnalyticsResult($analyticsLearners[3], $hardestChallengeId, $hardestV2Id, 100);
+
+        [$easierChallengeId, $easierVersionId] = $createAnalyticsChallenge('CTF Analytics Browser B', 'web', 80);
+        foreach (range(1, 5) as $sequence) {
+            $recordAnalyticsAttempt($analyticsLearners[$sequence], $easierVersionId, $sequence + 6);
+            if ($sequence <= 4) {
+                $recordAnalyticsResult($analyticsLearners[$sequence], $easierChallengeId, $easierVersionId, 80);
+            }
+        }
+
+        [$limitedChallengeId, $limitedVersionId] = $createAnalyticsChallenge('CTF Analytics Browser C', 'forensics', 50);
+        foreach (range(1, 4) as $sequence) {
+            $recordAnalyticsAttempt($analyticsLearners[$sequence], $limitedVersionId, $sequence + 11);
+        }
+        $recordAnalyticsResult($analyticsLearners[1], $limitedChallengeId, $limitedVersionId, 50);
 
         $owner->table('ctf_solves')->insert([
             'tenant_id' => $tenant->id,
@@ -224,16 +322,6 @@ class CtfE2eFixture extends Command
             ]);
         }
 
-        $noResultLearner = User::create([
-            'email' => 'ctf-leaderboard-no-result@e2e.local', 'name' => 'Learner Tanpa Hasil',
-            'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id,
-            'is_active' => true, 'show_on_leaderboard' => true,
-        ]);
-        $optedOutLearner = User::create([
-            'email' => 'ctf-leaderboard-opt-out@e2e.local', 'name' => 'Learner Privat',
-            'password' => 'password', 'role' => UserRole::User, 'tenant_id' => $tenant->id,
-            'is_active' => true, 'show_on_leaderboard' => false,
-        ]);
         $owner->table('ctf_solves')->insert([
             'tenant_id' => $tenant->id,
             'user_id' => $optedOutLearner->id,

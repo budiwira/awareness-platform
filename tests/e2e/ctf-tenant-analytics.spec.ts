@@ -38,18 +38,38 @@ test('tenant admin opens aggregate CTF Analytics with truthful partial evidence 
   await expect(page.getByRole('heading', { name: 'CTF Analytics', exact: true })).toBeVisible();
 
   const participation = page.getByRole('region', { name: 'Partisipasi CTF Saat Ini' });
-  await expect(participation).toContainText('24');
-  await expect(participation).toContainText('1');
-  await expect(participation).toContainText('4,17%');
+  await expect(participation).toContainText('27');
+  await expect(participation).toContainText('6');
+  await expect(participation).toContainText('22,22%');
 
   const historical = page.getByRole('region', { name: 'Aktivitas Historis' });
-  await expect(historical).toContainText('22');
-  await expect(historical).toContainText('29.794');
+  await expect(historical).toContainText('25');
+  await expect(historical).toContainText('28');
+  await expect(historical).toContainText('30.264');
 
   const performance = page.getByRole('region', { name: 'Evidence Performa' });
-  await expect(performance).toContainText('100%');
-  await expect(performance).toContainText('2,0');
-  await expect(performance).toContainText('1 / 22');
+  await expect(performance).toContainText('46,67%');
+  await expect(performance).toContainText('1,29');
+  await expect(performance).toContainText('7 / 28');
+
+  const categories = page.getByRole('region', { name: 'Performa per Kategori' });
+  await expect(categories.getByRole('heading', { name: 'Phishing' })).toBeVisible();
+  await expect(categories.getByRole('heading', { name: 'Investigation' })).toBeVisible();
+  await expect(categories.getByRole('heading', { name: 'Forensics' })).toBeVisible();
+  await expect(categories.getByRole('heading', { name: 'Web' })).toBeVisible();
+  await expect(categories.getByRole('article').filter({ hasText: 'Phishing' })).toContainText('0%');
+  await expect(categories.getByRole('article').filter({ hasText: 'Phishing' })).toContainText('N/A');
+  await expect(categories.getByRole('article').filter({ hasText: 'Investigation' })).toContainText('33,33%');
+  await expect(categories.getByRole('article').filter({ hasText: 'Investigation' })).toContainText('2,0');
+
+  const hardest = page.getByRole('region', { name: 'Challenge Tersulit' });
+  const rankedChallenges = hardest.locator('ol > li');
+  await expect(rankedChallenges).toHaveCount(2);
+  await expect(rankedChallenges.nth(0)).toContainText('CTF Analytics Browser A');
+  await expect(rankedChallenges.nth(0)).toContainText('20%');
+  await expect(rankedChallenges.nth(1)).toContainText('CTF Analytics Browser B');
+  await expect(hardest).not.toContainText('CTF Analytics Browser C');
+  await expect(hardest).toContainText('2 challenge lain berstatus “Sampel belum mencukupi”');
   await expect(page.getByText(/Sebagian hasil historis belum memiliki evidence Attempt lengkap/)).toBeVisible();
   await expect(page.getByText(/ditampilkan sebagai N\/A, bukan nol/)).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
@@ -86,4 +106,6 @@ test('tenant analytics renders zero activity as zero participation and unavailab
   await expect(performance.getByText('N/A', { exact: true })).toHaveCount(2);
   await expect(performance).toContainText('0 / 0');
   await expect(page.getByText('Belum ada hasil challenge historis untuk organisasi ini.')).toBeVisible();
+  await expect(page.getByText('Belum ada evidence kategori')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Belum cukup data', exact: true })).toBeVisible();
 });

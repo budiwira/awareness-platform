@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import EmptyState from '@/Components/EmptyState.vue';
 
 const props = defineProps({
     analytics: { type: Object, required: true },
@@ -35,6 +36,10 @@ const formatAverage = (value) => value === null
 
 const evidence = computed(() => props.analytics.average_attempts_to_solve);
 const solvedRecords = computed(() => props.analytics.historical_totals.challenges_solved);
+const categories = computed(() => props.analytics.category_performance ?? []);
+const hardestChallenges = computed(() => props.analytics.hardest_challenges ?? []);
+const categoryCoverage = computed(() => props.analytics.category_evidence_coverage ?? {});
+const hardestEvidence = computed(() => props.analytics.hardest_evidence ?? {});
 const hasPartialCoverage = computed(() => (
     evidence.value.results_missing_attempt_evidence > 0
     || evidence.value.results_missing_version_provenance > 0
@@ -56,6 +61,9 @@ const stateMessage = computed(() => {
 });
 
 const refresh = () => router.reload({ only: ['analytics'] });
+const formatCategory = (value) => String(value)
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, character => character.toUpperCase());
 </script>
 
 <template>
@@ -81,7 +89,7 @@ const refresh = () => router.reload({ only: ['analytics'] });
             </div>
 
             <div v-if="loading" class="space-y-5" role="status" aria-live="polite" aria-label="Memuat CTF Analytics">
-                <div v-for="section in 3" :key="section" class="card p-6">
+                <div v-for="section in 5" :key="section" class="card p-6">
                     <div class="skeleton h-6 w-48" />
                     <div class="mt-5 grid gap-4 sm:grid-cols-3"><div v-for="item in 3" :key="item" class="skeleton h-24" /></div>
                 </div>
@@ -122,6 +130,55 @@ const refresh = () => router.reload({ only: ['analytics'] });
                         <div class="rounded-2xl p-5" style="background: var(--surface-2)"><p class="text-sm font-medium t-ink">Rata-rata Percobaan hingga Selesai</p><p class="mt-2 text-right font-display text-3xl t-brand">{{ formatAverage(analytics.average_attempts_to_solve.value) }}</p><p class="mt-2 text-xs leading-5 t-ink">Hanya evidence pada versi Result yang tepat.</p></div>
                         <div class="rounded-2xl p-5" style="background: var(--surface-2)"><p class="text-sm font-medium t-ink">Cakupan Evidence Attempt</p><p class="mt-2 text-right font-display text-3xl t-ink">{{ evidence.results_included }} / {{ solvedRecords }}</p><p class="mt-2 text-xs leading-5 t-ink">hasil selesai memiliki evidence Attempt lengkap.</p></div>
                     </div>
+                </section>
+
+                <section class="card p-6 sm:p-8" aria-labelledby="category-performance-title">
+                    <div class="mb-5">
+                        <p class="text-xs font-bold uppercase tracking-[0.16em] t-muted">Provenance versi historis</p>
+                        <h2 id="category-performance-title" class="mt-1 font-display text-2xl t-ink">Performa per Kategori</h2>
+                        <p class="mt-2 max-w-3xl text-sm leading-6 t-muted">Setiap Attempt dan Result tetap terikat pada kategori Version saat evidence dibuat.</p>
+                    </div>
+
+                    <EmptyState v-if="categories.length === 0" title="Belum ada evidence kategori" message="Performa kategori akan tersedia setelah ada Attempt atau Result dengan provenance Version yang valid." />
+                    <div v-else class="grid gap-4 lg:grid-cols-2">
+                        <article v-for="category in categories" :key="category.category" class="rounded-2xl p-5" style="background: var(--surface-2)">
+                            <h3 class="font-display text-xl t-ink">{{ formatCategory(category.category) }}</h3>
+                            <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                                <div><dt class="font-medium t-ink">Solve Rate</dt><dd class="mt-1 text-right text-lg font-semibold t-brand">{{ formatPercent(category.solve_rate) }}</dd></div>
+                                <div><dt class="font-medium t-ink">Rata-rata Percobaan</dt><dd class="mt-1 text-right text-lg font-semibold t-brand">{{ formatAverage(category.average_attempts_to_solve) }}</dd></div>
+                                <div><dt class="font-medium t-ink">Learner Mencoba</dt><dd class="mt-1 text-right text-lg font-semibold t-ink">{{ formatNumber(category.unique_attempted_learners) }}</dd></div>
+                                <div><dt class="font-medium t-ink">Pasangan Learner-Version</dt><dd class="mt-1 text-right text-lg font-semibold t-ink">{{ formatNumber(category.attempted_learner_versions) }}</dd></div>
+                            </dl>
+                            <p class="mt-4 text-sm leading-6 t-ink">{{ category.solved_attempted_pairs }} dari {{ category.attempted_learner_versions }} pasangan learner-Version terselesaikan.</p>
+                            <p class="mt-1 text-sm leading-6 t-ink">Cakupan average: {{ category.attempt_evidence_coverage.results_included }} / {{ category.attempt_evidence_coverage.results_total }} Result.</p>
+                            <p v-if="category.attempt_evidence_coverage.results_missing_attempt_evidence > 0" class="mt-1 text-sm leading-6 t-ink">{{ category.attempt_evidence_coverage.results_missing_attempt_evidence }} Result belum memiliki evidence Attempt yang cocok.</p>
+                        </article>
+                    </div>
+                    <p v-if="categoryCoverage.results_missing_version_provenance > 0" class="mt-5 rounded-xl px-4 py-3 text-sm leading-6 t-ink" style="background: var(--surface-2)">{{ categoryCoverage.results_missing_version_provenance }} Result historis tanpa provenance Version tidak dialokasikan ke kategori mana pun.</p>
+                </section>
+
+                <section class="card p-6 sm:p-8" aria-labelledby="hardest-challenges-title">
+                    <div class="mb-5">
+                        <p class="text-xs font-bold uppercase tracking-[0.16em] t-muted">Minimum 5 learner mencoba</p>
+                        <h2 id="hardest-challenges-title" class="mt-1 font-display text-2xl t-ink">Challenge Tersulit</h2>
+                        <p class="mt-2 max-w-3xl text-sm leading-6 t-muted">Urutan menggunakan solve rate, rata-rata percobaan, jumlah peserta, lalu identitas Challenge yang stabil—tanpa skor tersembunyi.</p>
+                    </div>
+
+                    <EmptyState v-if="hardestChallenges.length === 0" title="Belum cukup data" message="Belum cukup data untuk menentukan challenge tersulit. Setiap challenge memerlukan sedikitnya 5 learner yang mencoba." />
+                    <ol v-else class="space-y-3">
+                        <li v-for="(challenge, index) in hardestChallenges" :key="challenge.challenge_id" class="grid gap-4 rounded-2xl p-5 sm:grid-cols-[minmax(0,1fr)_repeat(3,minmax(6rem,auto))] sm:items-center" style="background: var(--surface-2)">
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold uppercase tracking-[0.14em] t-ink">Urutan {{ index + 1 }}</p>
+                                <h3 class="mt-1 font-display text-lg t-ink">{{ challenge.title }}</h3>
+                            </div>
+                            <dl class="contents">
+                                <div><dt class="text-sm font-medium t-ink">Solve Rate</dt><dd class="mt-1 text-right font-semibold t-brand">{{ formatPercent(challenge.solve_rate) }}</dd></div>
+                                <div><dt class="text-sm font-medium t-ink">Rata-rata</dt><dd class="mt-1 text-right font-semibold t-ink">{{ formatAverage(challenge.average_attempts_to_solve) }}</dd></div>
+                                <div><dt class="text-sm font-medium t-ink">Peserta</dt><dd class="mt-1 text-right font-semibold t-ink">{{ formatNumber(challenge.unique_attempted_learners) }}</dd></div>
+                            </dl>
+                        </li>
+                    </ol>
+                    <p v-if="hardestEvidence.insufficient_sample_count > 0" class="mt-5 text-sm leading-6 t-muted">{{ hardestEvidence.insufficient_sample_count }} challenge lain berstatus “Sampel belum mencukupi” dan tidak dimasukkan ke peringkat.</p>
                 </section>
 
                 <aside class="card flex items-start gap-3 p-5" aria-label="Catatan kualitas evidence CTF">

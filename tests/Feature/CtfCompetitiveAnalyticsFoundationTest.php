@@ -287,14 +287,31 @@ test('tenant analytics separates current cohort from historical evidence and pre
         $network = collect($analytics['category_performance'])->firstWhere('category', 'network');
         $legacy = collect($analytics['category_performance'])->firstWhere('category', 'legacy-category');
         expect($network)->toMatchArray([
-            'difficulty' => 'intermediate',
-            'results' => 1,
-            'results_with_attempt_evidence' => 1,
-        ])->and($legacy)->toMatchArray([
-            'difficulty' => 'beginner',
-            'results' => 0,
+            'unique_attempted_learners' => 1,
             'attempted_learner_versions' => 1,
-        ]);
+            'solved_attempted_pairs' => 1,
+            'attempt_evidence_coverage' => [
+                'results_total' => 1,
+                'results_included' => 1,
+                'results_missing_attempt_evidence' => 0,
+            ],
+        ])->and($legacy)->toMatchArray([
+            'unique_attempted_learners' => 1,
+            'attempted_learner_versions' => 1,
+            'solved_attempted_pairs' => 0,
+            'solve_rate' => 0,
+            'average_attempts_to_solve' => null,
+            'attempt_evidence_coverage' => [
+                'results_total' => 0,
+                'results_included' => 0,
+                'results_missing_attempt_evidence' => 0,
+            ],
+        ])->and((float) $network['solve_rate'])->toBe(100.0)
+            ->and((float) $network['average_attempts_to_solve'])->toBe(1.0)
+            ->and($analytics['category_evidence_coverage'])->toBe([
+                'results_missing_version_provenance' => 1,
+            ])
+            ->and($network)->not->toHaveKeys(['difficulty', 'results', 'results_with_attempt_evidence']);
 
         $hardest = collect($analytics['hardest_challenges'])->firstWhere('challenge_id', $fixture['challenges'][1]);
         expect($hardest)->toMatchArray([
@@ -302,6 +319,220 @@ test('tenant analytics separates current cohort from historical evidence and pre
             'solved_attempted_pairs' => 1,
             'sample_sufficient' => false,
         ])->and((float) $hardest['average_attempts_to_solve'])->toBe(3.0);
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('category analytics groups by exact historical category and reports null zero and coverage honestly', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+    $owner = DB::connection('pgsql_owner');
+    $now = now()->startOfSecond();
+
+    try {
+        $alternateVersionId = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $fixture['challenges'][1], 'version_number' => 2, 'state' => 'retired',
+            'title' => 'Analytics challenge 1 advanced history', 'description' => 'Historical definition',
+            'category' => 'phishing', 'difficulty' => 'advanced', 'points' => 125,
+            'provenance' => 'authored', 'published_at' => $now->copy()->subMonth(),
+            'retired_at' => $now->copy()->subDay(), 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $fixture['versions']['alternate_1'] = $alternateVersionId;
+        $fixture['attemptIds'][] = $owner->table('ctf_attempts')->insertGetId([
+            'tenant_id' => $fixture['tenantId'], 'user_id' => $fixture['users']['no_result'],
+            'challenge_version_id' => $alternateVersionId, 'outcome' => 'incorrect',
+            'submitted_at' => $now->copy()->subHours(2), 'grading_version' => 'test',
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        $evidenceOnlyChallengeId = $owner->table('ctf_challenges')->insertGetId([
+            'title' => 'Evidence only category', 'description' => 'Safe analytics label',
+            'category' => 'evidence-only', 'difficulty' => 'beginner', 'is_active' => true,
+            'status' => 'published', 'lifecycle_state' => 'active', 'awareness_score_weight' => 10,
+            'awareness_score_enabled' => true, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $fixture['challenges']['evidence_only'] = $evidenceOnlyChallengeId;
+        $evidenceOnlyVersionId = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $evidenceOnlyChallengeId, 'version_number' => 1, 'state' => 'published',
+            'title' => 'Evidence only category v1', 'description' => 'Historical definition',
+            'category' => 'evidence-only', 'difficulty' => 'beginner', 'points' => 50,
+            'provenance' => 'authored', 'published_at' => $now,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $fixture['versions']['evidence_only'] = $evidenceOnlyVersionId;
+        $owner->table('ctf_challenges')->where('id', $evidenceOnlyChallengeId)->update([
+            'current_published_version_id' => $evidenceOnlyVersionId,
+        ]);
+        $fixture['resultIds'][] = $owner->table('ctf_solves')->insertGetId([
+            'tenant_id' => $fixture['tenantId'], 'user_id' => $fixture['users']['no_result'],
+            'challenge_id' => $evidenceOnlyChallengeId, 'challenge_version_id' => $evidenceOnlyVersionId,
+            'awarded_points_snapshot' => 50, 'grading_version' => 'test',
+            'provenance' => 'authoritative_runtime', 'solved_at' => $now,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        $provenanceChallengeId = $owner->table('ctf_challenges')->insertGetId([
+            'title' => 'Version category provenance', 'description' => 'Safe analytics label',
+            'category' => 'Investigation', 'difficulty' => 'advanced', 'is_active' => true,
+            'status' => 'published', 'lifecycle_state' => 'active', 'awareness_score_weight' => 10,
+            'awareness_score_enabled' => true, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $fixture['challenges']['provenance'] = $provenanceChallengeId;
+        $provenanceV1Id = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $provenanceChallengeId, 'version_number' => 1, 'state' => 'retired',
+            'title' => 'Version category provenance v1', 'description' => 'Historical definition',
+            'category' => 'Phishing', 'difficulty' => 'beginner', 'points' => 50,
+            'provenance' => 'authored', 'published_at' => $now->copy()->subMonth(),
+            'retired_at' => $now->copy()->subDay(), 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $provenanceV2Id = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $provenanceChallengeId, 'version_number' => 2, 'state' => 'published',
+            'title' => 'Version category provenance v2', 'description' => 'Replacement definition',
+            'category' => 'Investigation', 'difficulty' => 'advanced', 'points' => 75,
+            'provenance' => 'authored', 'published_at' => $now,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $fixture['versions']['provenance_v1'] = $provenanceV1Id;
+        $fixture['versions']['provenance_v2'] = $provenanceV2Id;
+        $owner->table('ctf_challenges')->where('id', $provenanceChallengeId)->update([
+            'current_published_version_id' => $provenanceV2Id,
+        ]);
+        foreach ([
+            [$fixture['users']['learner_a'], $provenanceV1Id, $now->copy()->subHours(3), 'incorrect'],
+            [$fixture['users']['learner_a'], $provenanceV1Id, $now->copy()->subHours(2), 'correct'],
+            [$fixture['users']['learner_a'], $provenanceV1Id, $now, 'incorrect'],
+            [$fixture['users']['learner_b'], $provenanceV2Id, $now->copy()->subHours(2), 'correct'],
+        ] as [$userId, $challengeVersionId, $submittedAt, $outcome]) {
+            $fixture['attemptIds'][] = $owner->table('ctf_attempts')->insertGetId([
+                'tenant_id' => $fixture['tenantId'], 'user_id' => $userId,
+                'challenge_version_id' => $challengeVersionId, 'outcome' => $outcome,
+                'submitted_at' => $submittedAt, 'grading_version' => 'test',
+                'created_at' => $submittedAt, 'updated_at' => $submittedAt,
+            ]);
+        }
+        foreach ([
+            [$fixture['users']['learner_a'], $provenanceV1Id, 50],
+            [$fixture['users']['learner_b'], $provenanceV2Id, 75],
+        ] as [$userId, $challengeVersionId, $points]) {
+            $fixture['resultIds'][] = $owner->table('ctf_solves')->insertGetId([
+                'tenant_id' => $fixture['tenantId'], 'user_id' => $userId,
+                'challenge_id' => $provenanceChallengeId, 'challenge_version_id' => $challengeVersionId,
+                'awarded_points_snapshot' => $points, 'grading_version' => 'test',
+                'provenance' => 'authoritative_runtime', 'solved_at' => $now->copy()->subHour(),
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+
+        setCtfAnalyticsContext($fixture, 'admin', 'tenant_admin');
+        $analytics = app(CtfTenantAnalyticsService::class)->allTime();
+        $categories = collect($analytics['category_performance']);
+        $phishing = $categories->firstWhere('category', 'phishing');
+        $legacy = $categories->firstWhere('category', 'legacy-category');
+        $evidenceOnly = $categories->firstWhere('category', 'evidence-only');
+        $historicalPhishing = $categories->firstWhere('category', 'Phishing');
+        $replacementInvestigation = $categories->firstWhere('category', 'Investigation');
+        $provenanceHardest = collect($analytics['hardest_challenges'])->firstWhere('challenge_id', $provenanceChallengeId);
+
+        expect($categories->where('category', 'phishing'))->toHaveCount(1)
+            ->and($phishing)->toMatchArray([
+                'unique_attempted_learners' => 5,
+                'attempted_learner_versions' => 6,
+                'solved_attempted_pairs' => 4,
+                'attempt_evidence_coverage' => [
+                    'results_total' => 8,
+                    'results_included' => 4,
+                    'results_missing_attempt_evidence' => 4,
+                ],
+            ])
+            ->and((float) $phishing['solve_rate'])->toBe(66.67)
+            ->and((float) $phishing['average_attempts_to_solve'])->toBe(1.5)
+            ->and((float) $legacy['solve_rate'])->toBe(0.0)
+            ->and($evidenceOnly)->toMatchArray([
+                'unique_attempted_learners' => 0,
+                'attempted_learner_versions' => 0,
+                'solved_attempted_pairs' => 0,
+                'solve_rate' => null,
+                'average_attempts_to_solve' => null,
+                'attempt_evidence_coverage' => [
+                    'results_total' => 1,
+                    'results_included' => 0,
+                    'results_missing_attempt_evidence' => 1,
+                ],
+            ])
+            ->and($analytics['historical_totals']['missing_version_provenance'])->toBe(1)
+            ->and($analytics['category_evidence_coverage']['results_missing_version_provenance'])->toBe(1)
+            ->and($historicalPhishing)->toMatchArray([
+                'attempted_learner_versions' => 1,
+                'solved_attempted_pairs' => 1,
+                'solve_rate' => 100,
+                'attempt_evidence_coverage' => [
+                    'results_total' => 1,
+                    'results_included' => 1,
+                    'results_missing_attempt_evidence' => 0,
+                ],
+            ])->and((float) $historicalPhishing['average_attempts_to_solve'])->toBe(2.0)
+            ->and($replacementInvestigation)->toMatchArray([
+                'attempted_learner_versions' => 1,
+                'solved_attempted_pairs' => 1,
+                'solve_rate' => 100,
+            ])->and((float) $replacementInvestigation['average_attempts_to_solve'])->toBe(1.0)
+            ->and($provenanceHardest)->toMatchArray([
+                'unique_attempted_learners' => 2,
+                'solved_attempted_pairs' => 2,
+                'sample_sufficient' => false,
+            ]);
+    } finally {
+        cleanupCtfCompetitiveAnalyticsFixture($fixture);
+    }
+});
+
+test('hardest challenge threshold and ordering remain stable across Version evidence', function () {
+    $fixture = seedCtfCompetitiveAnalyticsFixture();
+    $owner = DB::connection('pgsql_owner');
+    $submittedAt = now()->startOfSecond()->subDays(10);
+
+    try {
+        $addAttempt = function (int $userId, int $versionId) use (&$fixture, $owner, $submittedAt): void {
+            $fixture['attemptIds'][] = $owner->table('ctf_attempts')->insertGetId([
+                'tenant_id' => $fixture['tenantId'], 'user_id' => $userId,
+                'challenge_version_id' => $versionId, 'outcome' => 'incorrect',
+                'submitted_at' => $submittedAt, 'grading_version' => 'test',
+                'created_at' => $submittedAt, 'updated_at' => $submittedAt,
+            ]);
+        };
+
+        foreach (['learner_b', 'opted_out', 'no_result', 'tie_same_a'] as $actor) {
+            $addAttempt($fixture['users'][$actor], $fixture['versions'][1]);
+        }
+        foreach (['learner_a', 'learner_b', 'opted_out', 'no_result', 'tie_same_a'] as $actor) {
+            $addAttempt($fixture['users'][$actor], $fixture['versions'][2]);
+        }
+        foreach (['learner_a', 'learner_b', 'opted_out', 'no_result'] as $actor) {
+            $addAttempt($fixture['users'][$actor], $fixture['versions'][4]);
+        }
+        foreach (['tie_same_a', 'learner_b', 'opted_out', 'no_result'] as $actor) {
+            $addAttempt($fixture['users'][$actor], $fixture['versions'][5]);
+        }
+
+        setCtfAnalyticsContext($fixture, 'admin', 'tenant_admin');
+        $hardest = collect(app(CtfTenantAnalyticsService::class)->allTime()['hardest_challenges']);
+        $sufficient = $hardest->where('sample_sufficient', true)->values();
+        $insufficient = $hardest->firstWhere('challenge_id', $fixture['challenges'][5]);
+
+        expect($sufficient->pluck('challenge_id')->all())->toBe([
+            $fixture['challenges'][1],
+            $fixture['challenges'][2],
+            $fixture['challenges'][4],
+        ])->and($sufficient[0])->toMatchArray([
+            'unique_attempted_learners' => 5,
+            'solved_attempted_pairs' => 1,
+            'sample_sufficient' => true,
+        ])->and((float) $sufficient[0]['solve_rate'])->toBe(20.0)
+            ->and((float) $sufficient[0]['average_attempts_to_solve'])->toBe(3.0)
+            ->and($insufficient)->toMatchArray([
+                'unique_attempted_learners' => 4,
+                'sample_sufficient' => false,
+            ]);
     } finally {
         cleanupCtfCompetitiveAnalyticsFixture($fixture);
     }
@@ -370,6 +601,7 @@ test('analytics function enforces least privilege and cannot be steered to anoth
 
         $audit = $owner->selectOne(<<<'SQL'
             SELECT procedure.prosecdef,
+                   procedure.provolatile,
                    procedure.proconfig,
                    pg_get_userbyid(procedure.proowner) AS owner_name,
                    has_function_privilege('awareness_app', procedure.oid, 'EXECUTE') AS app_execute,
@@ -384,6 +616,8 @@ test('analytics function enforces least privilege and cannot be steered to anoth
         $definition = (string) $owner->scalar("SELECT pg_get_functiondef('public.ctf_tenant_analytics_projection()'::regprocedure)");
 
         expect((bool) $audit->prosecdef)->toBeTrue()
+            ->and((string) $audit->provolatile)->toBe('s')
+            ->and((string) $audit->owner_name)->toBe((string) config('database.connections.pgsql_owner.username'))
             ->and((string) $audit->proconfig)->toContain('search_path=pg_catalog, public')
             ->and((string) $audit->proconfig)->toContain('row_security=off')
             ->and((bool) $audit->app_execute)->toBeTrue()
@@ -443,14 +677,24 @@ test('tenant CTF analytics report is aggregate only and bound to the authenticat
             ->where('analytics.average_attempts_to_solve.results_included', 5)
             ->where('analytics.average_attempts_to_solve.results_missing_attempt_evidence', 4)
             ->where('analytics.average_attempts_to_solve.results_missing_version_provenance', 1)
-            ->missing('analytics.hardest_challenges')
-            ->missing('analytics.category_performance')
+            ->has('analytics.category_performance', 3)
+            ->where('analytics.category_performance.0.category', 'legacy-category')
+            ->where('analytics.category_performance.0.solve_rate', 0)
+            ->where('analytics.category_performance.1.category', 'network')
+            ->where('analytics.category_performance.1.solve_rate', 100)
+            ->where('analytics.category_performance.1.average_attempts_to_solve', 1)
+            ->where('analytics.category_evidence_coverage.results_missing_version_provenance', 1)
+            ->has('analytics.hardest_challenges', 0)
+            ->where('analytics.hardest_evidence.sample_threshold', 5)
+            ->where('analytics.hardest_evidence.insufficient_sample_count', 9)
             ->missing('analytics.attempts')
             ->missing('analytics.learners')
             ->missing('analytics.emails')
             ->missing('analytics.candidates')
             ->missing('analytics.verifiers')
-            ->missing('analytics.hint_usage'));
+            ->missing('analytics.hint_usage')
+            ->missing('analytics.category_performance.0.difficulty')
+            ->missing('analytics.category_performance.0.competitive_points_awarded'));
 
         $this->actingAs($foreignAdmin)->get(route('tenant.reports.ctf', [
             'tenant_id' => $fixture['tenantId'],
