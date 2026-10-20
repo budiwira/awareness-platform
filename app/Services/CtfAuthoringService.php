@@ -173,11 +173,16 @@ class CtfAuthoringService
         }
     }
 
-    public function publish(User $actor, int $challengeId, int $versionId, ?Closure $afterRetire = null): CtfChallengeVersion
-    {
+    public function publish(
+        User $actor,
+        int $challengeId,
+        int $versionId,
+        string $rawFlag,
+        ?Closure $afterRetire = null,
+    ): CtfChallengeVersion {
         $this->authorize($actor);
 
-        return $this->connection()->transaction(function (ConnectionInterface $db) use ($actor, $challengeId, $versionId, $afterRetire): CtfChallengeVersion {
+        return $this->connection()->transaction(function (ConnectionInterface $db) use ($actor, $challengeId, $versionId, $rawFlag, $afterRetire): CtfChallengeVersion {
             $challenge = $this->lockedActiveChallenge($db, $challengeId);
             $draft = $db->table('ctf_challenge_versions')
                 ->where('id', $versionId)->where('challenge_id', $challengeId)->lockForUpdate()->first();
@@ -185,6 +190,8 @@ class CtfAuthoringService
                 throw ValidationException::withMessages(['version' => 'Draft berubah atau sudah diterbitkan. Muat ulang halaman.']);
             }
             $this->assertPublishable($db, $draft);
+            $this->writeVerifier($db, $versionId, $rawFlag);
+            $this->assertPersistedContentDoesNotContainRawFlag($db, $versionId, $rawFlag);
 
             $oldId = $challenge->current_published_version_id ? (int) $challenge->current_published_version_id : null;
             if ($oldId !== null) {

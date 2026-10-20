@@ -57,17 +57,19 @@ const reviewError = (field) => form.errors[`review.${field}`] ?? null;
 const save = () => {
     normalizeHintPositions();
     if (props.challenge === null) {
-        form.post(route('platform.ctf.store'), { onError: () => form.reset('flag') });
+        form.post(route('platform.ctf.store'), { onError: () => { form.flag = ''; } });
         return;
     }
     form.patch(route('platform.ctf.versions.update', [props.challenge.id, draft.value.id]), {
         preserveScroll: true,
-        onSuccess: () => form.reset('flag'),
-        onError: () => form.reset('flag'),
+        onSuccess: () => { form.flag = ''; },
+        onError: () => { form.flag = ''; },
     });
 };
 const publish = () => form.post(route('platform.ctf.versions.publish', [props.challenge.id, draft.value.id]), {
     preserveScroll: true,
+    onSuccess: () => { form.flag = ''; },
+    onError: () => { form.flag = ''; },
     onFinish: () => { confirmPublish.value = false; },
 });
 const createDraft = () => {
@@ -131,7 +133,7 @@ const archive = () => form.post(route('platform.ctf.archive', props.challenge.id
                     <div class="mt-6 grid gap-6 lg:grid-cols-2"><div><label class="field-label">Solution Explanation <span v-if="reviewRequired" aria-hidden="true">*</span></label><div class="mt-2"><QuillEditor v-model="form.review.solution_explanation_html" :allow-media="false" compact aria-label="Solution Explanation" placeholder="Jelaskan jalur penyelesaian secara aman..." /></div><p v-if="reviewError('solution_explanation_html')" role="alert" class="field-error">{{ reviewError('solution_explanation_html') }}</p></div><div><label class="field-label">Security Concept <span v-if="reviewRequired" aria-hidden="true">*</span></label><div class="mt-2"><QuillEditor v-model="form.review.security_concept_html" :allow-media="false" compact aria-label="Security Concept" placeholder="Jelaskan konsep keamanan yang dipelajari..." /></div><p v-if="reviewError('security_concept_html')" role="alert" class="field-error">{{ reviewError('security_concept_html') }}</p></div><div><label class="field-label">Common Mistakes <span class="font-normal t-muted">(opsional)</span></label><div class="mt-2"><QuillEditor v-model="form.review.common_mistakes_html" :allow-media="false" compact aria-label="Common Mistakes" placeholder="Catat kesalahan umum learner..." /></div><p v-if="reviewError('common_mistakes_html')" role="alert" class="field-error">{{ reviewError('common_mistakes_html') }}</p></div><div><label class="field-label">Remediation <span v-if="reviewRequired" aria-hidden="true">*</span></label><div class="mt-2"><QuillEditor v-model="form.review.remediation_html" :allow-media="false" compact aria-label="Remediation" placeholder="Berikan langkah perbaikan yang dapat dilakukan..." /></div><p v-if="reviewError('remediation_html')" role="alert" class="field-error">{{ reviewError('remediation_html') }}</p></div></div><p v-if="form.errors.review" role="alert" class="field-error">{{ form.errors.review }}</p>
                 </section>
 
-                <section class="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><BaseButton v-if="challenge" type="button" variant="secondary" :disabled="form.processing" @click="confirmArchive = true">Arsipkan challenge</BaseButton><span v-else /><div class="flex flex-col gap-3 sm:flex-row"><BaseButton type="submit" :loading="form.processing" :disabled="form.processing">{{ form.processing ? 'Menyimpan…' : challenge ? 'Simpan Draft' : 'Buat Draft v1' }}</BaseButton><BaseButton v-if="challenge" type="button" variant="secondary" :disabled="form.processing || !draft.flag_configured" @click="confirmPublish = true">Terbitkan Draft</BaseButton></div></section>
+                <section class="card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><BaseButton v-if="challenge" type="button" variant="secondary" :disabled="form.processing" @click="confirmArchive = true">Arsipkan challenge</BaseButton><span v-else /><div class="flex flex-col gap-3 sm:flex-row"><BaseButton type="submit" :loading="form.processing" :disabled="form.processing">{{ form.processing ? 'Menyimpan…' : challenge ? 'Simpan Draft' : 'Buat Draft v1' }}</BaseButton><BaseButton v-if="challenge" type="button" variant="secondary" :disabled="form.processing || !draft.flag_configured || !form.flag" @click="confirmPublish = true">Terbitkan Draft</BaseButton></div></section>
             </form>
 
             <section v-else-if="published" class="card p-6 sm:p-8">

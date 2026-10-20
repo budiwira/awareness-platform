@@ -18,6 +18,14 @@ async function expectAccessible(page: Page) {
   expect(axe.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
 }
 
+async function fillRichText(page: Page, label: string, value: string) {
+  const editor = page.getByRole('textbox', { name: label });
+  await editor.click();
+  await editor.press('Control+A');
+  await editor.pressSequentially(value);
+  await expect(editor).toContainText(value);
+}
+
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'authenticated', 'One deterministic mutable authoring journey runs in the desktop project.');
   fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
@@ -55,11 +63,11 @@ test('platform authors ordered hints and required review before immutable public
   expect(await addFirstHint.evaluate(element => element.matches(':focus-visible') && getComputedStyle(element).outlineStyle !== 'none')).toBe(true);
   await page.keyboard.press('Enter');
   await page.getByLabel('Judul opsional').fill('Periksa sumber');
-  await page.getByRole('textbox', { name: 'Isi Hint 1' }).fill('Periksa metadata pengirim.');
+  await fillRichText(page, 'Isi Hint 1', 'Periksa metadata pengirim.');
   await page.getByLabel('Terbuka setelah attempt salah').fill('1');
   await page.getByRole('button', { name: 'Tambah Hint' }).click();
   await page.getByLabel('Judul opsional').nth(1).fill('Bandingkan domain');
-  await page.getByRole('textbox', { name: 'Isi Hint 2' }).fill('Bandingkan domain tautan dengan domain resmi.');
+  await fillRichText(page, 'Isi Hint 2', 'Bandingkan domain tautan dengan domain resmi.');
   await page.getByLabel('Terbuka setelah attempt salah').nth(1).fill('0');
   await page.getByRole('button', { name: 'Buat Draft v1' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Ambang attempt hint harus tidak menurun' })).toBeVisible();
@@ -73,7 +81,7 @@ test('platform authors ordered hints and required review before immutable public
 
   await page.getByRole('button', { name: 'Tambah Hint' }).click();
   await page.getByLabel('Judul opsional').nth(2).fill('Validasi akhir');
-  await page.getByRole('textbox', { name: 'Isi Hint 3' }).fill('Validasi tujuan sebelum berinteraksi.');
+  await fillRichText(page, 'Isi Hint 3', 'Validasi tujuan sebelum berinteraksi.');
   await page.getByLabel('Terbuka setelah attempt salah').nth(2).fill('3');
   const moveThirdHint = page.getByRole('button', { name: 'Naikkan Hint 3' });
   await moveThirdHint.focus();
@@ -83,17 +91,23 @@ test('platform authors ordered hints and required review before immutable public
   await page.getByLabel('Flag rahasia').fill(candidate);
   await page.getByRole('button', { name: 'Simpan Draft' }).click();
   await expect(page.getByText('2/3')).toBeVisible();
+  await expect(page.getByLabel('Flag rahasia')).toHaveValue('');
 
+  await page.getByLabel('Flag rahasia').fill(candidate);
+  await expect(page.getByRole('button', { name: 'Terbitkan Draft' })).toBeEnabled();
   await page.getByRole('button', { name: 'Terbitkan Draft' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan versi' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Review pasca-solve wajib dilengkapi' })).toBeVisible();
+  await expect(page.getByLabel('Flag rahasia')).toHaveValue('');
 
-  await page.getByRole('textbox', { name: 'Solution Explanation' }).fill('Identifikasi domain pengirim dan tujuan tautan.');
-  await page.getByRole('textbox', { name: 'Security Concept' }).fill('Validasi identitas mencegah phishing dan spoofing.');
-  await page.getByRole('textbox', { name: 'Common Mistakes' }).fill('Terburu-buru mempercayai nama tampilan.');
-  await page.getByRole('textbox', { name: 'Remediation' }).fill('Laporkan pesan dan verifikasi melalui kanal resmi.');
+  await fillRichText(page, 'Solution Explanation', 'Identifikasi domain pengirim dan tujuan tautan.');
+  await fillRichText(page, 'Security Concept', 'Validasi identitas mencegah phishing dan spoofing.');
+  await fillRichText(page, 'Common Mistakes', 'Terburu-buru mempercayai nama tampilan.');
+  await fillRichText(page, 'Remediation', 'Laporkan pesan dan verifikasi melalui kanal resmi.');
   await page.getByLabel('Flag rahasia').fill(candidate);
   await page.getByRole('button', { name: 'Simpan Draft' }).click();
+  await expect(page.getByLabel('Flag rahasia')).toHaveValue('');
+  await expect(page.getByRole('alert').filter({ hasText: 'Review pasca-solve wajib dilengkapi' })).toHaveCount(0);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const theme of ['light', 'dark']) {
@@ -105,6 +119,7 @@ test('platform authors ordered hints and required review before immutable public
     }
   }
 
+  await page.getByLabel('Flag rahasia').fill(candidate);
   await page.getByRole('button', { name: 'Terbitkan Draft' }).click();
   await expect(page.getByRole('dialog')).toContainText('Versi ini akan dibekukan');
   await page.getByRole('dialog').getByRole('button', { name: 'Terbitkan versi' }).click();

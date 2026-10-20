@@ -205,10 +205,10 @@ test('incomplete review saves on draft but required review blocks publication un
 
     expect($review->solution_explanation_html)->toBe('<p>Solusi parsial.</p>')
         ->and($review->security_concept_html)->toBeNull()
-        ->and(fn () => $authoring->publish($admin, $challenge->id, $draft->id))->toThrow(ValidationException::class);
+        ->and(fn () => $authoring->publish($admin, $challenge->id, $draft->id, 'FLAG{review-ready}'))->toThrow(ValidationException::class);
 
     $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent(['flag' => 'FLAG{review-ready}']));
-    $published = $authoring->publish($admin, $challenge->id, $draft->id);
+    $published = $authoring->publish($admin, $challenge->id, $draft->id, 'FLAG{review-ready}');
     expect($published->state)->toBe('published')
         ->and($owner->table('ctf_challenge_version_reviews')->where('challenge_version_id', $draft->id)->value('common_mistakes_html'))->toBeNull();
 });
@@ -223,7 +223,7 @@ test('replacement draft clones learning definitions without learner evidence and
         'hints' => [['position' => 1, 'title' => 'Sumber', 'body_html' => '<p>Hint sumber.</p>', 'unlock_after_incorrect_attempts' => 0]],
     ]));
     $source = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
-    $authoring->publish($admin, $challenge->id, $source->id);
+    $authoring->publish($admin, $challenge->id, $source->id, 'FLAG{clone-learning}');
     $sourceHint = $owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $source->id)->first();
     $owner->table('ctf_attempts')->insert([
         'tenant_id' => $learner->tenant_id, 'user_id' => $learner->id, 'challenge_version_id' => $source->id,
@@ -400,22 +400,41 @@ test('publishing enforces readiness and atomically replaces current version', fu
     $owner = DB::connection('pgsql_owner');
     $v1 = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
 
-    expect(fn () => $authoring->publish($admin, $challenge->id, $v1->id))->toThrow(ValidationException::class);
+    expect(fn () => $authoring->publish($admin, $challenge->id, $v1->id, 'FLAG{v1}'))->toThrow(ValidationException::class);
     $authoring->updateDraft($admin, $challenge->id, $v1->id, ctfContent(['flag' => 'FLAG{v1}']));
-    $authoring->publish($admin, $challenge->id, $v1->id);
+    $authoring->publish($admin, $challenge->id, $v1->id, 'FLAG{v1}');
     $v2 = $authoring->createDraft($admin, $challenge->id);
     $authoring->updateDraft($admin, $challenge->id, $v2->id, ctfContent(['title' => 'Versi Dua', 'points' => 225, 'flag' => 'FLAG{v1}']));
 
-    expect(fn () => $authoring->publish($admin, $challenge->id, $v2->id, fn () => throw new RuntimeException('injected')))
+    expect(fn () => $authoring->publish($admin, $challenge->id, $v2->id, 'FLAG{v1}', fn () => throw new RuntimeException('injected')))
         ->toThrow(RuntimeException::class, 'injected');
     expect($owner->table('ctf_challenge_versions')->where('id', $v1->id)->value('state'))->toBe('published')
         ->and($owner->table('ctf_challenge_versions')->where('id', $v2->id)->value('state'))->toBe('draft')
         ->and((int) $owner->table('ctf_challenges')->where('id', $challenge->id)->value('current_published_version_id'))->toBe($v1->id);
 
-    $authoring->publish($admin, $challenge->id, $v2->id);
+    $authoring->publish($admin, $challenge->id, $v2->id, 'FLAG{v1}');
     expect($owner->table('ctf_challenge_versions')->where('id', $v1->id)->value('state'))->toBe('retired')
         ->and($owner->table('ctf_challenge_versions')->where('id', $v2->id)->value('state'))->toBe('published')
         ->and((int) $owner->table('ctf_challenges')->where('id', $challenge->id)->value('current_published_version_id'))->toBe($v2->id);
+});
+
+test('publication rejects a pre-existing draft whose learning content contains the confirmed flag', function () {
+    $admin = committedCtfUser('super_admin');
+    $authoring = app(CtfAuthoringService::class);
+    $rawFlag = 'FLAG{publish-content-guard}';
+    $challenge = $authoring->create($admin, ctfContent(['flag' => $rawFlag]));
+    $owner = DB::connection('pgsql_owner');
+    $draft = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
+
+    $owner->table('ctf_challenge_versions')->where('id', $draft->id)->update([
+        'description' => "Artefak lama tanpa sengaja memuat {$rawFlag}.",
+    ]);
+
+    expect(fn () => $authoring->publish($admin, $challenge->id, $draft->id, $rawFlag))
+        ->toThrow(ValidationException::class, 'Konten pembelajaran tidak boleh memuat flag rahasia.');
+    expect($owner->table('ctf_challenge_versions')->where('id', $draft->id)->value('state'))->toBe('draft')
+        ->and($owner->table('ctf_challenges')->where('id', $challenge->id)->value('current_published_version_id'))->toBeNull()
+        ->and($owner->table('audit_logs')->where('properties', 'like', "%{$rawFlag}%")->exists())->toBeFalse();
 });
 
 test('one open draft and published definitions are database enforced', function () {
@@ -424,7 +443,7 @@ test('one open draft and published definitions are database enforced', function 
     $challenge = $authoring->create($admin, ctfContent(['flag' => 'FLAG{one}']));
     $owner = DB::connection('pgsql_owner');
     $v1 = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
-    $authoring->publish($admin, $challenge->id, $v1->id);
+    $authoring->publish($admin, $challenge->id, $v1->id, 'FLAG{one}');
     $v2 = $authoring->createDraft($admin, $challenge->id);
     expect($authoring->createDraft($admin, $challenge->id)->id)->toBe($v2->id);
 
@@ -448,7 +467,7 @@ test('archive retires discovery pointer and preserves verifier evidence', functi
     $challenge = $authoring->create($admin, ctfContent(['flag' => 'FLAG{archive}']));
     $owner = DB::connection('pgsql_owner');
     $version = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
-    $authoring->publish($admin, $challenge->id, $version->id);
+    $authoring->publish($admin, $challenge->id, $version->id, 'FLAG{archive}');
     $authoring->archive($admin, $challenge->id);
     $identity = $owner->table('ctf_challenges')->where('id', $challenge->id)->first();
 
@@ -501,7 +520,7 @@ test('legacy published clone requires canonical flag before publication', functi
 
     $draft = app(CtfAuthoringService::class)->createDraft($admin, $challengeId);
     expect($owner->table('ctf_challenge_version_verifiers')->where('challenge_version_id', $draft->id)->exists())->toBeFalse()
-        ->and(fn () => app(CtfAuthoringService::class)->publish($admin, $challengeId, $draft->id))->toThrow(ValidationException::class);
+        ->and(fn () => app(CtfAuthoringService::class)->publish($admin, $challengeId, $draft->id, 'FLAG{legacy}'))->toThrow(ValidationException::class);
 });
 
 test('separate workers serialize draft creation without duplicate number', function () {
@@ -510,7 +529,7 @@ test('separate workers serialize draft creation without duplicate number', funct
     $challenge = $authoring->create($admin, ctfContent(['flag' => 'FLAG{race}']));
     $owner = DB::connection('pgsql_owner');
     $v1 = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
-    $authoring->publish($admin, $challenge->id, $v1->id);
+    $authoring->publish($admin, $challenge->id, $v1->id, 'FLAG{race}');
 
     $payload = json_encode(['operation' => 'draft', 'actor_id' => $admin->id, 'challenge_id' => $challenge->id], JSON_THROW_ON_ERROR);
     $environment = [
@@ -541,7 +560,7 @@ test('separate workers serialize publication with one current published version'
     $challenge = $authoring->create($admin, ctfContent(['flag' => 'FLAG{publish-race}']));
     $owner = DB::connection('pgsql_owner');
     $draft = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
-    $payload = json_encode(['operation' => 'publish', 'actor_id' => $admin->id, 'challenge_id' => $challenge->id, 'version_id' => $draft->id], JSON_THROW_ON_ERROR);
+    $payload = json_encode(['operation' => 'publish', 'actor_id' => $admin->id, 'challenge_id' => $challenge->id, 'version_id' => $draft->id, 'flag' => 'FLAG{publish-race}'], JSON_THROW_ON_ERROR);
     $environment = [
         'APP_ENV' => 'testing', 'DB_DATABASE' => 'awareness_testing', 'DB_OWNER_DATABASE' => 'awareness_testing',
         'CTF_FLAG_VERIFICATION_KEY_V1' => 'ctf-test-verification-key-v1-only-32-bytes',

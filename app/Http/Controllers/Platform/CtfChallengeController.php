@@ -123,7 +123,10 @@ class CtfChallengeController extends Controller
     public function publish(Request $request, CtfChallenge $challenge, int $version, CtfAuthoringService $authoring): RedirectResponse
     {
         Gate::authorize('update', $challenge);
-        $published = $authoring->publish($request->user(), $challenge->id, $version);
+        $validated = $request->validate([
+            'flag' => ['required', 'string', 'min:4', 'max:255'],
+        ]);
+        $published = $authoring->publish($request->user(), $challenge->id, $version, $validated['flag']);
 
         return back()->with('success', "Versi {$published->version_number} diterbitkan dan kini tidak dapat diubah.");
     }

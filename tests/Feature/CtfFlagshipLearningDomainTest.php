@@ -351,6 +351,7 @@ function startCtfPublisher(array $fixture, string $applicationName, ?int $barrie
         'actor_id' => $fixture['admin']->id,
         'challenge_id' => $fixture['challenge']->id,
         'version_id' => $fixture['draftVersionId'],
+        'flag' => 'FLAG{publication-race-v2}',
         'application_name' => $applicationName,
     ];
     if ($barrierLockKey !== null) {

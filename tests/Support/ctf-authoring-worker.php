@@ -23,6 +23,7 @@ try {
             $admin,
             $payload['challenge_id'],
             $payload['version_id'],
+            $payload['flag'],
             isset($payload['barrier_lock_key'])
                 ? fn () => DB::connection('pgsql_ctf_authoring')->select('SELECT pg_advisory_xact_lock(?)', [(int) $payload['barrier_lock_key']])
                 : null,
