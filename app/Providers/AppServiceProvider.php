@@ -77,6 +77,20 @@ class AppServiceProvider extends ServiceProvider
                 ->by('ctf-submission:'.hash('sha256', $identity));
         });
 
+        RateLimiter::for('ctf-event-actor-submissions', function (string $tenantId, int $eventId, int $userId, int $eventChallengeId): Limit {
+            $identity = implode(':', [$tenantId, $eventId, $userId, $eventChallengeId]);
+
+            return Limit::perMinute((int) config('ctf.event_actor_submissions_per_minute', 5))
+                ->by('ctf-event-actor-submission:'.hash('sha256', $identity));
+        });
+
+        RateLimiter::for('ctf-event-team-submissions', function (string $tenantId, int $eventId, int $teamId, int $eventChallengeId): Limit {
+            $identity = implode(':', [$tenantId, $eventId, $teamId, $eventChallengeId]);
+
+            return Limit::perMinute((int) config('ctf.event_team_submissions_per_minute', 20))
+                ->by('ctf-event-team-submission:'.hash('sha256', $identity));
+        });
+
         Gate::policy(Course::class, CoursePolicy::class);
         Gate::policy(CourseVersion::class, CourseVersionPolicy::class);
         Gate::policy(TtxSession::class, TtxSessionPolicy::class);
