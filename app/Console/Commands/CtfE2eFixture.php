@@ -102,6 +102,24 @@ class CtfE2eFixture extends Command
         );
 
         $owner = DB::connection('pgsql_owner');
+        $eventIds = $owner->table('ctf_events')->where('tenant_id', $tenant->id)->pluck('id');
+        if ($eventIds->isNotEmpty()) {
+            $owner->statement('ALTER TABLE ctf_event_attempts DISABLE TRIGGER ctf_event_attempts_immutable');
+            $owner->statement('ALTER TABLE ctf_event_solves DISABLE TRIGGER ctf_event_solves_immutable');
+            $owner->statement('ALTER TABLE ctf_event_challenges DISABLE TRIGGER ctf_event_challenges_draft_only');
+            $owner->statement('ALTER TABLE ctf_events DISABLE TRIGGER ctf_events_lifecycle_guard');
+            try {
+                foreach (['ctf_event_solves', 'ctf_event_attempts', 'ctf_event_team_members', 'ctf_event_teams', 'ctf_event_participants', 'ctf_event_challenges'] as $table) {
+                    $owner->table($table)->whereIn('event_id', $eventIds)->delete();
+                }
+                $owner->table('ctf_events')->whereIn('id', $eventIds)->delete();
+            } finally {
+                $owner->statement('ALTER TABLE ctf_events ENABLE TRIGGER ctf_events_lifecycle_guard');
+                $owner->statement('ALTER TABLE ctf_event_challenges ENABLE TRIGGER ctf_event_challenges_draft_only');
+                $owner->statement('ALTER TABLE ctf_event_solves ENABLE TRIGGER ctf_event_solves_immutable');
+                $owner->statement('ALTER TABLE ctf_event_attempts ENABLE TRIGGER ctf_event_attempts_immutable');
+            }
+        }
         $existingChallenges = $owner->table('ctf_challenges')
             ->where('title', 'CTF Authoritative E2E')
             ->orWhere('title', 'like', 'CTF Authoring Browser %')
@@ -380,6 +398,7 @@ class CtfE2eFixture extends Command
             'leaderboardForeignName' => $foreignLearner->name,
             'leaderboardForeignPoints' => 424242,
             'analyticsAdminEmail' => $analyticsAdmin->email,
+            'eventAdminEmail' => $analyticsAdmin->email,
             'analyticsEmptyAdminEmail' => $emptyAnalyticsAdmin->email,
         ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
 

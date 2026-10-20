@@ -176,6 +176,7 @@ const menus = computed(() => {
             ]},
             { section: 'Simulasi', items: [
                 { label: 'Phishing', route: 'tenant.phishing.index', locked: !entitlements?.features?.includes('phishing') },
+                { label: 'CTF Events', route: 'tenant.ctf.events.index', activePrefix: '/tenant/ctf/events', locked: !entitlements?.features?.includes('ctf') },
                 { label: 'Tabletop', route: 'tenant.ttx.sessions.index', activePrefix: '/tenant/ttx', locked: !entitlements?.features?.includes('ttx') },
             ]},
             { section: 'Analitik', items: [

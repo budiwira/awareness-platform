@@ -25,6 +25,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Tenant\BillingController as TenantBillingController;
 use App\Http\Controllers\Tenant\CourseAssignmentController as TenantCourseAssignmentController;
 use App\Http\Controllers\Tenant\CtfAnalyticsController as TenantCtfAnalyticsController;
+use App\Http\Controllers\Tenant\CtfEventController as TenantCtfEventController;
 use App\Http\Controllers\Tenant\ModuleAssignmentController as TenantAssignmentController;
 use App\Http\Controllers\Tenant\PhishingCampaignController as TenantPhishingController;
 use App\Http\Controllers\Tenant\TrialOnboardingController;
@@ -358,9 +359,24 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/reports/export', [TenantReportController::class, 'export'])->name('reports.export');
             Route::get('/reports/users/{user}', [TenantReportController::class, 'showUser'])->name('reports.users.show');
             Route::get('/reports/ctf', TenantCtfAnalyticsController::class)->name('reports.ctf');
-            Route::get('/ctf/events/{event}/leaderboard', CtfEventLeaderboardController::class)
-                ->whereNumber('event')
-                ->name('ctf.events.leaderboard');
+            Route::get('/ctf/events', [TenantCtfEventController::class, 'index'])->name('ctf.events.index');
+            Route::get('/ctf/events/create', [TenantCtfEventController::class, 'create'])->name('ctf.events.create');
+            Route::post('/ctf/events', [TenantCtfEventController::class, 'store'])->name('ctf.events.store');
+            Route::get('/ctf/events/{event}/leaderboard', CtfEventLeaderboardController::class)->whereNumber('event')->name('ctf.events.leaderboard');
+            Route::get('/ctf/events/{event}', [TenantCtfEventController::class, 'show'])->whereNumber('event')->name('ctf.events.show');
+            Route::get('/ctf/events/{event}/edit', [TenantCtfEventController::class, 'edit'])->whereNumber('event')->name('ctf.events.edit');
+            Route::put('/ctf/events/{event}', [TenantCtfEventController::class, 'update'])->whereNumber('event')->name('ctf.events.update');
+            Route::post('/ctf/events/{event}/challenges', [TenantCtfEventController::class, 'addChallenge'])->whereNumber('event')->name('ctf.events.challenges.store');
+            Route::delete('/ctf/events/{event}/challenges/{eventChallenge}', [TenantCtfEventController::class, 'removeChallenge'])->whereNumber(['event', 'eventChallenge'])->name('ctf.events.challenges.destroy');
+            Route::put('/ctf/events/{event}/challenges/reorder', [TenantCtfEventController::class, 'reorderChallenges'])->whereNumber('event')->name('ctf.events.challenges.reorder');
+            Route::post('/ctf/events/{event}/participants', [TenantCtfEventController::class, 'addParticipant'])->whereNumber('event')->name('ctf.events.participants.store');
+            Route::delete('/ctf/events/{event}/participants/{participant}', [TenantCtfEventController::class, 'removeParticipant'])->whereNumber(['event', 'participant'])->name('ctf.events.participants.destroy');
+            Route::post('/ctf/events/{event}/teams', [TenantCtfEventController::class, 'createTeam'])->whereNumber('event')->name('ctf.events.teams.store');
+            Route::put('/ctf/events/{event}/teams/{team}', [TenantCtfEventController::class, 'renameTeam'])->whereNumber(['event', 'team'])->name('ctf.events.teams.update');
+            Route::delete('/ctf/events/{event}/teams/{team}', [TenantCtfEventController::class, 'removeTeam'])->whereNumber(['event', 'team'])->name('ctf.events.teams.destroy');
+            Route::put('/ctf/events/{event}/participants/{participant}/team', [TenantCtfEventController::class, 'assignTeam'])->whereNumber(['event', 'participant'])->name('ctf.events.participants.team');
+            Route::post('/ctf/events/{event}/schedule', [TenantCtfEventController::class, 'schedule'])->whereNumber('event')->name('ctf.events.schedule');
+            Route::post('/ctf/events/{event}/cancel', [TenantCtfEventController::class, 'cancel'])->whereNumber('event')->name('ctf.events.cancel');
             Route::get('/reports', [TenantReportController::class, 'index'])->name('reports');
 
             // Route TTX
