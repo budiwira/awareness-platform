@@ -158,6 +158,7 @@ test('draft hint authoring normalizes sanitizes reorders removes and validates i
         ->and($hints[1]->body_html)->toContain('<strong>domain</strong>')->not->toContain('onclick')->not->toContain('<img');
 
     $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent([
+        'flag' => 'FLAG{hint-authoring}',
         'hints' => [
             ['position' => 1, 'title' => 'Dipindah', 'body_html' => '<p>Hint baru.</p>', 'unlock_after_incorrect_attempts' => 2],
         ],
@@ -175,11 +176,14 @@ test('draft hint authoring normalizes sanitizes reorders removes and validates i
         ],
         [['position' => 1, 'body_html' => '<script>bad()</script>', 'unlock_after_incorrect_attempts' => 0]],
     ] as $invalidHints) {
-        expect(fn () => $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent(['hints' => $invalidHints])))
+        expect(fn () => $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent([
+            'flag' => 'FLAG{hint-authoring}',
+            'hints' => $invalidHints,
+        ])))
             ->toThrow(ValidationException::class);
     }
 
-    $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent(['hints' => []]));
+    $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent(['flag' => 'FLAG{hint-authoring}', 'hints' => []]));
     expect($owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $draft->id)->count())->toBe(0);
 });
 
@@ -203,7 +207,7 @@ test('incomplete review saves on draft but required review blocks publication un
         ->and($review->security_concept_html)->toBeNull()
         ->and(fn () => $authoring->publish($admin, $challenge->id, $draft->id))->toThrow(ValidationException::class);
 
-    $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent());
+    $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent(['flag' => 'FLAG{review-ready}']));
     $published = $authoring->publish($admin, $challenge->id, $draft->id);
     expect($published->state)->toBe('published')
         ->and($owner->table('ctf_challenge_version_reviews')->where('challenge_version_id', $draft->id)->value('common_mistakes_html'))->toBeNull();
@@ -283,6 +287,74 @@ test('learning content audit is metadata only and same-request raw flag embeddin
         ->and($audit->properties)->not->toContain('<p>');
 });
 
+test('raw flag cannot persist in any authored learner content on create or later draft edit', function () {
+    $admin = committedCtfUser('super_admin');
+    $authoring = app(CtfAuthoringService::class);
+    $owner = DB::connection('pgsql_owner');
+    $rawFlag = 'FLAG{content-boundary-marker}';
+
+    foreach (['title', 'description'] as $field) {
+        expect(fn () => $authoring->create($admin, ctfContent([
+            'title' => "Rejected {$field}",
+            $field => "Konteks {$rawFlag} tidak boleh tersimpan.",
+            'flag' => $rawFlag,
+        ])))->toThrow(ValidationException::class, 'Konten pembelajaran tidak boleh memuat flag rahasia.');
+    }
+
+    $challenge = $authoring->create($admin, ctfContent(['flag' => $rawFlag]));
+    $draft = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
+    $before = (array) $owner->table('ctf_challenge_versions')->where('id', $draft->id)->first();
+
+    foreach (['title', 'description'] as $field) {
+        expect(fn () => $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent([
+            $field => "Edit {$rawFlag} ditolak.",
+            'flag' => $rawFlag,
+        ])))->toThrow(ValidationException::class, 'Konten pembelajaran tidak boleh memuat flag rahasia.');
+    }
+
+    expect(fn () => $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent([
+        'hints' => [['position' => 1, 'title' => 'Petunjuk', 'body_html' => "<p>{$rawFlag}</p>", 'unlock_after_incorrect_attempts' => 0]],
+        'flag' => $rawFlag,
+    ])))->toThrow(ValidationException::class, 'Konten pembelajaran tidak boleh memuat flag rahasia.');
+    expect(fn () => $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent([
+        'review' => [
+            'solution_explanation_html' => "<p>{$rawFlag}</p>",
+            'security_concept_html' => '<p>Konsep aman.</p>',
+            'common_mistakes_html' => null,
+            'remediation_html' => '<p>Remediasi aman.</p>',
+        ],
+        'flag' => $rawFlag,
+    ])))->toThrow(ValidationException::class, 'Konten pembelajaran tidak boleh memuat flag rahasia.');
+
+    $after = (array) $owner->table('ctf_challenge_versions')->where('id', $draft->id)->first();
+    $persistedContent = [
+        $owner->table('ctf_challenges')->where('id', $challenge->id)->first(['title', 'description']),
+        $owner->table('ctf_challenge_versions')->where('id', $draft->id)->first(['title', 'description']),
+        $owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $draft->id)->get(['title', 'body_html'])->all(),
+        $owner->table('ctf_challenge_version_reviews')->where('challenge_version_id', $draft->id)->get([
+            'solution_explanation_html', 'security_concept_html', 'common_mistakes_html', 'remediation_html',
+        ])->all(),
+    ];
+    expect($after['title'])->toBe($before['title'])
+        ->and($after['description'])->toBe($before['description'])
+        ->and($owner->table('ctf_challenge_version_hints')->where('challenge_version_id', $draft->id)->count())->toBe(0)
+        ->and(json_encode($persistedContent, JSON_THROW_ON_ERROR))->not->toContain($rawFlag)
+        ->and($owner->table('audit_logs')->where('subject_id', (string) $challenge->id)->pluck('properties')->implode(' '))->not->toContain($rawFlag);
+});
+
+test('configured draft rejects content edits without raw flag confirmation', function () {
+    $admin = committedCtfUser('super_admin');
+    $authoring = app(CtfAuthoringService::class);
+    $challenge = $authoring->create($admin, ctfContent(['flag' => 'FLAG{edit-confirmation}']));
+    $owner = DB::connection('pgsql_owner');
+    $draft = $owner->table('ctf_challenge_versions')->where('challenge_id', $challenge->id)->first();
+
+    expect(fn () => $authoring->updateDraft($admin, $challenge->id, $draft->id, ctfContent([
+        'title' => 'Edit tanpa konfirmasi',
+    ])))->toThrow(ValidationException::class, 'Masukkan flag untuk memvalidasi');
+    expect($owner->table('ctf_challenge_versions')->where('id', $draft->id)->value('title'))->toBe('Jejak Phishing');
+});
+
 test('raw flag is never flashed or returned and invalid input does not leak it', function () {
     $admin = committedCtfUser('super_admin');
     $marker = 'FLAG{CTF-1D-SECRET-LEAK-MARKER}';
@@ -332,7 +404,7 @@ test('publishing enforces readiness and atomically replaces current version', fu
     $authoring->updateDraft($admin, $challenge->id, $v1->id, ctfContent(['flag' => 'FLAG{v1}']));
     $authoring->publish($admin, $challenge->id, $v1->id);
     $v2 = $authoring->createDraft($admin, $challenge->id);
-    $authoring->updateDraft($admin, $challenge->id, $v2->id, ctfContent(['title' => 'Versi Dua', 'points' => 225]));
+    $authoring->updateDraft($admin, $challenge->id, $v2->id, ctfContent(['title' => 'Versi Dua', 'points' => 225, 'flag' => 'FLAG{v1}']));
 
     expect(fn () => $authoring->publish($admin, $challenge->id, $v2->id, fn () => throw new RuntimeException('injected')))
         ->toThrow(RuntimeException::class, 'injected');

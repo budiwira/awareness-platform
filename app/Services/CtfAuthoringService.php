@@ -58,6 +58,7 @@ class CtfAuthoringService
                 $this->writeVerifier($db, $versionId, $data['flag']);
             }
             $this->persistLearningContent($db, $actor, $challengeId, $versionId, $data);
+            $this->assertPersistedContentDoesNotContainRawFlag($db, $versionId, $this->rawFlag($data));
             $this->audit($db, $actor, 'ctf.challenge.created', $challengeId, ['version_id' => $versionId, 'version_number' => 1]);
             $this->audit($db, $actor, 'ctf.version.created', $challengeId, ['version_id' => $versionId, 'version_number' => 1]);
 
@@ -78,12 +79,23 @@ class CtfAuthoringService
                 throw ValidationException::withMessages(['version' => 'Hanya versi Draft yang dapat diubah.']);
             }
 
+            $rawFlag = $this->rawFlag($data);
+            $hasVerifier = $db->table('ctf_challenge_version_verifiers')
+                ->where('challenge_version_id', $versionId)
+                ->first(['challenge_version_id']) !== null;
+            if ($hasVerifier && $rawFlag === null) {
+                throw ValidationException::withMessages([
+                    'flag' => 'Masukkan flag untuk memvalidasi bahwa konten draft tidak memuat jawaban rahasia.',
+                ]);
+            }
+
             $content = $this->content($data);
             $db->table('ctf_challenge_versions')->where('id', $versionId)->update([...$content, 'updated_at' => now()]);
-            if (isset($data['flag']) && is_string($data['flag']) && $data['flag'] !== '') {
-                $this->writeVerifier($db, $versionId, $data['flag']);
+            if ($rawFlag !== null) {
+                $this->writeVerifier($db, $versionId, $rawFlag);
             }
             $this->persistLearningContent($db, $actor, $challengeId, $versionId, $data);
+            $this->assertPersistedContentDoesNotContainRawFlag($db, $versionId, $rawFlag);
             $this->audit($db, $actor, 'ctf.draft.updated', $challengeId, [
                 'version_id' => $versionId,
                 'version_number' => (int) $version->version_number,
@@ -359,6 +371,14 @@ class CtfAuthoringService
     }
 
     /** @param array<string, mixed> $data */
+    private function rawFlag(array $data): ?string
+    {
+        return isset($data['flag']) && is_string($data['flag']) && trim($data['flag']) !== ''
+            ? $data['flag']
+            : null;
+    }
+
+    /** @param array<string, mixed> $data */
     private function persistLearningContent(
         ConnectionInterface $db,
         User $actor,
@@ -370,9 +390,7 @@ class CtfAuthoringService
             return;
         }
 
-        $rawFlag = isset($data['flag']) && is_string($data['flag']) && trim($data['flag']) !== ''
-            ? $data['flag']
-            : null;
+        $rawFlag = $this->rawFlag($data);
         if (array_key_exists('hints', $data)) {
             $hints = $this->normalizeHints($data['hints'], $rawFlag);
             $db->table('ctf_challenge_version_hints')->where('challenge_version_id', $versionId)->delete();
@@ -552,6 +570,37 @@ class CtfAuthoringService
                 throw ValidationException::withMessages([$field => 'Konten pembelajaran tidak boleh memuat flag rahasia.']);
             }
         }
+    }
+
+    private function assertPersistedContentDoesNotContainRawFlag(
+        ConnectionInterface $db,
+        int $versionId,
+        ?string $rawFlag,
+    ): void {
+        if ($rawFlag === null) {
+            return;
+        }
+
+        $version = $db->table('ctf_challenge_versions')->where('id', $versionId)
+            ->first(['title', 'description']);
+        if (! $version) {
+            throw new RuntimeException('ChallengeVersion authoring result disappeared.');
+        }
+
+        $content = [$version->title, $version->description];
+        foreach ($db->table('ctf_challenge_version_hints')->where('challenge_version_id', $versionId)
+            ->get(['title', 'body_html']) as $hint) {
+            $content[] = $hint->title;
+            $content[] = $hint->body_html;
+        }
+
+        $review = $db->table('ctf_challenge_version_reviews')->where('challenge_version_id', $versionId)
+            ->first(['solution_explanation_html', 'security_concept_html', 'common_mistakes_html', 'remediation_html']);
+        if ($review) {
+            $content = [...$content, ...array_values((array) $review)];
+        }
+
+        $this->assertDoesNotContainRawFlag($rawFlag, $content, 'content');
     }
 
     private function hasMeaningfulContent(string $html): bool
