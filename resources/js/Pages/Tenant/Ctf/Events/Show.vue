@@ -177,12 +177,18 @@ const reorder = (index, delta) => {
                     <div class="flex flex-wrap gap-3">
                         <Link
                             :href="route('tenant.ctf.events.index')"
-                            class="btn btn-secondary min-h-[44px]"
+                            class="btn btn-secondary min-h-[44px] focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px"
                             >Kembali</Link
                         ><Link
+                            :href="route('tenant.ctf.events.analytics', event.id)"
+                            class="btn btn-primary min-h-[44px] focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px"
+                        >
+                            <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V9m5 10V5m5 14v-7m5 7V3" /></svg>
+                            Analytics
+                        </Link><Link
                             v-if="isDraft"
                             :href="route('tenant.ctf.events.edit', event.id)"
-                            class="btn btn-secondary min-h-[44px]"
+                            class="btn btn-secondary min-h-[44px] focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px"
                             >Edit Draft</Link
                         >
                     </div>

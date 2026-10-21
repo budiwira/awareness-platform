@@ -25,6 +25,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Tenant\BillingController as TenantBillingController;
 use App\Http\Controllers\Tenant\CourseAssignmentController as TenantCourseAssignmentController;
 use App\Http\Controllers\Tenant\CtfAnalyticsController as TenantCtfAnalyticsController;
+use App\Http\Controllers\Tenant\CtfEventAnalyticsController as TenantCtfEventAnalyticsController;
 use App\Http\Controllers\Tenant\CtfEventController as TenantCtfEventController;
 use App\Http\Controllers\Tenant\ModuleAssignmentController as TenantAssignmentController;
 use App\Http\Controllers\Tenant\PhishingCampaignController as TenantPhishingController;
@@ -363,6 +364,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::get('/ctf/events', [TenantCtfEventController::class, 'index'])->name('ctf.events.index');
             Route::get('/ctf/events/create', [TenantCtfEventController::class, 'create'])->name('ctf.events.create');
             Route::post('/ctf/events', [TenantCtfEventController::class, 'store'])->name('ctf.events.store');
+            Route::get('/ctf/events/{event}/analytics', TenantCtfEventAnalyticsController::class)->whereNumber('event')->name('ctf.events.analytics');
             Route::get('/ctf/events/{event}/leaderboard', CtfEventLeaderboardController::class)->whereNumber('event')->name('ctf.events.leaderboard');
             Route::get('/ctf/events/{event}', [TenantCtfEventController::class, 'show'])->whereNumber('event')->name('ctf.events.show');
             Route::get('/ctf/events/{event}/edit', [TenantCtfEventController::class, 'edit'])->whereNumber('event')->name('ctf.events.edit');

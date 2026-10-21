@@ -255,7 +255,8 @@ class CtfE2eFixture extends Command
         ]);
 
         $createLearnerEvent = function (string $title, string $status, string $mode, \DateTimeInterface $startsAt, \DateTimeInterface $endsAt) use (
-            $owner, $tenant, $analyticsAdmin, $learner, $secondLearner, $eventChallengeId, $eventVersionId, $databaseNow
+            $owner, $tenant, $analyticsAdmin, $learner, $secondLearner, $noResultLearner, $optedOutLearner,
+            $privateAnalyticsLearners, $eventChallengeId, $eventVersionId, $databaseNow
         ): array {
             $eventId = $owner->table('ctf_events')->insertGetId([
                 'tenant_id' => $tenant->id, 'mode' => $mode, 'title' => $title,
@@ -269,23 +270,36 @@ class CtfE2eFixture extends Command
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             $participantIds = [];
-            foreach ([$learner, $secondLearner] as $participant) {
+            $participants = $mode === 'team'
+                ? [$learner, $secondLearner, $noResultLearner, $optedOutLearner, ...$privateAnalyticsLearners->take(2)->all()]
+                : [$learner, $secondLearner, $noResultLearner];
+            foreach ($participants as $participant) {
                 $participantIds[$participant->id] = $owner->table('ctf_event_participants')->insertGetId([
                     'tenant_id' => $tenant->id, 'event_id' => $eventId, 'user_id' => $participant->id,
                     'added_by' => $analyticsAdmin->id, 'created_at' => now(), 'updated_at' => now(),
                 ]);
             }
+            $teamIds = [];
             if ($mode === 'team') {
-                $teamId = $owner->table('ctf_event_teams')->insertGetId([
-                    'tenant_id' => $tenant->id, 'event_id' => $eventId, 'name' => 'Tim Garuda',
-                    'created_at' => now(), 'updated_at' => now(),
-                ]);
-                foreach ([$learner, $secondLearner] as $participant) {
-                    $owner->table('ctf_event_team_members')->insert([
-                        'tenant_id' => $tenant->id, 'event_id' => $eventId, 'team_id' => $teamId,
-                        'participant_id' => $participantIds[$participant->id], 'added_by' => $analyticsAdmin->id,
+                $groups = [
+                    'Tim Garuda' => [$learner, $secondLearner],
+                    'Tim Rajawali' => [$noResultLearner],
+                    'Tim Cakra' => [$optedOutLearner, $privateAnalyticsLearners[0]],
+                    'Tim Nusa' => [$privateAnalyticsLearners[1]],
+                ];
+                foreach ($groups as $name => $members) {
+                    $teamId = $owner->table('ctf_event_teams')->insertGetId([
+                        'tenant_id' => $tenant->id, 'event_id' => $eventId, 'name' => $name,
                         'created_at' => now(), 'updated_at' => now(),
                     ]);
+                    $teamIds[$name] = $teamId;
+                    foreach ($members as $participant) {
+                        $owner->table('ctf_event_team_members')->insert([
+                            'tenant_id' => $tenant->id, 'event_id' => $eventId, 'team_id' => $teamId,
+                            'participant_id' => $participantIds[$participant->id], 'added_by' => $analyticsAdmin->id,
+                            'created_at' => now(), 'updated_at' => now(),
+                        ]);
+                    }
                 }
             }
 
@@ -305,7 +319,12 @@ class CtfE2eFixture extends Command
                 $owner->statement('ALTER TABLE ctf_events ENABLE TRIGGER ctf_events_lifecycle_guard');
             }
 
-            return ['eventId' => $eventId, 'challengeId' => $pinnedChallengeId];
+            return [
+                'eventId' => $eventId,
+                'challengeId' => $pinnedChallengeId,
+                'participantIds' => $participantIds,
+                'teamIds' => $teamIds,
+            ];
         };
 
         $scheduledEvent = $createLearnerEvent('Event Terjadwal: Siaga Phishing', 'scheduled', 'individual', $databaseNow->addHours(2), $databaseNow->addHours(4));
@@ -313,6 +332,74 @@ class CtfE2eFixture extends Command
         $activeTeamEvent = $createLearnerEvent('Event Aktif: Respons Team', 'active', 'team', $databaseNow->subHour(), $databaseNow->addHours(2));
         $completedEvent = $createLearnerEvent('Event Selesai: Review Exact Version', 'completed', 'individual', $databaseNow->subHours(4), $databaseNow->subHours(2));
         $cancelledEvent = $createLearnerEvent('Event Dibatalkan: Boundary Aman', 'cancelled', 'individual', $databaseNow->subHours(2), $databaseNow->addHour());
+
+        $recordEventAttempt = function (array $event, User $actor, string $outcome, ?int $teamId = null) use ($owner, $tenant, $databaseNow): int {
+            return $owner->table('ctf_event_attempts')->insertGetId([
+                'tenant_id' => $tenant->id,
+                'event_id' => $event['eventId'],
+                'event_challenge_id' => $event['challengeId'],
+                'participant_id' => $event['participantIds'][$actor->id],
+                'actor_user_id' => $actor->id,
+                'team_id' => $teamId,
+                'outcome' => $outcome,
+                'submitted_at' => $databaseNow->subMinutes(10),
+                'grading_version' => 'event-analytics-e2e-v1',
+                'created_at' => $databaseNow,
+                'updated_at' => $databaseNow,
+            ]);
+        };
+        $recordEventSolve = function (array $event, User $actor, ?int $teamId = null) use ($owner, $tenant, $databaseNow, $recordEventAttempt): void {
+            $attemptId = $recordEventAttempt($event, $actor, 'correct', $teamId);
+            $owner->table('ctf_event_solves')->insert([
+                'tenant_id' => $tenant->id,
+                'event_id' => $event['eventId'],
+                'event_challenge_id' => $event['challengeId'],
+                'participant_id' => $teamId === null ? $event['participantIds'][$actor->id] : null,
+                'team_id' => $teamId,
+                'solved_by_user_id' => $actor->id,
+                'winning_attempt_id' => $attemptId,
+                'awarded_points_snapshot' => 375,
+                'solved_at' => $databaseNow->subMinutes(9),
+                'grading_version' => 'event-analytics-e2e-v1',
+                'provenance' => 'authoritative_event_runtime',
+                'created_at' => $databaseNow,
+                'updated_at' => $databaseNow,
+            ]);
+        };
+
+        $recordEventSolve($activeIndividualEvent, $noResultLearner);
+        $recordEventAttempt($activeIndividualEvent, $secondLearner, 'incorrect');
+        $recordEventAttempt($activeIndividualEvent, $secondLearner, 'incorrect');
+
+        $recordEventSolve($activeTeamEvent, $noResultLearner, $activeTeamEvent['teamIds']['Tim Rajawali']);
+        $recordEventSolve($activeTeamEvent, $optedOutLearner, $activeTeamEvent['teamIds']['Tim Cakra']);
+        $recordEventAttempt($activeTeamEvent, $privateAnalyticsLearners[1], 'incorrect', $activeTeamEvent['teamIds']['Tim Nusa']);
+
+        $owner->statement('ALTER TABLE ctf_events DISABLE TRIGGER ctf_events_lifecycle_guard');
+        try {
+            $owner->table('ctf_events')->where('id', $cancelledEvent['eventId'])->update([
+                'status' => 'active',
+                'activated_at' => $databaseNow->subHours(2),
+                'cancelled_at' => null,
+                'cancelled_by' => null,
+                'cancellation_reason' => null,
+            ]);
+        } finally {
+            $owner->statement('ALTER TABLE ctf_events ENABLE TRIGGER ctf_events_lifecycle_guard');
+        }
+        $recordEventSolve($cancelledEvent, $noResultLearner);
+        $recordEventAttempt($cancelledEvent, $secondLearner, 'incorrect');
+        $owner->statement('ALTER TABLE ctf_events DISABLE TRIGGER ctf_events_lifecycle_guard');
+        try {
+            $owner->table('ctf_events')->where('id', $cancelledEvent['eventId'])->update([
+                'status' => 'cancelled',
+                'cancelled_at' => $databaseNow->subHour(),
+                'cancelled_by' => $analyticsAdmin->id,
+                'cancellation_reason' => 'Event dibatalkan setelah evidence parsial tersimpan.',
+            ]);
+        } finally {
+            $owner->statement('ALTER TABLE ctf_events ENABLE TRIGGER ctf_events_lifecycle_guard');
+        }
 
         $leaderboardSolvedAt = now()->startOfSecond();
         foreach (range(1, 20) as $rank) {

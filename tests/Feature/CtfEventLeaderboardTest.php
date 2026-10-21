@@ -8,14 +8,17 @@ use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\CtfEventAnalyticsProjection;
 use App\Services\CtfEventLeaderboardProjection;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 
 $GLOBALS['ctf_event_leaderboard_fixtures'] = [];
 
 /** @return array<string, mixed> */
-function makeCtfEventLeaderboardFixture(CtfEventMode $mode = CtfEventMode::Individual): array
+function makeCtfEventLeaderboardFixture(CtfEventMode $mode = CtfEventMode::Individual, int $learnerCount = 6): array
 {
     $owner = DB::connection('pgsql_owner');
     $now = CarbonImmutable::parse((string) $owner->scalar('SELECT CURRENT_TIMESTAMP'));
@@ -42,7 +45,7 @@ function makeCtfEventLeaderboardFixture(CtfEventMode $mode = CtfEventMode::Indiv
             'package_id' => $package->id,
             'kind' => 'standard',
             'status' => 'active',
-            'started_at' => $now->subHour(),
+            'started_at' => now()->subHour(),
         ]);
     }
 
@@ -62,8 +65,12 @@ function makeCtfEventLeaderboardFixture(CtfEventMode $mode = CtfEventMode::Indiv
     };
 
     $admin = $makeUser($tenant, UserRole::TenantAdmin, 'Event Admin');
+    $inactiveAdmin = $makeUser($tenant, UserRole::TenantAdmin, 'Inactive Event Admin');
+    $inactiveAdmin->setConnection('pgsql_owner');
+    $inactiveAdmin->forceFill(['is_active' => false])->save();
+    $foreignAdmin = $makeUser($foreignTenant, UserRole::TenantAdmin, 'Foreign Event Admin');
     $learners = [];
-    for ($index = 0; $index < 6; $index++) {
+    for ($index = 0; $index < $learnerCount; $index++) {
         $learners[] = $makeUser($tenant, UserRole::User, "Event Learner {$index}", $index !== 1);
     }
     $outsider = $makeUser($tenant, UserRole::User, 'Event Outsider');
@@ -175,7 +182,7 @@ function makeCtfEventLeaderboardFixture(CtfEventMode $mode = CtfEventMode::Indiv
     setCtfEventLeaderboardStatus($eventId, CtfEventStatus::Scheduled, $admin->id, $now);
 
     $fixture = compact(
-        'tenant', 'foreignTenant', 'package', 'subscriptions', 'admin', 'learners', 'outsider', 'foreignLearner', 'platformAdmin',
+        'tenant', 'foreignTenant', 'package', 'subscriptions', 'admin', 'inactiveAdmin', 'foreignAdmin', 'learners', 'outsider', 'foreignLearner', 'platformAdmin',
         'challengeIds', 'versionIds', 'eventId', 'eventChallengeIds', 'participantIds', 'teamIds', 'now',
     );
     $GLOBALS['ctf_event_leaderboard_fixtures'][] = $fixture;
@@ -245,6 +252,23 @@ function recordCtfEventLeaderboardSolve(
     ]);
 }
 
+function recordCtfEventAnalyticsIncorrectAttempt(array $fixture, int $participantIndex, int $challengeIndex, ?int $teamIndex = null): void
+{
+    DB::connection('pgsql_owner')->table('ctf_event_attempts')->insert([
+        'tenant_id' => $fixture['tenant']->id,
+        'event_id' => $fixture['eventId'],
+        'event_challenge_id' => $fixture['eventChallengeIds'][$challengeIndex],
+        'participant_id' => $fixture['participantIds'][$participantIndex],
+        'actor_user_id' => $fixture['learners'][$participantIndex]->id,
+        'team_id' => $teamIndex === null ? null : $fixture['teamIds'][$teamIndex],
+        'outcome' => 'incorrect',
+        'submitted_at' => $fixture['now'],
+        'grading_version' => 'analytics-test-v1',
+        'created_at' => $fixture['now'],
+        'updated_at' => $fixture['now'],
+    ]);
+}
+
 afterEach(function (): void {
     $runtime = DB::connection();
     while ($runtime->transactionLevel() > 0) {
@@ -269,7 +293,7 @@ afterEach(function (): void {
             $owner->table('ctf_challenges')->whereIn('id', $fixture['challengeIds'])->update(['current_published_version_id' => null]);
             $owner->table('ctf_challenge_versions')->whereIn('id', $allVersionIds)->delete();
             $owner->table('ctf_challenges')->whereIn('id', $fixture['challengeIds'])->delete();
-            foreach ([$fixture['admin'], ...$fixture['learners'], $fixture['outsider'], $fixture['foreignLearner'], $fixture['platformAdmin']] as $user) {
+            foreach ([$fixture['admin'], $fixture['inactiveAdmin'], $fixture['foreignAdmin'], ...$fixture['learners'], $fixture['outsider'], $fixture['foreignLearner'], $fixture['platformAdmin']] as $user) {
                 User::on('pgsql_owner')->whereKey($user->id)->forceDelete();
             }
             Subscription::on('pgsql_owner')->whereIn('id', collect($fixture['subscriptions'])->pluck('id'))->delete();
@@ -484,3 +508,197 @@ test('Scheduled Active Completed and Cancelled standings remain visible while Dr
         ->getJson(route('tenant.ctf.events.leaderboard', $fixture['eventId']))
         ->assertNotFound();
 });
+
+test('Individual Event analytics uses Participant denominators authoritative evidence and the existing leaderboard', function () {
+    $fixture = makeCtfEventLeaderboardFixture(CtfEventMode::Individual, 3);
+    recordCtfEventLeaderboardSolve($fixture, 0, 0, $fixture['now']->addMinute());
+    recordCtfEventAnalyticsIncorrectAttempt($fixture, 1, 1);
+    recordCtfEventAnalyticsIncorrectAttempt($fixture, 1, 1);
+    $event = CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']);
+
+    $analytics = app(CtfEventAnalyticsProjection::class)->forEvent($fixture['admin'], $event);
+    $leaderboard = app(CtfEventLeaderboardProjection::class)->leaderboard($fixture['admin'], $event);
+
+    expect($analytics['summary'])->toMatchArray([
+        'challenge_count' => 4,
+        'participant_count' => 3,
+        'team_count' => null,
+        'solve_count' => 1,
+        'incorrect_attempt_count' => 2,
+        'eligible_unit_count' => 3,
+        'engaged_unit_count' => 2,
+        'engagement_rate' => 66.67,
+        'total_possible_snapshot_points' => 230,
+    ])->and($analytics['challenges'][0])->toMatchArray([
+        'eligible_units' => 3,
+        'solved_units' => 1,
+        'solve_rate' => 33.33,
+        'incorrect_attempts' => 0,
+    ])->and($analytics['challenges'][1])->toMatchArray([
+        'eligible_units' => 3,
+        'solved_units' => 0,
+        'solve_rate' => 0.0,
+        'incorrect_attempts' => 2,
+    ])->and($analytics['hardest_challenge']['event_challenge_id'])->toBe($fixture['eventChallengeIds'][1])
+        ->and($analytics['categories'])->toBe([[
+            'category' => 'general',
+            'challenge_count' => 4,
+            'solve_opportunities' => 12,
+            'successful_solves' => 1,
+            'solve_rate' => 8.33,
+        ]])
+        ->and($analytics['leaderboard'])->toBe($leaderboard)
+        ->and($analytics['leaderboard']['entries'])->toHaveCount(3)
+        ->and($analytics['leaderboard']['entries'][2]['total_points'])->toBe(0);
+});
+
+test('Team Event analytics uses Teams regardless of member count and counts Team activity once', function () {
+    $fixture = makeCtfEventLeaderboardFixture(CtfEventMode::Team);
+    recordCtfEventLeaderboardSolve($fixture, 0, 0, $fixture['now']->addMinute(), 0);
+    recordCtfEventLeaderboardSolve($fixture, 1, 0, $fixture['now']->addMinutes(2), 2);
+    recordCtfEventAnalyticsIncorrectAttempt($fixture, 3, 1, 2);
+    $event = CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']);
+
+    $analytics = app(CtfEventAnalyticsProjection::class)->forEvent($fixture['admin'], $event);
+    $leaderboard = app(CtfEventLeaderboardProjection::class)->leaderboard($fixture['admin'], $event);
+
+    expect($analytics['summary'])->toMatchArray([
+        'participant_count' => 6,
+        'team_count' => 4,
+        'eligible_unit_count' => 4,
+        'engaged_unit_count' => 3,
+        'engagement_rate' => 75.0,
+        'solve_count' => 2,
+        'incorrect_attempt_count' => 1,
+    ])->and($analytics['challenges'][0])->toMatchArray([
+        'eligible_units' => 4,
+        'solved_units' => 2,
+        'solve_rate' => 50.0,
+    ])->and($analytics['challenges'][1]['incorrect_attempts'])->toBe(1)
+        ->and($analytics['leaderboard'])->toBe($leaderboard)
+        ->and($analytics['leaderboard']['entries'])->toHaveCount(4)
+        ->and($analytics['leaderboard']['entries'][3]['total_points'])->toBe(0);
+});
+
+test('Event analytics retains retired v1 metadata points and all rows after v2 publication', function () {
+    $fixture = makeCtfEventLeaderboardFixture(CtfEventMode::Individual, 3);
+    recordCtfEventLeaderboardSolve($fixture, 0, 0, $fixture['now']);
+    $owner = DB::connection('pgsql_owner');
+    $owner->statement('ALTER TABLE ctf_challenge_versions DISABLE TRIGGER ctf_challenge_versions_immutable');
+    try {
+        $owner->table('ctf_challenge_versions')->where('id', $fixture['versionIds'][0])->update([
+            'state' => 'retired', 'retired_at' => $fixture['now'],
+        ]);
+        $replacementId = $owner->table('ctf_challenge_versions')->insertGetId([
+            'challenge_id' => $fixture['challengeIds'][0],
+            'version_number' => 2,
+            'state' => 'published',
+            'title' => 'Replacement v2 must not drift',
+            'description' => 'Protected replacement content.',
+            'category' => 'malware',
+            'difficulty' => 'advanced',
+            'points' => 999,
+            'provenance' => 'authored',
+            'published_at' => $fixture['now'],
+            'created_at' => $fixture['now'],
+            'updated_at' => $fixture['now'],
+        ]);
+        $owner->table('ctf_challenges')->where('id', $fixture['challengeIds'][0])->update([
+            'current_published_version_id' => $replacementId,
+        ]);
+    } finally {
+        $owner->statement('ALTER TABLE ctf_challenge_versions ENABLE TRIGGER ctf_challenge_versions_immutable');
+    }
+
+    $analytics = app(CtfEventAnalyticsProjection::class)->forEvent(
+        $fixture['admin'],
+        CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']),
+    );
+
+    expect($analytics['challenges'])->toHaveCount(4)
+        ->and($analytics['challenges'][0])->toMatchArray([
+            'title' => 'Pinned Leaderboard Version 0',
+            'category' => 'general',
+            'difficulty' => 'beginner',
+            'points_snapshot' => 60,
+        ])
+        ->and(json_encode($analytics, JSON_THROW_ON_ERROR))->not->toContain(
+            'Replacement v2 must not drift', 'malware', 'Protected replacement content',
+        );
+});
+
+test('Event analytics HTTP boundary denies unauthorized actors revoked entitlement and leaks no protected evidence', function () {
+    $fixture = makeCtfEventLeaderboardFixture(CtfEventMode::Individual, 3);
+    recordCtfEventLeaderboardSolve($fixture, 0, 0, $fixture['now']);
+    recordCtfEventAnalyticsIncorrectAttempt($fixture, 1, 1);
+    $route = route('tenant.ctf.events.analytics', $fixture['eventId']);
+
+    $this->get($route)->assertRedirect(route('login'));
+    $this->actingAs($fixture['foreignAdmin'])->get($route)->assertNotFound();
+    $this->actingAs($fixture['inactiveAdmin'])->get($route)->assertForbidden();
+    $this->actingAs($fixture['learners'][0])->get($route)->assertForbidden();
+    $this->actingAs($fixture['platformAdmin'])->get($route)->assertForbidden();
+
+    $response = $this->actingAs($fixture['admin'])->get($route)->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Tenant/Ctf/Events/Analytics')
+            ->where('analytics.event.id', $fixture['eventId'])
+            ->has('analytics.challenges', 4)
+            ->has('analytics.leaderboard.entries', 3));
+    $payload = $response->viewData('page')['props']['analytics'];
+    $encoded = strtolower(json_encode($payload, JSON_THROW_ON_ERROR));
+    expect($encoded)->not->toContain(
+        'candidate', 'raw_flag', 'verifier', 'digest', 'key_version', 'user_agent',
+        'ip_address', 'hint', 'review', 'solution', 'description', 'provenance',
+        $fixture['foreignLearner']->email,
+    );
+
+    Subscription::on('pgsql_owner')->where('tenant_id', $fixture['tenant']->id)->delete();
+    Cache::flush();
+    $this->actingAs($fixture['admin'])->get($route)->assertForbidden();
+});
+
+test('Draft and Scheduled analytics distinguish no activity from a meaningful zero rate', function (CtfEventStatus $status, string $message) {
+    $fixture = makeCtfEventLeaderboardFixture(CtfEventMode::Individual, 1);
+    setCtfEventLeaderboardStatus($fixture['eventId'], $status, $fixture['admin']->id, $fixture['now']);
+
+    $analytics = app(CtfEventAnalyticsProjection::class)->forEvent(
+        $fixture['admin'],
+        CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']),
+    );
+
+    expect($analytics['summary']['engagement_rate'])->toBeNull()
+        ->and($analytics['challenges'][0]['solve_rate'])->toBeNull()
+        ->and($analytics['categories'][0]['solve_rate'])->toBeNull()
+        ->and($analytics['hardest_challenge'])->toBeNull()
+        ->and($analytics['state_message'])->toContain($message);
+})->with([
+    'Draft' => [CtfEventStatus::Draft, 'Belum ada aktivitas'],
+    'Scheduled' => [CtfEventStatus::Scheduled, 'belum dimulai'],
+]);
+
+test('Completed and Cancelled analytics keep final or partial persisted evidence distinct', function (CtfEventStatus $status, string $message) {
+    $fixture = makeCtfEventLeaderboardFixture(CtfEventMode::Individual, 3);
+    recordCtfEventLeaderboardSolve($fixture, 0, 0, $fixture['now']->subMinutes(2));
+    recordCtfEventAnalyticsIncorrectAttempt($fixture, 1, 1);
+    setCtfEventLeaderboardStatus($fixture['eventId'], $status, $fixture['admin']->id, $fixture['now']);
+
+    $analytics = app(CtfEventAnalyticsProjection::class)->forEvent(
+        $fixture['admin'],
+        CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']),
+    );
+
+    expect($analytics['event']['status'])->toBe($status->value)
+        ->and($analytics['summary'])->toMatchArray([
+            'solve_count' => 1,
+            'incorrect_attempt_count' => 1,
+            'engaged_unit_count' => 2,
+            'engagement_rate' => 66.67,
+        ])
+        ->and($analytics['challenges'][0]['solve_rate'])->toBe(33.33)
+        ->and($analytics['leaderboard']['entries'][0]['total_points'])->toBe(60)
+        ->and($analytics['state_message'])->toContain($message);
+})->with([
+    'Completed' => [CtfEventStatus::Completed, 'bersifat final'],
+    'Cancelled' => [CtfEventStatus::Cancelled, 'Evidence sebelum pembatalan'],
+]);
