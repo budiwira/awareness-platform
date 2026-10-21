@@ -110,7 +110,7 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
   await captureEvidence(page, '06-individual-solved.png');
   await page.goto(`/me/ctf/events/${fixture.activeIndividualEventId}#event-leaderboard`);
   await expect(page.getByRole('heading', { name: 'Leaderboard Event' })).toBeVisible();
-  await expect(page.getByText('375', { exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /CTF E2E Learner/ })).toContainText('375');
   await captureEvidence(page, '07-individual-leaderboard.png');
 
   await page.goto(`/me/ctf/events/${fixture.activeTeamEventId}/challenges/${fixture.activeTeamEventChallengeId}`);
@@ -127,7 +127,7 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
   await captureEvidence(page, '09-team-shared-solved.png');
   await page.goto(`/me/ctf/events/${fixture.activeTeamEventId}#event-leaderboard`);
   await expect(page.getByRole('cell', { name: 'Tim Garuda' })).toBeVisible();
-  await expect(page.getByText('375', { exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Tim Garuda/ })).toContainText('375');
   await captureEvidence(page, '10-team-leaderboard.png');
 
   await page.goto(`/me/ctf/events/${fixture.completedEventId}`);
