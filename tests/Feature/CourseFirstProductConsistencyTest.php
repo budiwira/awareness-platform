@@ -6,14 +6,15 @@ test('primary authenticated navigation is Course first with explicit legacy comp
     $layout = file_get_contents(resource_path('js/Layouts/AppLayout.vue'));
 
     expect($layout)
-        ->toContain("label: 'Courses', route: 'platform.courses.index'")
+        ->toContain("{ label: 'Courses', route: 'platform.courses.index', icon: 'courses' }")
         ->not->toContain("label: 'Training Modules', route: 'platform.modules.index'")
         ->not->toContain("label: 'Quizzes', route: 'platform.quizzes.index'")
         ->toContain("{ label: 'Penugasan Course', route: 'tenant.course-assignments.index' }")
-        ->toContain("{ label: 'Course Saya', route: 'user.courses.index' }")
+        ->toContain("{ label: 'Pembelajaran Saya', route: 'user.courses.index', icon: 'courses' }")
+        ->toContain("{ label: 'Program Saya', route: 'user.programs.index', icon: 'paths' }")
         ->toContain("{ section: 'Kompatibilitas', items: [")
         ->toContain("{ label: 'Training Legacy', route: 'tenant.assignments.index' }")
-        ->toContain("{ label: 'Training Legacy', route: 'user.training.index' }")
+        ->toContain("{ label: 'Training Legacy', route: 'user.training.index', icon: 'legacy' }")
         ->not->toContain("{ label: 'Penugasan Pelatihan'")
         ->not->toContain("{ label: 'Training', route: 'user.training.index' }");
 });
@@ -29,7 +30,7 @@ test('current dashboards and user management lead to Course workflows without re
         ->not->toContain("route('tenant.assignments.index')")
         ->and($learnerDashboard)
         ->toContain("route('user.courses.index')")
-        ->toContain('Lanjutkan Course')
+        ->toContain('Lanjutkan pembelajaran')
         ->not->toContain("route('user.training.index')")
         ->and($tenantUsers)
         ->toContain('Course diberikan melalui halaman Penugasan Course.');
