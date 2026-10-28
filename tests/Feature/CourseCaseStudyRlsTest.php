@@ -4,7 +4,6 @@ use App\Enums\UserRole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
-use Tests\Support\CourseTestDatabaseIdentity;
 
 function courseCaseStudyAppPdo(): PDO
 {
@@ -310,7 +309,8 @@ test('two genuinely concurrent Case Study submissions converge on one canonical 
                 'DB_DATABASE' => config('database.connections.pgsql.database'),
                 'DB_OWNER_DATABASE' => config('database.connections.pgsql_owner.database'),
                 'DB_URL' => '',
-                'COURSE_TEST_DATABASE' => CourseTestDatabaseIdentity::DATABASE,
+                'COURSE_TEST_DATABASE' => getenv('COURSE_TEST_DATABASE'),
+                'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'),
                 'DB_USERNAME' => getenv('DB_APP_USERNAME'),
                 'DB_PASSWORD' => getenv('DB_APP_PASSWORD'),
                 'DB_OWNER_USERNAME' => config('database.connections.pgsql_owner.username'),

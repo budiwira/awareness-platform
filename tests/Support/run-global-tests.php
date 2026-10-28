@@ -54,6 +54,7 @@ $testEnvironment = array_replace($testEnvironment, [
     'DB_DATABASE' => GlobalTestDatabaseIdentity::DATABASE,
     'DB_OWNER_DATABASE' => GlobalTestDatabaseIdentity::DATABASE,
     'DB_URL' => '',
+    'COURSE_TEST_DATABASE' => GlobalTestDatabaseIdentity::DATABASE,
     'GLOBAL_TEST_DATABASE' => GlobalTestDatabaseIdentity::DATABASE,
 ]);
 
@@ -72,13 +73,25 @@ if (! $identityProcess->isSuccessful()) {
 fwrite(STDOUT, 'Verified global test database identities: '.$identityProcess->getOutput());
 
 $testingEnvironmentFile = $root.'/.env.testing';
-$createdTestingEnvironmentFile = false;
-if (! is_file($testingEnvironmentFile)) {
-    if (file_put_contents($testingEnvironmentFile, "# Temporary global test environment; values come from phpunit.xml.\n") === false) {
+$globalEnvironmentMarker = "# Temporary global test environment; values come from phpunit.xml.\n";
+$knownTemporaryMarkers = [
+    $globalEnvironmentMarker,
+    "# Temporary Course test environment; values come from phpunit.xml.\n",
+];
+$managedTestingEnvironmentFile = false;
+if (is_file($testingEnvironmentFile)) {
+    $contents = file_get_contents($testingEnvironmentFile);
+    if (! is_string($contents) || ! in_array($contents, $knownTemporaryMarkers, true)) {
+        fwrite(STDERR, "Refusing to use an unmanaged .env.testing file. The canonical global runner must be self-contained.\n");
+        exit(1);
+    }
+    $managedTestingEnvironmentFile = true;
+} else {
+    if (file_put_contents($testingEnvironmentFile, $globalEnvironmentMarker) === false) {
         fwrite(STDERR, "Unable to create the temporary global test environment file.\n");
         exit(1);
     }
-    $createdTestingEnvironmentFile = true;
+    $managedTestingEnvironmentFile = true;
 }
 
 $testProcess = new Process(
@@ -93,7 +106,7 @@ try {
         fwrite($type === Process::ERR ? STDERR : STDOUT, $buffer);
     });
 } finally {
-    if ($createdTestingEnvironmentFile && is_file($testingEnvironmentFile)) {
+    if ($managedTestingEnvironmentFile && is_file($testingEnvironmentFile)) {
         unlink($testingEnvironmentFile);
     }
 }

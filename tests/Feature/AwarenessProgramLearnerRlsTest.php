@@ -74,7 +74,7 @@ test('database learner policies expose only own Program ancestry and deny every 
 
     try {
         $pdo->beginTransaction();
-        expect($pdo->query('SELECT current_database()')->fetchColumn())->toBe('awareness_course_testing')
+        expect($pdo->query('SELECT current_database()')->fetchColumn())->toBe(config('database.connections.pgsql.database'))
             ->and($pdo->query('SELECT current_user')->fetchColumn())->toBe('awareness_app');
         $localProgram = $insertProgram($tenant, $admin, $learners->all(), $packages[0], 'Local');
         $foreignProgram = $insertProgram($foreignTenant, $foreignAdmin, [$foreignLearner], $packages[1], 'Foreign');

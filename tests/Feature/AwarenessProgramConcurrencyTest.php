@@ -9,8 +9,9 @@ use Symfony\Component\Process\Process;
 
 function committedAwarenessProgramRaceFixture(): array
 {
-    expect(config('database.connections.pgsql.database'))->toBe('awareness_course_testing');
-    app(DestructiveDatabaseGuard::class)->assertApproved('awareness_course_testing');
+    $database = config('database.connections.pgsql.database');
+    expect($database)->toBeIn(['awareness_testing', 'awareness_course_testing']);
+    app(DestructiveDatabaseGuard::class)->assertApproved($database);
     $db = DB::connection('pgsql_owner');
     $tenantId = (string) Str::uuid();
     $slug = 'program-race-'.Str::lower(Str::random(10));
@@ -60,8 +61,9 @@ function runAwarenessProgramRace(array $fixture, string $first, string $second):
             $fixture['tenantId'], (string) $fixture['adminId'], (string) $fixture['programId'], json_encode($fixture['courseIds']), $ready,
             (string) $fixture['learnerId'], (string) $fixture['unitIds'][1],
         ], dirname(__DIR__, 2), env: array_merge($_ENV, [
-            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => 'awareness_course_testing',
-            'DB_OWNER_DATABASE' => 'awareness_course_testing', 'DB_URL' => '', 'COURSE_TEST_DATABASE' => 'awareness_course_testing',
+            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => config('database.connections.pgsql.database'),
+            'DB_OWNER_DATABASE' => config('database.connections.pgsql_owner.database'), 'DB_URL' => '', 'COURSE_TEST_DATABASE' => getenv('COURSE_TEST_DATABASE'),
+            'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'),
             'DB_USERNAME' => getenv('DB_APP_USERNAME'), 'DB_PASSWORD' => getenv('DB_APP_PASSWORD'),
             'DB_APP_USERNAME' => getenv('DB_APP_USERNAME'), 'DB_APP_PASSWORD' => getenv('DB_APP_PASSWORD'),
             'DB_OWNER_USERNAME' => $connection['username'], 'DB_OWNER_PASSWORD' => $connection['password'],

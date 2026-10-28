@@ -10,7 +10,7 @@ use Symfony\Component\Process\Process;
 function seedCommittedPathRaceFixture(): array
 {
     $database = config('database.connections.pgsql.database');
-    expect($database)->toBe('awareness_course_testing');
+    expect($database)->toBeIn(['awareness_testing', 'awareness_course_testing']);
     app(DestructiveDatabaseGuard::class)->assertApproved($database);
     $owner = DB::connection('pgsql_owner');
 
@@ -57,7 +57,7 @@ function runPathRaceWorkers(array $fixture, array $specs): array
             json_encode($fixture, JSON_THROW_ON_ERROR), json_encode($spec['arguments'] ?? [], JSON_THROW_ON_ERROR), $readyPath, "{$prefix}-{$index}",
         ], base_path(), timeout: 30, env: [
             'APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => $database, 'DB_OWNER_DATABASE' => $database,
-            'DB_URL' => '', 'COURSE_TEST_DATABASE' => $database, 'DB_USERNAME' => getenv('DB_APP_USERNAME'), 'DB_PASSWORD' => getenv('DB_APP_PASSWORD'),
+            'DB_URL' => '', 'COURSE_TEST_DATABASE' => $database, 'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'), 'DB_USERNAME' => getenv('DB_APP_USERNAME'), 'DB_PASSWORD' => getenv('DB_APP_PASSWORD'),
             'DB_OWNER_USERNAME' => config('database.connections.pgsql_owner.username'), 'DB_OWNER_PASSWORD' => config('database.connections.pgsql_owner.password'),
         ]);
         $process->start();
@@ -231,7 +231,7 @@ test('race F entitlement removal is revalidated before any Path row is committed
         $prefix = 'path-entitlement-'.bin2hex(random_bytes(5));
         $ready = sys_get_temp_dir()."/{$prefix}.ready";
         $database = config('database.connections.pgsql.database');
-        $process = new Process([PHP_BINARY, base_path('tests/Support/learning-path-assignment-concurrency-worker.php'), 'path-assign', $fixture['tenantId'], (string) $fixture['adminId'], 'tenant_admin', json_encode($fixture, JSON_THROW_ON_ERROR), '{}', $ready, $prefix], base_path(), timeout: 30, env: ['APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => $database, 'DB_OWNER_DATABASE' => $database, 'DB_URL' => '', 'COURSE_TEST_DATABASE' => $database, 'DB_USERNAME' => getenv('DB_APP_USERNAME'), 'DB_PASSWORD' => getenv('DB_APP_PASSWORD'), 'DB_OWNER_USERNAME' => $connection['username'], 'DB_OWNER_PASSWORD' => $connection['password']]);
+        $process = new Process([PHP_BINARY, base_path('tests/Support/learning-path-assignment-concurrency-worker.php'), 'path-assign', $fixture['tenantId'], (string) $fixture['adminId'], 'tenant_admin', json_encode($fixture, JSON_THROW_ON_ERROR), '{}', $ready, $prefix], base_path(), timeout: 30, env: ['APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => $database, 'DB_OWNER_DATABASE' => $database, 'DB_URL' => '', 'COURSE_TEST_DATABASE' => $database, 'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'), 'DB_USERNAME' => getenv('DB_APP_USERNAME'), 'DB_PASSWORD' => getenv('DB_APP_PASSWORD'), 'DB_OWNER_USERNAME' => $connection['username'], 'DB_OWNER_PASSWORD' => $connection['password']]);
         $process->start();
         $deadline = microtime(true) + 12;
         while (! is_file($ready) && microtime(true) < $deadline) {

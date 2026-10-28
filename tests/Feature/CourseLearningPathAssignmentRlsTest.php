@@ -54,7 +54,7 @@ test('awareness_app isolates Path assignments and snapshots by tenant learner an
     };
 
     try {
-        expect($pdo->query('SELECT current_database()')->fetchColumn())->toBe('awareness_course_testing')
+        expect($pdo->query('SELECT current_database()')->fetchColumn())->toBe(config('database.connections.pgsql.database'))
             ->and($pdo->query('SELECT current_user')->fetchColumn())->toBe('awareness_app');
 
         foreach ([$admin, $learner] as $allowed) {

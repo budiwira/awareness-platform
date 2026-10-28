@@ -147,7 +147,7 @@ test('runtime role exposes only assigned historical CourseVersions to active sam
     try {
         $pdo->beginTransaction();
         $databaseIdentity = $pdo->query('SELECT current_database() AS database, current_user AS username')->fetch(PDO::FETCH_ASSOC);
-        expect($databaseIdentity['database'])->toBe('awareness_course_testing')
+        expect($databaseIdentity['database'])->toBe(config('database.connections.pgsql.database'))
             ->and($databaseIdentity['username'])->toBe('awareness_app');
 
         $setContext($platform);

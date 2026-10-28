@@ -158,8 +158,9 @@ function runDueProgramRace(array $fixture, array $operations): array
     $connection = config('database.connections.pgsql_owner');
     $environment = array_merge($_ENV, [
         'APP_ENV' => 'testing', 'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
-        'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => 'awareness_course_testing',
-        'DB_OWNER_DATABASE' => 'awareness_course_testing', 'DB_URL' => '', 'COURSE_TEST_DATABASE' => 'awareness_course_testing',
+        'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => config('database.connections.pgsql.database'),
+        'DB_OWNER_DATABASE' => config('database.connections.pgsql_owner.database'), 'DB_URL' => '', 'COURSE_TEST_DATABASE' => getenv('COURSE_TEST_DATABASE'),
+        'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'),
         'DB_USERNAME' => getenv('DB_APP_USERNAME'), 'DB_PASSWORD' => getenv('DB_APP_PASSWORD'),
         'DB_APP_USERNAME' => getenv('DB_APP_USERNAME'), 'DB_APP_PASSWORD' => getenv('DB_APP_PASSWORD'),
         'DB_OWNER_USERNAME' => $connection['username'], 'DB_OWNER_PASSWORD' => $connection['password'],
@@ -209,8 +210,9 @@ test('scheduled command activates through canonical service with system audit an
     try {
         $connection = config('database.connections.pgsql_owner');
         $environment = [
-            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => 'awareness_course_testing',
-            'DB_OWNER_DATABASE' => 'awareness_course_testing', 'DB_URL' => '', 'COURSE_TEST_DATABASE' => 'awareness_course_testing',
+            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_DATABASE' => config('database.connections.pgsql.database'),
+            'DB_OWNER_DATABASE' => config('database.connections.pgsql_owner.database'), 'DB_URL' => '', 'COURSE_TEST_DATABASE' => getenv('COURSE_TEST_DATABASE'),
+            'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'),
             'DB_USERNAME' => env('DB_APP_USERNAME'), 'DB_PASSWORD' => env('DB_APP_PASSWORD'),
             'DB_APP_USERNAME' => env('DB_APP_USERNAME'), 'DB_APP_PASSWORD' => env('DB_APP_PASSWORD'),
             'DB_OWNER_USERNAME' => $connection['username'], 'DB_OWNER_PASSWORD' => $connection['password'],

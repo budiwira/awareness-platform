@@ -25,12 +25,13 @@ test('concurrent membership moves converge on exactly one current Unit', functio
     $readyPaths = [sys_get_temp_dir()."/{$prefix}-0.ready", sys_get_temp_dir()."/{$prefix}-1.ready"];
     $environment = [
         'APP_ENV' => 'testing',
-        'DB_DATABASE' => 'awareness_course_testing',
-        'DB_OWNER_DATABASE' => 'awareness_course_testing',
+        'DB_DATABASE' => config('database.connections.pgsql.database'),
+        'DB_OWNER_DATABASE' => config('database.connections.pgsql_owner.database'),
         'DB_URL' => '',
         'DB_USERNAME' => env('DB_APP_USERNAME'),
         'DB_PASSWORD' => env('DB_APP_PASSWORD'),
-        'COURSE_TEST_DATABASE' => 'awareness_course_testing',
+        'COURSE_TEST_DATABASE' => getenv('COURSE_TEST_DATABASE'),
+        'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'),
     ];
     $processes = [];
 

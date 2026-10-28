@@ -15,7 +15,7 @@ function seedCommittedCourseConcurrencyFixture(string $scenario): array
 {
     $expectedDatabase = config('database.connections.pgsql.database');
     expect(app()->environment())->toBe('testing')
-        ->and($expectedDatabase)->toBe('awareness_course_testing');
+        ->and($expectedDatabase)->toBeIn(['awareness_testing', 'awareness_course_testing']);
     app(DestructiveDatabaseGuard::class)->assertApproved($expectedDatabase);
 
     $runtimeDatabase = DB::connection('pgsql')->selectOne('SELECT current_database() AS database')->database;
@@ -23,9 +23,7 @@ function seedCommittedCourseConcurrencyFixture(string $scenario): array
     expect($runtimeDatabase)->toBe($expectedDatabase)
         ->and($ownerDatabase)->toBe($expectedDatabase)
         ->and($runtimeDatabase)->not->toBe('awareness_dev')
-        ->and($runtimeDatabase)->not->toBe('awareness_testing')
-        ->and($ownerDatabase)->not->toBe('awareness_dev')
-        ->and($ownerDatabase)->not->toBe('awareness_testing');
+        ->and($ownerDatabase)->not->toBe('awareness_dev');
 
     $owner = DB::connection('pgsql_owner');
     $tenantId = (string) Str::uuid();
@@ -353,6 +351,7 @@ function startCourseConcurrencyWorkerSpecs(array $fixture, int $actorId, string 
             'DB_OWNER_DATABASE' => $expectedDatabase,
             'DB_URL' => '',
             'COURSE_TEST_DATABASE' => $expectedDatabase,
+            'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'),
             'DB_USERNAME' => $runtimeUsername,
             'DB_PASSWORD' => $runtimePassword,
             'DB_OWNER_USERNAME' => $ownerUsername,
@@ -754,6 +753,7 @@ function startCourseLifecycleWorker(
         'DB_OWNER_DATABASE' => $expectedDatabase,
         'DB_URL' => '',
         'COURSE_TEST_DATABASE' => $expectedDatabase,
+        'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'),
         'DB_USERNAME' => $runtimeUsername,
         'DB_PASSWORD' => $runtimePassword,
         'DB_OWNER_USERNAME' => $ownerUsername,

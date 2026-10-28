@@ -47,8 +47,8 @@ test('governance update versus publish serializes without partial Published meta
                 $ready, $release, "{$prefix}-{$operation}",
             ], base_path(), timeout: 30, env: [
                 'APP_ENV' => 'testing', 'DB_URL' => '', 'DB_CONNECTION' => 'pgsql',
-                'DB_DATABASE' => 'awareness_course_testing', 'DB_OWNER_DATABASE' => 'awareness_course_testing',
-                'COURSE_TEST_DATABASE' => 'awareness_course_testing',
+                'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_OWNER_DATABASE' => config('database.connections.pgsql_owner.database'),
+                'COURSE_TEST_DATABASE' => getenv('COURSE_TEST_DATABASE'), 'GLOBAL_TEST_DATABASE' => getenv('GLOBAL_TEST_DATABASE'),
                 'DB_USERNAME' => env('DB_APP_USERNAME'), 'DB_PASSWORD' => env('DB_APP_PASSWORD'),
                 'DB_OWNER_USERNAME' => config('database.connections.pgsql_owner.username'),
                 'DB_OWNER_PASSWORD' => config('database.connections.pgsql_owner.password'),

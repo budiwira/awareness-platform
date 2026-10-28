@@ -15,22 +15,25 @@ final class CourseTestDatabaseIdentity
         $runtime = config('database.connections.pgsql');
         $owner = config('database.connections.pgsql_owner');
         $expectedDatabase = getenv('COURSE_TEST_DATABASE');
+        $isDedicatedCourseRun = $expectedDatabase === self::DATABASE;
+        $isGlobalRun = $expectedDatabase === GlobalTestDatabaseIdentity::DATABASE
+            && getenv('GLOBAL_TEST_DATABASE') === GlobalTestDatabaseIdentity::DATABASE;
 
         if (app()->environment() !== 'testing'
             || getenv('DB_CONNECTION') !== 'pgsql'
-            || $expectedDatabase !== self::DATABASE
+            || (! $isDedicatedCourseRun && ! $isGlobalRun)
             || ! is_array($runtime)
             || ! is_array($owner)
-            || ($runtime['database'] ?? null) !== self::DATABASE
-            || ($owner['database'] ?? null) !== self::DATABASE
+            || ($runtime['database'] ?? null) !== $expectedDatabase
+            || ($owner['database'] ?? null) !== $expectedDatabase
             || ($runtime['url'] ?? null) !== ''
             || getenv('DB_URL') !== '') {
-            throw new DatabaseSafetyException('Course tests require explicit testing connections to awareness_course_testing with DB_URL disabled.');
+            throw new DatabaseSafetyException('Course tests require an explicitly marked isolated Course or global test database with DB_URL disabled.');
         }
 
         $guard = app(DestructiveDatabaseGuard::class);
         $identities = $guard->identities();
-        $guard->assertApproved(self::DATABASE, [
+        $guard->assertApproved($expectedDatabase, [
             'environment' => $identities['environment'],
             'runtime' => ['database' => $identities['runtime']['database']],
             'owner' => ['database' => $identities['owner']['database']],

@@ -7,17 +7,18 @@ uses(TestCase::class);
 
 it('proves both configured Course test connections use the isolated database and correct roles', function () {
     $identity = CourseTestDatabaseIdentity::assert();
+    $expectedDatabase = config('database.connections.pgsql.database');
 
     expect($identity['runtime'])
         ->toMatchArray([
             'connection' => 'pgsql',
-            'database' => 'awareness_course_testing',
+            'database' => $expectedDatabase,
             'user' => config('database.connections.pgsql.username'),
         ])
         ->and($identity['owner'])
         ->toMatchArray([
             'connection' => 'pgsql_owner',
-            'database' => 'awareness_course_testing',
+            'database' => $expectedDatabase,
             'user' => config('database.connections.pgsql_owner.username'),
         ]);
 });
