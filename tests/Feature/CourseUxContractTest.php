@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CourseAssignmentStatus;
 use App\Enums\UserRole;
 use App\Models\ArticleContent;
 use App\Models\Course;
@@ -12,10 +13,14 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseCompletionService;
+use App\Services\CourseDraftService;
+use App\Services\CourseLearnerReadModel;
+use App\Services\CourseRetirementService;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-function courseUxFixture(): array
+function courseUxFixture(int $versionNumber = 2): array
 {
     $tenant = Tenant::factory()->create();
     $platform = User::factory()->superAdmin()->create();
@@ -31,9 +36,9 @@ function courseUxFixture(): array
         'tenant_id' => $tenant->id, 'package_id' => $package->id, 'kind' => 'standard',
         'status' => 'active', 'started_at' => now()->subMinute(), 'ends_at' => now()->addDay(),
     ]);
-    $course = Course::forceCreate(['code' => 'ux-'.uniqid(), 'created_by' => $platform->id]);
+    $course = Course::forceCreate(['code' => 'ux-'.uniqid(), 'next_version_number' => $versionNumber + 1, 'created_by' => $platform->id]);
     $version = CourseVersion::forceCreate([
-        'course_id' => $course->id, 'version_number' => 2, 'state' => 'draft',
+        'course_id' => $course->id, 'version_number' => $versionNumber, 'state' => 'draft',
         'title' => 'Course UX Aman', 'description' => 'Deskripsi Course.',
         'learning_objectives' => ['Mengenali risiko'], 'created_by' => $platform->id,
     ]);
@@ -47,6 +52,11 @@ function courseUxFixture(): array
 
         return $item;
     });
+    $optionalItem = LearningItem::forceCreate([
+        'course_module_id' => $module->id, 'type' => 'article', 'title' => 'Artikel Opsional',
+        'position' => 3, 'is_required' => false,
+    ]);
+    ArticleContent::forceCreate(['learning_item_id' => $optionalItem->id, 'content_html' => '<p>Konten opsional.</p>']);
     DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
     DB::statement('SET CONSTRAINTS ALL DEFERRED');
     $version->forceFill(['state' => 'published', 'published_by' => $platform->id, 'published_at' => now()])->save();
@@ -54,8 +64,73 @@ function courseUxFixture(): array
     $package->courses()->attach($course->id, ['created_by' => $platform->id, 'created_at' => now()]);
     $assignment = app(CourseAssignmentService::class)->create($admin, $learner->id, $course->id);
 
-    return compact('tenant', 'platform', 'admin', 'learner', 'inactiveLearner', 'package', 'subscription', 'course', 'version', 'items', 'assignment');
+    return compact('tenant', 'platform', 'admin', 'learner', 'inactiveLearner', 'package', 'subscription', 'course', 'version', 'items', 'optionalItem', 'assignment');
 }
+
+test('Learner Course card keeps runtime and certificate states independent', function () {
+    $card = file_get_contents(resource_path('js/Components/CourseCard.vue'));
+
+    expect($card)
+        ->toContain('!props.assignment.runtime_available')
+        ->toContain('assignment.certificate_available')
+        ->toContain('v-if="canOpenCourse"')
+        ->toContain('props.assignment.runtime_available')
+        ->toContain('Akses belajar sedang dijeda')
+        ->not->toContain('Lanjutkan pembelajaran</Link>');
+});
+
+test('Tenant historical assignment progress stays pinned through replacement publication and retirement', function () {
+    $fixture = courseUxFixture(1);
+    app(CourseCompletionService::class)->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['items'][0]->id);
+
+    $assertProgress = function (int $completed, int $total, int $percentage) use ($fixture): void {
+        $this->actingAs($fixture['admin'])->get(route('tenant.course-assignments.show', $fixture['assignment']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('assignment.version_number', 1)
+                ->where('assignment.progress.required_completed', $completed)
+                ->where('assignment.progress.required_total', $total)
+                ->where('assignment.progress.percentage', $percentage)
+                ->where('assignment.progress.optional_total', 1));
+    };
+
+    $assertProgress(1, 2, 50);
+
+    $draft = app(CourseDraftService::class)->getOrCreateDraft($fixture['platform'], $fixture['course']->fresh());
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+    DB::statement('SET CONSTRAINTS ALL DEFERRED');
+    LearningItem::query()
+        ->whereIn('course_module_id', CourseModule::query()->where('course_version_id', $draft->id)->select('id'))
+        ->where('is_required', true)
+        ->orderBy('id')
+        ->firstOrFail()
+        ->update(['is_required' => false]);
+    DB::transaction(function () use ($draft, $fixture): void {
+        Course::query()->whereKey($fixture['course']->id)->update([
+            'current_draft_version_id' => null,
+            'current_published_version_id' => $draft->id,
+        ]);
+        CourseVersion::query()->whereKey($draft->id)->update([
+            'state' => 'published',
+            'published_by' => $fixture['platform']->id,
+            'published_at' => now(),
+        ]);
+        DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+        DB::statement('SET CONSTRAINTS ALL DEFERRED');
+    });
+
+    expect($fixture['assignment']->fresh()->course_version_id)->toBe($fixture['version']->id);
+    $assertProgress(1, 2, 50);
+
+    app(CourseRetirementService::class)->retire($fixture['platform'], $fixture['course']->fresh(), 'Digantikan kurikulum baru.');
+    $assertProgress(1, 2, 50);
+
+    app(CourseCompletionService::class)->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['items'][1]->id);
+    $assertProgress(2, 2, 100);
+
+    $foreignAdmin = User::factory()->tenantAdmin()->create();
+    $this->actingAs($foreignAdmin)->get(route('tenant.course-assignments.show', $fixture['assignment']))->assertForbidden();
+});
 
 test('Tenant Course assignment UX projection is allowlisted filterable and server-authoritative', function () {
     $fixture = courseUxFixture();
@@ -112,12 +187,44 @@ test('Learner Course UX uses required-only progress and preserves entitlement re
             ->where('current_learning.0.progress.required_completed', 1)
             ->where('current_learning.0.progress.required_total', 2)
             ->where('current_learning.0.progress.percentage', 50)
+            ->where('current_learning.0.contexts', [])
+            ->where('current_learning.0.topic', null)
+            ->where('current_learning.0.artwork_variant', fn (int $variant): bool => $variant >= 0 && $variant <= 5)
             ->where('current_learning.0.runtime_available', true));
     $this->actingAs($fixture['learner'])->get(route('user.courses.show', $fixture['assignment']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('runtime.progress.percentage', 50)
             ->where('runtime.continue_learning.item_id', $fixture['items'][1]->id));
+});
+
+test('Course Detail and focused player projections remain learner-owned tenant-isolated and role-protected', function () {
+    $owned = courseUxFixture();
+    $foreign = courseUxFixture();
+
+    $this->actingAs($owned['learner'])->get(route('user.courses.show', $owned['assignment']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('User/Courses/Show')
+            ->where('runtime.assignment.id', $owned['assignment']->id)
+            ->where('runtime.requested_item', null)
+            ->where('runtime.continue_learning.item_id', $owned['items'][0]->id)
+            ->where('runtime.modules.0.items.0.accessible', true)
+            ->where('runtime.modules.0.items.1.locked', true));
+
+    $this->actingAs($owned['learner'])->get(route('user.courses.items.show', [$owned['assignment'], $owned['items'][0]->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('User/Courses/Show')
+            ->where('runtime.assignment.id', $owned['assignment']->id)
+            ->where('runtime.requested_item.id', $owned['items'][0]->id)
+            ->where('runtime.requested_item.type', 'article')
+            ->where('runtime.navigation.previous', null)
+            ->where('runtime.navigation.next', null));
+
+    $this->actingAs($foreign['learner'])->get(route('user.courses.show', $owned['assignment']))->assertForbidden();
+    $this->actingAs($foreign['learner'])->get(route('user.courses.items.show', [$owned['assignment'], $owned['items'][0]->id]))->assertForbidden();
+    $this->actingAs($owned['admin'])->get(route('user.courses.show', $owned['assignment']))->assertForbidden();
 });
 
 test('Cancelled Course is history-only and expired subscription pauses rather than deletes progress', function () {
@@ -139,6 +246,100 @@ test('Cancelled Course is history-only and expired subscription pauses rather th
             ->where('assignment.status', 'cancelled')
             ->where('assignment.cancellation_reason', 'Program organisasi berubah.')
             ->where('assignment.can_cancel', false));
+});
+
+test('My Learning separates one current assignment from deterministic completed history', function () {
+    $fixture = courseUxFixture();
+    $completion = app(CourseCompletionService::class);
+    $completion->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['items'][0]->id);
+    $completion->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['items'][1]->id);
+    $first = $fixture['assignment']->fresh();
+    $first->forceFill(['completed_at' => now()->subDay()])->save();
+
+    $second = app(CourseAssignmentService::class)->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id);
+    $completion->completeArticle($fixture['learner'], $second, $fixture['items'][0]->id);
+    $completion->completeArticle($fixture['learner'], $second->fresh(), $fixture['items'][1]->id);
+    $third = app(CourseAssignmentService::class)->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id);
+
+    $this->actingAs($fixture['learner'])->get(route('user.courses.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('current_learning', 1)
+            ->where('current_learning.0.id', $third->id)
+            ->has('completed_history', 2)
+            ->where('completed_history.0.id', $second->id)
+            ->where('completed_history.1.id', $first->id)
+            ->where('current_learning.0.artwork_variant', fn (int $variant): bool => $variant === abs(crc32((string) $fixture['course']->id)) % 6)
+            ->where('completed_history.0.artwork_variant', fn (int $variant): bool => $variant === abs(crc32((string) $fixture['course']->id)) % 6)
+            ->where('completed_history.1.artwork_variant', fn (int $variant): bool => $variant === abs(crc32((string) $fixture['course']->id)) % 6));
+});
+
+test('My Learning keeps needs attention safe and paused Course non actionable', function () {
+    $attention = courseUxFixture();
+    $this->actingAs($attention['learner']);
+    $attention['assignment']->forceFill([
+        'status' => CourseAssignmentStatus::InProgress,
+        'started_at' => now(),
+    ])->save();
+    $attention['assignment']->forceFill(['status' => CourseAssignmentStatus::NeedsAttention])->save();
+
+    $response = $this->actingAs($attention['learner'])->get(route('user.courses.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('current_learning.0.status', 'needs_attention')
+            ->where('current_learning.0.runtime_available', true));
+
+    expect($response->getContent())
+        ->not->toContain('blocked_reason')
+        ->not->toContain('cancellation_reason')
+        ->not->toContain('correct_index');
+
+    $attention['subscription']->forceFill(['ends_at' => now()->subMinute()])->save();
+    $this->actingAs($attention['learner'])->get(route('user.courses.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('current_learning.0.status', 'needs_attention')
+            ->where('current_learning.0.runtime_available', false)
+            ->where('current_learning.0.saved_progress.completed_items', 0));
+});
+
+test('My Learning rejects wrong roles and isolates foreign tenant projections', function () {
+    $owned = courseUxFixture();
+    $foreign = courseUxFixture();
+
+    $this->actingAs($owned['learner'])->get(route('user.courses.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('current_learning', 1)
+            ->where('current_learning.0.id', $owned['assignment']->id)
+            ->where('current_learning', fn ($items): bool => collect($items)->where('id', $foreign['assignment']->id)->isEmpty()));
+
+    $this->actingAs($owned['admin'])->get(route('user.courses.index'))->assertForbidden();
+    expect(fn () => app(CourseLearnerReadModel::class)->assignments($owned['admin']))
+        ->toThrow(HttpException::class);
+});
+
+test('repeated Course completions issue distinct valid assignment certificates', function () {
+    $fixture = courseUxFixture();
+    $completion = app(CourseCompletionService::class);
+    $completion->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['items'][0]->id);
+    $completion->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['items'][1]->id);
+    $first = $fixture['assignment']->fresh();
+
+    $second = app(CourseAssignmentService::class)->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id);
+    $completion->completeArticle($fixture['learner'], $second, $fixture['items'][0]->id);
+    $completion->completeArticle($fixture['learner'], $second->fresh(), $fixture['items'][1]->id);
+    $second->refresh();
+
+    expect($first->certificate)->not->toBeNull()
+        ->and($second->certificate)->not->toBeNull()
+        ->and($first->certificate->id)->not->toBe($second->certificate->id)
+        ->and($first->certificate->verification_code)->not->toBe($second->certificate->verification_code)
+        ->and($first->certificate->course_assignment_id)->toBe($first->id)
+        ->and($second->certificate->course_assignment_id)->toBe($second->id);
+
+    $this->actingAs($fixture['learner'])->get(route('user.courses.certificate', $first))->assertOk();
+    $this->actingAs($fixture['learner'])->get(route('user.courses.certificate', $second))->assertOk();
 });
 
 test('Certificate views use immutable snapshots and enforce learner and tenant ownership', function () {

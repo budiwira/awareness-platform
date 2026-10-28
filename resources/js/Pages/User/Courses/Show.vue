@@ -4,7 +4,11 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { BaseBadge } from '@/Components';
 import CourseArticleContent from '@/Components/CourseArticleContent.vue';
+import CourseContentHeader from '@/Components/CourseContentHeader.vue';
+import CourseDetailView from '@/Components/CourseDetailView.vue';
+import CoursePreviewBanner from '@/Components/CoursePreviewBanner.vue';
 import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
+import LearningPlayerShell from '@/Components/LearningPlayerShell.vue';
 
 const props = defineProps({
     runtime: { type: Object, required: true },
@@ -17,8 +21,6 @@ const form = useForm({});
 const actionBusy = ref(false);
 const previewError = ref('');
 const decision = ref(null);
-const formatDate = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value)) : '—';
-const formatDateTime = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
 const formatDuration = (seconds) => seconds ? `${Math.max(1, Math.ceil(seconds / 60))} menit` : '';
 const previewRouteArgs = () => [runtime.value.preview.course_id, runtime.value.preview.course_version_id];
 const previewStorageKey = () => `course-preview:${runtime.value.preview.course_id}:${runtime.value.preview.course_version_id}`;
@@ -90,26 +92,38 @@ const exitPreview = () => {
     window.sessionStorage.removeItem(previewStorageKey());
     window.sessionStorage.removeItem(previewItemStorageKey());
 };
-const iconPath = (item) => item.completed ? 'M5 13l4 4L19 7' : (item.locked ? 'M8 11V7a4 4 0 118 0v4m-9 0h10v9H7z' : 'M9 5l7 7-7 7');
-
 const videoElement = ref(null);
 const sessionId = ref(null);
 const sessionError = ref('');
 const sessionStarting = ref(false);
 const progress = ref(runtime.value.requested_item?.video?.progress ?? null);
+const mediaLoading = ref(runtime.value.requested_item?.video?.source_type === 'private');
+const mediaBuffering = ref(false);
+const mediaPlaying = ref(false);
+const mediaError = ref(false);
+const playbackRate = ref(1);
+const completionAnnouncement = ref('');
 const video = computed(() => runtime.value.requested_item?.type === 'video' ? runtime.value.requested_item.video : null);
 const externalUrl = computed(() => {
     if (video.value?.source_type === 'youtube') return `https://www.youtube-nocookie.com/embed/${video.value.external_video_id}`;
     if (video.value?.source_type === 'vimeo') return `https://player.vimeo.com/video/${video.value.external_video_id}`;
     return null;
 });
-const previousItem = computed(() => runtime.value.navigation?.previous ?? null);
-const nextItem = computed(() => runtime.value.navigation?.next ?? null);
 const quiz = computed(() => runtime.value.requested_item?.type === 'quiz' ? runtime.value.requested_item.quiz : null);
+const attemptRestored = computed(() => runtime.value.recovery?.kind === 'attempt_restored' && quiz.value?.attempts_remaining > 0);
 const caseStudy = computed(() => runtime.value.requested_item?.type === 'case_study' ? runtime.value.requested_item.case_study : null);
 const runtimeStatus = computed(() => props.previewMode
     ? (runtime.value.preview.needs_attention ? 'needs_attention' : (runtime.value.required_complete ? 'completed' : 'in_progress'))
     : runtime.value.assignment.status);
+const videoStatusLabel = computed(() => {
+    if (mediaError.value) return 'Video tidak dapat diputar';
+    if (progress.value?.completed && runtimeStatus.value === 'completed') return 'Tinjauan historis';
+    if (progress.value?.completed) return 'Video selesai';
+    if (mediaLoading.value) return 'Menyiapkan video';
+    if (mediaBuffering.value) return 'Video sedang dimuat';
+    if (mediaPlaying.value) return 'Sedang diputar';
+    return Number(progress.value?.coverage_percent ?? 0) > 0 ? 'Sebagian ditonton' : 'Belum dimulai';
+});
 const quizAttempt = ref(null);
 const quizResult = ref(null);
 const quizReview = ref(null);
@@ -263,11 +277,19 @@ let heartbeatTimer = null;
 let sessionPromise = null;
 let eventQueue = Promise.resolve();
 let quizTimer = null;
+let restoringResume = false;
+let bufferingTimer = null;
+let retryResumePosition = null;
 
 const videoRouteArgs = () => [runtime.value.assignment.id, runtime.value.requested_item.id];
 const stopHeartbeat = () => {
     if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
     heartbeatTimer = null;
+};
+const clearBuffering = () => {
+    if (bufferingTimer !== null) window.clearTimeout(bufferingTimer);
+    bufferingTimer = null;
+    mediaBuffering.value = false;
 };
 const startHeartbeat = (seconds = 10) => {
     stopHeartbeat();
@@ -317,11 +339,13 @@ const sendEvent = async (playerState, resetAnchor = false) => {
         ? await previewPost('platform.courses.preview.video.events', [runtime.value.requested_item.id], payload)
         : (await axios.post(route('user.courses.items.video.events', videoRouteArgs()), payload)).data;
     lastPosition = currentPosition;
+    const wasCompleted = Boolean(progress.value?.completed);
     progress.value = data;
     if (data.completed) {
+        if (!wasCompleted) completionAnnouncement.value = 'Video selesai. Penyelesaian telah dicatat dan Anda dapat melanjutkan ke materi berikutnya.';
         stopHeartbeat();
         if (props.previewMode) await previewPost('platform.courses.preview.view', [], { item_id: runtime.value.requested_item.id });
-        else router.reload({ only: ['runtime'], preserveScroll: true });
+        else window.setTimeout(() => router.reload({ only: ['runtime'], preserveScroll: true }), 700);
     }
 };
 const queueEvent = (playerState, resetAnchor = false) => {
@@ -334,7 +358,13 @@ const handlePlay = () => {
     startHeartbeat();
     queueEvent('playing', true);
 };
+const handlePlaying = () => {
+    clearBuffering();
+    mediaLoading.value = false;
+    mediaPlaying.value = true;
+};
 const handlePause = () => {
+    mediaPlaying.value = false;
     if (videoElement.value?.ended) {
         stopHeartbeat();
         return;
@@ -343,10 +373,74 @@ const handlePause = () => {
     queueEvent('paused', true);
     stopHeartbeat();
 };
-const handleSeeked = () => queueEvent('seeking', true);
+const handleLoadedMetadata = () => {
+    if (!videoElement.value) return;
+    const resumePosition = retryResumePosition ?? Number(video.value?.resume_position_seconds ?? 0);
+    retryResumePosition = null;
+    if (props.previewMode || video.value?.progress?.completed || !Number.isFinite(resumePosition) || resumePosition <= 0 || resumePosition >= videoElement.value.duration) {
+        mediaLoading.value = false;
+        return;
+    }
+
+    try {
+        restoringResume = true;
+        videoElement.value.currentTime = resumePosition;
+        lastPosition = resumePosition;
+    } catch {
+        restoringResume = false;
+        videoElement.value.currentTime = 0;
+        lastPosition = 0;
+        mediaLoading.value = false;
+    }
+};
+const handleSeeked = () => {
+    if (restoringResume) {
+        restoringResume = false;
+        lastPosition = videoElement.value?.currentTime ?? 0;
+        mediaLoading.value = false;
+        return;
+    }
+    queueEvent('seeking', true);
+};
 const handleEnded = () => {
+    mediaPlaying.value = false;
+    clearBuffering();
     queueEvent('ended');
     stopHeartbeat();
+};
+const handleCanPlay = () => {
+    clearBuffering();
+    if (!restoringResume) mediaLoading.value = false;
+};
+const handleLoadStart = () => {
+    if (!mediaError.value) mediaLoading.value = true;
+};
+const handleWaiting = () => {
+    if (mediaLoading.value || mediaError.value || bufferingTimer !== null) return;
+    bufferingTimer = window.setTimeout(() => {
+        bufferingTimer = null;
+        if (!mediaError.value && videoElement.value && !videoElement.value.paused && !videoElement.value.ended) {
+            mediaBuffering.value = true;
+        }
+    }, 300);
+};
+const handleMediaError = () => {
+    clearBuffering();
+    stopHeartbeat();
+    mediaLoading.value = false;
+    mediaPlaying.value = false;
+    mediaError.value = true;
+};
+const retryVideo = () => {
+    if (!videoElement.value) return;
+    retryResumePosition = progress.value?.completed ? 0 : Number(videoElement.value.currentTime || video.value?.resume_position_seconds || 0);
+    mediaError.value = false;
+    mediaLoading.value = true;
+    mediaPlaying.value = false;
+    videoElement.value.load();
+};
+const changePlaybackRate = () => {
+    if (videoElement.value) videoElement.value.playbackRate = Number(playbackRate.value);
 };
 const handleVisibility = () => {
     if (document.visibilityState === 'hidden' && videoElement.value && !videoElement.value.paused) {
@@ -375,11 +469,19 @@ watch(() => runtime.value.requested_item?.id, () => {
     sessionId.value = null;
     sessionError.value = '';
     progress.value = runtime.value.requested_item?.video?.progress ?? null;
+    clearBuffering();
+    mediaLoading.value = runtime.value.requested_item?.video?.source_type === 'private';
+    mediaPlaying.value = false;
+    mediaError.value = false;
+    playbackRate.value = 1;
+    completionAnnouncement.value = '';
     sequence = 0;
     lastPosition = 0;
     sessionStartedAt = 0;
     sessionPromise = null;
     eventQueue = Promise.resolve();
+    restoringResume = false;
+    retryResumePosition = null;
     quizAttempt.value = null;
     quizResult.value = null;
     quizReview.value = null;
@@ -392,122 +494,98 @@ watch(() => runtime.value.requested_item?.id, () => {
 onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', handleVisibility);
     stopHeartbeat();
+    clearBuffering();
     if (quizTimer !== null) window.clearInterval(quizTimer);
 });
 </script>
 
 <template>
     <Head :title="runtime.course.title" />
-    <AppLayout :title="runtime.course.title">
-        <section v-if="previewMode" class="preview-banner fade-in" data-testid="preview-banner" aria-label="Mode Preview sebagai Learner">
-            <div>
-                <p class="font-display text-sm font-semibold t-ink">Preview sebagai Learner · {{ runtime.preview.version_state === 'draft' ? 'Draft' : 'Published' }} v{{ runtime.preview.version_number }}</p>
-                <p class="mt-1 text-xs leading-5 t-muted">Progres ini sementara, tidak disimpan sebagai aktivitas Learner, dan berakhir saat halaman dimuat ulang atau token kedaluwarsa pada {{ formatDateTime(runtime.preview.expires_at) }}.</p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-                <button type="button" class="btn btn-secondary" :disabled="actionBusy" @click="resetPreview">{{ actionBusy ? 'Memproses…' : 'Reset Preview' }}</button>
-                <a :href="runtime.preview.exit_url" class="btn btn-primary" @click="exitPreview">Keluar Preview</a>
-            </div>
-        </section>
-        <div v-if="previewError" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">
-            <span>{{ previewError }}</span>
-            <button type="button" class="btn btn-secondary" @click="restartPreview">Mulai ulang Preview</button>
-        </div>
-        <section class="course-hero fade-in">
-            <div class="flex flex-wrap items-start justify-between gap-4">
-                <div class="max-w-3xl">
-                    <p class="text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--brand)">Course v{{ runtime.course.version_number }}</p>
-                    <h1 class="font-display mt-2 text-2xl font-semibold t-ink">{{ runtime.course.title }}</h1>
-                    <p v-if="runtime.course.description" class="mt-3 text-sm leading-6 t-muted">{{ runtime.course.description }}</p>
-                </div>
-                <BaseBadge :variant="runtime.required_complete ? 'completed' : runtimeStatus === 'needs_attention' ? 'warning' : 'active'">{{ runtime.required_complete ? 'Course selesai' : runtimeStatus === 'needs_attention' ? 'Perlu perhatian' : 'Sedang dipelajari' }}</BaseBadge>
-            </div>
-            <div class="mt-6 max-w-xl" aria-live="polite"><div class="flex items-center justify-between gap-3 text-sm"><span class="t-muted">Progres materi wajib</span><strong class="tabular-nums t-ink">{{ runtime.progress.percentage }}%</strong></div><div class="mt-2 h-2 overflow-hidden rounded-full" style="background: var(--surface-2)" role="progressbar" aria-label="Progres Course" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="runtime.progress.percentage"><div class="h-full rounded-full transition-[width] duration-200" style="background: var(--brand)" :style="{ width: `${runtime.progress.percentage}%` }" /></div><p class="mt-2 text-xs t-muted">{{ runtime.progress.required_completed }} / {{ runtime.progress.required_total }} wajib<span v-if="runtime.progress.optional_total"> · {{ runtime.progress.optional_completed }} / {{ runtime.progress.optional_total }} opsional</span></p></div>
-            <button v-if="previewMode && runtime.continue_learning" type="button" class="btn btn-primary mt-6 transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="actionBusy" @click="openItem(runtime.continue_learning.item_id)">
-                Lanjutkan: {{ runtime.continue_learning.title }}
-            </button>
-            <Link v-else-if="runtime.continue_learning" :href="route('user.courses.items.show', [runtime.assignment.id, runtime.continue_learning.item_id])" class="btn btn-primary mt-6 transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">
-                Lanjutkan: {{ runtime.continue_learning.title }}
-            </Link>
-        </section>
+    <AppLayout v-if="!runtime.requested_item" :title="runtime.course.title">
+        <CoursePreviewBanner
+            v-if="previewMode"
+            :runtime="runtime"
+            :action-busy="actionBusy"
+            :error="previewError"
+            @reset="resetPreview"
+            @restart="restartPreview"
+            @exit="exitPreview"
+        />
+        <CourseDetailView
+            :runtime="runtime"
+            :runtime-status="runtimeStatus"
+            :preview-mode="previewMode"
+            :action-busy="actionBusy"
+            @open-item="openItem"
+        />
+    </AppLayout>
 
-        <div class="mt-6 grid min-w-0 gap-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
-            <nav class="card self-start p-4 fade-in" aria-label="Navigasi Course">
-                <button v-if="previewMode" type="button" class="course-item-link mb-3 w-full text-left" :class="{ 'course-item-current': !runtime.requested_item }" :disabled="actionBusy" @click="openItem(null)">
-                    <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l9-9 9 9M5 10v10h14V10" /></svg>
-                    <span>Course Overview</span>
-                </button>
-                <Link v-else :href="route('user.courses.show', runtime.assignment.id)" class="course-item-link mb-3" :class="{ 'course-item-current': !runtime.requested_item }">
-                    <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 12l9-9 9 9M5 10v10h14V10" /></svg>
-                    <span>Course Overview</span>
-                </Link>
-                <section v-for="module in runtime.modules" :key="module.id" class="not-last:mb-5">
-                    <h2 class="font-display px-2 text-sm font-semibold t-ink">{{ module.position }}. {{ module.title }}</h2>
-                    <ul class="mt-2 space-y-1">
-                        <li v-for="item in module.items" :key="item.id">
-                            <button
-                                v-if="previewMode && item.accessible"
-                                type="button"
-                                class="course-item-link w-full text-left"
-                                :class="{ 'course-item-current': runtime.requested_item?.id === item.id }"
-                                :disabled="actionBusy"
-                                @click="openItem(item.id)"
-                            >
-                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="iconPath(item)" /></svg>
-                                <span class="min-w-0 flex-1 truncate">{{ item.title }}</span><span v-if="!item.required" class="text-xs t-muted">Opsional</span>
+    <LearningPlayerShell
+        v-else
+        :runtime="runtime"
+        :preview-mode="previewMode"
+        :action-busy="actionBusy"
+        @open-item="openItem"
+    >
+        <template v-if="previewMode" #banner>
+            <CoursePreviewBanner
+                :runtime="runtime"
+                :action-busy="actionBusy"
+                :error="previewError"
+                @reset="resetPreview"
+                @restart="restartPreview"
+                @exit="exitPreview"
+            />
+        </template>
+                <article v-if="runtime.requested_item?.type === 'article'" class="content-experience player-article fade-in" data-testid="article-experience" :aria-busy="form.processing || actionBusy">
+                    <CourseContentHeader type="article" :title="runtime.requested_item.title">
+                        <template #label>Artikel</template>
+                        <template #meta><p v-if="runtime.requested_item.estimated_duration_seconds" class="mt-3 text-sm t-muted">Estimasi baca {{ formatDuration(runtime.requested_item.estimated_duration_seconds) }}</p></template>
+                        <template #state><BaseBadge :variant="runtime.requested_item.completed ? 'completed' : 'neutral'">{{ runtime.requested_item.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge></template>
+                    </CourseContentHeader>
+                    <div class="article-reading-surface">
+                        <CourseArticleContent :html="runtime.requested_item.content_html" />
+                    </div>
+                    <div class="article-completion-zone">
+                        <form v-if="!runtime.requested_item.completed && runtimeStatus !== 'completed'" @submit.prevent="completeArticle">
+                            <p class="text-sm leading-6 t-muted">Selesaikan bacaan ini sebelum melanjutkan materi berikutnya.</p>
+                            <button class="btn btn-primary mt-4 w-full justify-center transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:w-auto" type="submit" :disabled="form.processing || actionBusy">
+                                {{ form.processing || actionBusy ? (previewMode ? 'Memproses Preview...' : 'Menyimpan progres...') : 'Tandai sebagai selesai' }}
                             </button>
-                            <Link
-                                v-else-if="item.accessible"
-                                :href="route('user.courses.items.show', [runtime.assignment.id, item.id])"
-                                class="course-item-link"
-                                :class="{ 'course-item-current': runtime.requested_item?.id === item.id }"
-                            >
-                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="iconPath(item)" /></svg>
-                                <span class="min-w-0 flex-1 truncate">{{ item.title }}</span><span v-if="!item.required" class="text-xs t-muted">Opsional</span>
-                            </Link>
-                            <span v-else class="course-item-link cursor-not-allowed opacity-60" aria-disabled="true">
-                                <svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" :d="iconPath(item)" /></svg>
-                                <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
-                            </span>
-                        </li>
-                    </ul>
-                </section>
-            </nav>
-
-            <main class="min-w-0">
-                <article v-if="runtime.requested_item?.type === 'article'" class="card p-6 sm:p-8 fade-in">
-                    <div class="flex flex-wrap items-start justify-between gap-3 border-b b-line pb-5">
-                        <div><p class="text-xs font-semibold uppercase tracking-wide t-muted">Article</p><h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2><p v-if="runtime.requested_item.estimated_duration_seconds" class="mt-1 text-sm t-muted">Estimasi {{ formatDuration(runtime.requested_item.estimated_duration_seconds) }}</p></div>
-                        <BaseBadge :variant="runtime.requested_item.completed ? 'completed' : 'neutral'">{{ runtime.requested_item.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
-                    </div>
-                    <CourseArticleContent class="mt-7" :html="runtime.requested_item.content_html" />
-                    <form v-if="!runtime.requested_item.completed && runtimeStatus !== 'completed'" class="mt-8 border-t b-line pt-6" @submit.prevent="completeArticle">
-                        <button class="btn btn-primary w-full justify-center transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:w-auto" type="submit" :disabled="form.processing || actionBusy">
-                            {{ form.processing || actionBusy ? (previewMode ? 'Memproses Preview…' : 'Menyimpan progres…') : 'Tandai sebagai selesai' }}
-                        </button>
-                    </form>
-                </article>
-                <article v-else-if="runtime.requested_item?.type === 'video'" class="card overflow-hidden fade-in">
-                    <div class="flex flex-wrap items-start justify-between gap-3 border-b b-line p-6 sm:px-8">
-                        <div>
-                            <p class="text-xs font-semibold uppercase tracking-wide t-muted">Video</p>
-                            <h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
+                        </form>
+                        <div v-else class="completion-confirmation" role="status">
+                            <svg class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
+                            <div><strong class="t-ink">Artikel selesai</strong><p class="mt-1 text-sm leading-6 t-muted">Progres bacaan ini telah dicatat oleh server.</p></div>
                         </div>
-                        <BaseBadge :variant="progress?.completed ? 'completed' : 'neutral'">{{ progress?.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
                     </div>
+                </article>
+                <article v-else-if="runtime.requested_item?.type === 'video'" class="content-experience player-video fade-in" data-testid="video-experience" :aria-busy="mediaLoading || sessionStarting">
+                    <CourseContentHeader type="video" :title="runtime.requested_item.title" description="Tonton materi dan ikuti progres penyelesaian yang dicatat oleh server.">
+                        <template #label>Video</template>
+                        <template #state><BaseBadge :variant="progress?.completed ? 'completed' : 'neutral'">{{ progress?.completed ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge></template>
+                    </CourseContentHeader>
 
-                    <div class="video-stage">
+                    <div class="video-stage relative">
                         <video
                             v-if="video.source_type === 'private'"
                             ref="videoElement"
                             class="aspect-video w-full bg-black"
                             :src="video.media_url"
                             :poster="video.poster_url || undefined"
+                            :aria-label="`Video: ${runtime.requested_item.title}`"
+                            aria-describedby="course-video-progress course-video-status"
                             controls
                             preload="metadata"
                             playsinline
+                            @loadstart="handleLoadStart"
                             @play="handlePlay"
+                            @playing="handlePlaying"
                             @pause="handlePause"
+                            @loadedmetadata="handleLoadedMetadata"
+                            @canplay="handleCanPlay"
+                            @waiting="handleWaiting"
+                            @stalled="handleWaiting"
+                            @error="handleMediaError"
                             @seeked="handleSeeked"
                             @ended="handleEnded"
                         >
@@ -531,82 +609,111 @@ onBeforeUnmount(() => {
                             allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
                             allowfullscreen
                         />
+                        <div v-if="video.source_type === 'private' && mediaLoading && !mediaError" class="video-state-overlay" role="status" aria-live="polite">
+                            <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12M7.76 16.24l-2.12 2.12" /></svg>
+                            <span>Menyiapkan video...</span>
+                        </div>
+                        <div v-else-if="video.source_type === 'private' && mediaBuffering" class="video-state-overlay" role="status" aria-live="polite">
+                            <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5v14l11-7z" /></svg>
+                            <span>Video sedang dimuat...</span>
+                        </div>
                     </div>
 
-                    <div class="space-y-5 p-6 sm:p-8">
-                        <div v-if="video.source_type === 'private'" aria-live="polite">
+                    <div class="video-support-panel space-y-5 p-5 sm:p-6">
+                        <div v-if="video.source_type === 'private'">
+                            <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+                                <div>
+                                    <p class="text-xs font-semibold uppercase tracking-wide t-muted">Status pemutaran</p>
+                                    <p id="course-video-status" class="mt-1 font-medium t-ink" role="status" aria-live="polite">{{ videoStatusLabel }}</p>
+                                </div>
+                                <label class="min-w-36 text-sm font-medium t-ink" for="course-video-rate">Kecepatan putar
+                                    <select id="course-video-rate" v-model.number="playbackRate" class="video-rate-select mt-1 block min-h-11 w-full rounded-xl border bg-[var(--surface)] px-3 py-2 text-sm t-ink" :disabled="mediaError" @change="changePlaybackRate">
+                                        <option :value="0.75">0.75x</option>
+                                        <option :value="1">1x</option>
+                                        <option :value="1.25">1.25x</option>
+                                        <option :value="1.5">1.5x</option>
+                                        <option :value="2">2x</option>
+                                    </select>
+                                </label>
+                            </div>
+                            <div v-if="mediaError" class="rounded-2xl border p-4" style="border-color: var(--danger); background: var(--danger-bg)" role="alert">
+                                <div class="flex items-start gap-3">
+                                    <svg class="mt-0.5 h-5 w-5 shrink-0" style="color: var(--danger)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.7 2.6 17a2 2 0 0 0 1.73 3h15.34a2 2 0 0 0 1.73-3L13.7 3.7a2 2 0 0 0-3.4 0Z" /></svg>
+                                    <div class="min-w-0"><h3 class="font-display font-semibold t-ink">Video tidak dapat diputar</h3><p class="mt-1 text-sm leading-6 t-ink">Periksa koneksi Anda, lalu coba muat ulang video. Akses media tetap diperiksa kembali oleh server.</p><button type="button" class="btn btn-secondary mt-3 min-h-11 transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" @click="retryVideo">Coba lagi</button></div>
+                                </div>
+                            </div>
+                            <div v-if="progress?.completed" class="mt-4 rounded-2xl border p-4" style="border-color: var(--ok); background: var(--ok-bg)">
+                                <div class="flex items-start gap-3"><svg class="mt-0.5 h-5 w-5 shrink-0" style="color: var(--ok)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg><div><h3 class="font-display font-semibold t-ink">Video selesai</h3><p class="mt-1 text-sm leading-6 t-muted">Penyelesaian telah dicatat oleh server. Anda dapat melanjutkan ke materi berikutnya atau meninjau video ini kembali.</p></div></div>
+                            </div>
                             <div class="flex items-center justify-between gap-4 text-sm">
                                 <span class="font-medium t-ink">Ditonton</span>
                                 <span class="tabular-nums t-muted">{{ Number(progress?.coverage_percent ?? 0).toFixed(2) }}%</span>
                             </div>
-                            <div class="mt-2 h-2 overflow-hidden rounded-full" style="background: var(--surface-2)" role="progressbar" aria-label="Cakupan tonton unik" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="progress?.coverage_percent ?? 0">
+                            <div id="course-video-progress" class="mt-2 h-2 overflow-hidden rounded-full" style="background: var(--surface-2)" role="progressbar" aria-label="Cakupan tonton unik" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="progress?.coverage_percent ?? 0">
                                 <div class="h-full rounded-full transition-[width] duration-200" style="background: var(--brand)" :style="{ width: `${Math.min(100, progress?.coverage_percent ?? 0)}%` }" />
                             </div>
                             <p class="mt-2 text-xs leading-5 t-muted">Tonton setidaknya 90% video ini untuk menyelesaikan materi. Progres dihitung dari rentang pemutaran unik yang diterima server.</p>
-                            <p v-if="sessionStarting" class="mt-3 text-sm t-muted">Menyiapkan sesi progres…</p>
+                            <p v-if="sessionStarting" class="mt-3 text-sm t-muted">Menyiapkan sesi progresâ€¦</p>
                             <p v-if="sessionError" class="mt-3 rounded-xl border p-3 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ sessionError }}</p>
+                            <p class="sr-only" aria-live="polite">{{ completionAnnouncement }}</p>
                         </div>
                         <p v-else class="text-sm leading-6 t-muted">Video eksternal opsional dapat ditonton, tetapi tidak menghasilkan completion otoritatif.</p>
 
-                        <div class="flex flex-wrap items-center justify-between gap-3 border-t b-line pt-5">
-                            <button v-if="previewMode && previousItem" type="button" class="btn btn-secondary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="actionBusy" @click="openItem(previousItem.item_id)">Materi sebelumnya</button>
-                            <Link v-else-if="previousItem" :href="route('user.courses.items.show', [runtime.assignment.id, previousItem.item_id])" class="btn btn-secondary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi sebelumnya</Link>
-                            <span v-else />
-                            <button v-if="previewMode && nextItem" type="button" class="btn btn-primary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" :disabled="actionBusy" @click="openItem(nextItem.item_id)">Materi berikutnya</button>
-                            <Link v-else-if="nextItem" :href="route('user.courses.items.show', [runtime.assignment.id, nextItem.item_id])" class="btn btn-primary transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Materi berikutnya</Link>
-                        </div>
                     </div>
                 </article>
-                <article v-else-if="runtime.requested_item?.type === 'quiz'" class="card overflow-hidden fade-in">
-                    <div class="flex flex-wrap items-start justify-between gap-3 border-b b-line p-6 sm:px-8">
-                        <div>
-                            <p class="text-xs font-semibold uppercase tracking-wide t-muted">Quiz {{ quiz.purpose.replaceAll('_', ' ') }}</p>
-                            <h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
-                            <p v-if="quiz.instructions" class="mt-2 text-sm leading-6 t-muted">{{ quiz.instructions }}</p>
-                        </div>
-                        <BaseBadge :variant="quiz.status === 'passed' ? 'success' : quiz.status === 'needs_attention' ? 'warning' : 'neutral'">
-                            {{ quiz.status === 'passed' ? 'Lulus' : quiz.status === 'needs_attention' ? 'Perlu perhatian' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}
-                        </BaseBadge>
-                    </div>
+                <article v-else-if="runtime.requested_item?.type === 'quiz'" class="content-experience player-quiz fade-in" data-testid="quiz-experience" :aria-busy="quizBusy">
+                    <CourseContentHeader type="quiz" :title="runtime.requested_item.title" :description="quiz.instructions">
+                        <template #label>Quiz Â· {{ quiz.purpose.replaceAll('_', ' ') }}</template>
+                        <template #state><BaseBadge :variant="quiz.status === 'passed' ? 'success' : quiz.status === 'needs_attention' ? 'warning' : 'neutral'">{{ quiz.status === 'passed' ? 'Lulus' : quiz.status === 'needs_attention' ? 'Perlu perhatian' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge></template>
+                    </CourseContentHeader>
 
-                    <div class="space-y-6 p-6 sm:p-8">
+                    <div class="quiz-workspace space-y-6 p-5 sm:p-8">
                         <div class="grid gap-3 text-sm sm:grid-cols-3">
-                            <div class="quiz-stat"><span class="t-muted">Nilai lulus</span><strong class="tabular-nums t-ink">{{ quiz.passing_score }}</strong></div>
-                            <div class="quiz-stat"><span class="t-muted">Pertanyaan</span><strong class="tabular-nums t-ink">{{ quiz.question_count }}</strong></div>
-                            <div class="quiz-stat"><span class="t-muted">Attempt tersisa</span><strong class="tabular-nums t-ink">{{ quizResult?.attempts_remaining ?? quiz.attempts_remaining }} / {{ quizResult?.attempt_limit ?? quiz.attempt_limit }}</strong></div>
+                            <div class="quiz-stat"><span class="t-ink">Nilai lulus</span><strong class="tabular-nums t-ink">{{ quiz.passing_score }}</strong></div>
+                            <div class="quiz-stat"><span class="t-ink">Pertanyaan</span><strong class="tabular-nums t-ink">{{ quiz.question_count }}</strong></div>
+                            <div class="quiz-stat"><span class="t-ink">Attempt tersisa</span><strong class="tabular-nums t-ink">{{ quizResult?.attempts_remaining ?? quiz.attempts_remaining }} / {{ quizResult?.attempt_limit ?? quiz.attempt_limit }}</strong></div>
                         </div>
 
                         <div v-if="quizError" class="rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ quizError }}</div>
-                        <div v-if="quiz.status === 'needs_attention' && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--warn); background: var(--warn-bg)">
-                            <h3 class="font-display font-semibold t-ink">Quiz memerlukan perhatian</h3>
-                            <p class="mt-2 text-sm leading-6 t-muted">{{ previewMode ? 'Batas attempt sementara telah habis. Reset Preview untuk mengulang simulasi tanpa membuat grant.' : 'Batas attempt telah habis. Hubungi Admin Organisasi untuk evaluasi dan satu attempt tambahan.' }}</p>
+                        <div v-if="quiz.status === 'needs_attention' && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--warn); background: var(--warn-bg)" role="status" data-testid="quiz-recovery-exhausted">
+                            <h3 class="font-display font-semibold t-ink">Assessment memerlukan perhatian</h3>
+                            <p class="mt-2 text-sm leading-6 t-muted">{{ previewMode ? 'Batas attempt sementara telah habis. Reset Preview untuk mengulang simulasi tanpa membuat grant.' : 'Anda telah menggunakan attempt yang tersedia untuk assessment ini. Progres Anda telah tersimpan.' }}</p>
                         </div>
 
-                        <div v-if="quizAttempt" class="space-y-5">
+                        <div v-else-if="attemptRestored && !quizAttempt && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--brand); background: var(--brand-soft)" role="status" data-testid="quiz-attempt-restored">
+                            <p class="text-xs font-bold uppercase tracking-[0.14em]" style="color:var(--brand-contrast)">Assessment tersedia</p>
+                            <h3 class="font-display mt-1 font-semibold t-ink">Assessment tersedia kembali</h3>
+                            <p class="mt-2 text-sm leading-6 t-muted">Anda dapat melanjutkan assessment ini. Progres Course sebelumnya tetap tersimpan.</p>
+                        </div>
+
+                        <div v-if="quizAttempt" class="quiz-question-stage space-y-5">
                             <div class="flex flex-wrap items-center justify-between gap-3">
                                 <p class="text-sm font-semibold t-ink">Pertanyaan {{ currentQuestion + 1 }} dari {{ quizAttempt.questions.length }}</p>
-                                <span class="rounded-full border px-3 py-1 text-sm font-semibold tabular-nums b-line t-ink" aria-live="polite">{{ timerLabel }}</span>
+                                <span class="quiz-timer tabular-nums t-ink" aria-label="Waktu tersisa" aria-live="polite">
+                                    <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>{{ timerLabel }}
+                                </span>
                             </div>
+                            <div class="question-progress" role="progressbar" aria-label="Progres pertanyaan" aria-valuemin="1" :aria-valuemax="quizAttempt.questions.length" :aria-valuenow="currentQuestion + 1"><span :style="{ width: `${((currentQuestion + 1) / quizAttempt.questions.length) * 100}%` }" /></div>
                             <fieldset v-if="quizAttempt.questions[currentQuestion]" class="space-y-3">
                                 <legend class="font-display text-lg font-semibold leading-7 t-ink">{{ quizAttempt.questions[currentQuestion].question }}</legend>
-                                <label v-for="(option, optionIndex) in quizAttempt.questions[currentQuestion].options" :key="optionIndex" class="quiz-option">
+                                <label v-for="(option, optionIndex) in quizAttempt.questions[currentQuestion].options" :key="optionIndex" class="quiz-option" :class="{ 'quiz-option-selected': answers[quizAttempt.questions[currentQuestion].id] === optionIndex }">
                                     <input v-model="answers[quizAttempt.questions[currentQuestion].id]" type="radio" :name="`question-${quizAttempt.questions[currentQuestion].id}`" :value="optionIndex" class="h-4 w-4" style="accent-color: var(--brand)">
-                                    <span>{{ option }}</span>
+                                    <span class="quiz-option-letter" aria-hidden="true">{{ String.fromCharCode(65 + optionIndex) }}</span><span>{{ option }}</span>
                                 </label>
                             </fieldset>
                             <div class="flex flex-wrap justify-between gap-3 border-t b-line pt-5">
                                 <button type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="currentQuestion === 0" @click="currentQuestion--">Sebelumnya</button>
                                 <button v-if="currentQuestion < quizAttempt.questions.length - 1" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" @click="currentQuestion++">Berikutnya</button>
-                                <button v-else type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="submitQuiz">{{ quizBusy ? 'Mengirim jawaban…' : 'Kirim Quiz' }}</button>
+                                <button v-else type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="submitQuiz">{{ quizBusy ? 'Mengirim jawabanâ€¦' : 'Kirim Quiz' }}</button>
                             </div>
                         </div>
 
                         <div v-else-if="quizResult" class="rounded-2xl border p-5 b-line" aria-live="polite">
                             <h3 class="font-display text-lg font-semibold t-ink">{{ quizResult.passed ? 'Quiz lulus' : 'Quiz belum lulus' }}</h3>
-                            <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? '—' }}</strong>. {{ quizResult.message }}</p>
+                            <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? 'â€”' }}</strong>. {{ quizResult.message }}</p>
                             <div class="mt-5 flex flex-wrap gap-3">
-                                <button v-if="quizResult.passed" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban' }}</button>
-                                <button v-else-if="quizResult.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attempt…' : 'Coba lagi' }}</button>
+                                <button v-if="quizResult.passed" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka reviewâ€¦' : 'Tinjau jawaban' }}</button>
+                                <button v-else-if="quizResult.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attemptâ€¦' : 'Coba lagi' }}</button>
                             </div>
                         </div>
 
@@ -621,42 +728,39 @@ onBeforeUnmount(() => {
 
                         <div v-else class="flex flex-wrap gap-3">
                             <button v-if="quiz.status !== 'passed' && quiz.status !== 'needs_attention' && quiz.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">
-                                {{ quizBusy ? 'Menyiapkan attempt…' : quiz.active_attempt_id ? 'Lanjutkan attempt' : 'Mulai Quiz' }}
+                                {{ quizBusy ? 'Menyiapkan attemptâ€¦' : quiz.active_attempt_id ? 'Lanjutkan assessment' : attemptRestored ? 'Lanjutkan assessment' : 'Mulai Quiz' }}
                             </button>
-                            <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban lulus' }}</button>
+                            <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka reviewâ€¦' : 'Tinjau jawaban lulus' }}</button>
                         </div>
                     </div>
                 </article>
-                <article v-else-if="runtime.requested_item?.type === 'case_study'" class="card overflow-hidden fade-in">
-                    <div class="flex flex-wrap items-start justify-between gap-3 border-b b-line p-6 sm:px-8">
-                        <div class="max-w-3xl">
-                            <p class="text-xs font-semibold uppercase tracking-wide t-muted">Case Study</p>
-                            <h2 class="font-display mt-1 text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
-                            <p v-if="caseStudy.item.instructions" class="mt-2 text-sm leading-6 t-muted">{{ caseStudy.item.instructions }}</p>
-                        </div>
-                        <BaseBadge :variant="caseStudy.state === 'completed' ? 'completed' : 'neutral'">{{ caseStudy.state === 'completed' ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge>
-                    </div>
+                <article v-else-if="runtime.requested_item?.type === 'case_study'" class="content-experience player-case-study fade-in" data-testid="case-study-experience" :aria-busy="caseBusy">
+                    <CourseContentHeader type="case-study" :title="runtime.requested_item.title" :description="caseStudy.item.instructions">
+                        <template #label>Case Study</template>
+                        <template #state><BaseBadge :variant="caseStudy.state === 'completed' ? 'completed' : 'neutral'">{{ caseStudy.state === 'completed' ? 'Selesai' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge></template>
+                    </CourseContentHeader>
 
-                    <div class="space-y-6 p-6 sm:p-8">
+                    <div class="case-workspace space-y-6 p-5 sm:p-8">
                         <div v-if="caseError" class="rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">
                             <p>{{ caseError }}</p>
-                            <button v-if="caseUnknown" type="button" class="btn btn-secondary mt-3" :disabled="caseBusy" @click="reconcileCaseStudy">{{ caseBusy ? 'Memeriksa…' : 'Periksa status terbaru' }}</button>
+                            <button v-if="caseUnknown" type="button" class="btn btn-secondary mt-3" :disabled="caseBusy" @click="reconcileCaseStudy">{{ caseBusy ? 'Memeriksaâ€¦' : 'Periksa status terbaru' }}</button>
                         </div>
 
                         <template v-if="caseStudy.state === 'ready'">
-                            <p class="text-sm leading-6 t-muted">Pilih satu respons untuk setiap adegan. Kualitas respons dan feedback edukatif baru ditampilkan setelah submission berhasil.</p>
+                            <div class="scenario-brief"><p class="text-xs font-bold uppercase tracking-wider">Konteks skenario</p><p class="mt-2 text-sm leading-6 t-ink">Baca setiap situasi, lalu pilih keputusan yang akan Anda ambil. Kualitas respons dan feedback edukatif baru ditampilkan setelah submission berhasil.</p></div>
                             <fieldset v-for="(scene, sceneIndex) in caseStudy.scenes" :key="scene.id" class="case-runtime-scene">
-                                <legend class="font-display text-lg font-semibold leading-7 t-ink"><span class="mr-2 text-sm t-muted">{{ sceneIndex + 1 }}.</span>{{ scene.situation }}</legend>
+                                <legend class="w-full"><span class="scene-kicker">Skenario {{ sceneIndex + 1 }}</span><span class="mt-2 block font-display text-lg font-semibold leading-7 t-ink">{{ scene.situation }}</span></legend>
+                                <p class="mt-4 text-xs font-bold uppercase tracking-wider t-muted">Keputusan Anda</p>
                                 <div class="mt-4 space-y-3">
-                                    <label v-for="option in scene.options" :key="option.id" class="case-runtime-option">
+                                    <label v-for="option in scene.options" :key="option.id" class="case-runtime-option" :class="{ 'case-runtime-option-selected': Number(caseDecisions[scene.id]) === Number(option.id) }">
                                         <input v-model="caseDecisions[scene.id]" type="radio" :name="`case-scene-${scene.id}`" :value="option.id" class="h-5 w-5 shrink-0" style="accent-color: var(--brand)">
                                         <span>{{ option.option_text }}</span>
                                     </label>
                                 </div>
                             </fieldset>
                             <div class="flex flex-wrap items-center justify-between gap-3 border-t b-line pt-5">
-                                <p class="text-sm t-muted">{{ Object.keys(caseDecisions).length }} / {{ caseStudy.scenes.length }} adegan dipilih</p>
-                                <button type="button" class="btn btn-primary" :disabled="caseBusy || !caseComplete" @click="submitCaseStudy">{{ caseBusy ? 'Mengirim keputusan…' : 'Kirim keputusan' }}</button>
+                                <div class="min-w-48 flex-1"><div class="flex items-center justify-between gap-3 text-sm"><span class="t-muted">Progres keputusan</span><strong class="tabular-nums t-ink">{{ Object.keys(caseDecisions).length }} / {{ caseStudy.scenes.length }}</strong></div><div class="case-progress mt-2" role="progressbar" aria-label="Progres keputusan" aria-valuemin="0" :aria-valuemax="caseStudy.scenes.length" :aria-valuenow="Object.keys(caseDecisions).length"><span :style="{ width: `${(Object.keys(caseDecisions).length / caseStudy.scenes.length) * 100}%` }" /></div></div>
+                                <button type="button" class="btn btn-primary" :disabled="caseBusy || !caseComplete" @click="submitCaseStudy">{{ caseBusy ? 'Mengirim keputusanâ€¦' : 'Kirim keputusan' }}</button>
                             </div>
                         </template>
 
@@ -680,24 +784,10 @@ onBeforeUnmount(() => {
                     </div>
                 </article>
                 <div v-else-if="runtime.requested_item" class="card p-8 text-center fade-in">
-                    <h2 class="font-display text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h2>
+                    <h1 class="font-display text-xl font-semibold t-ink">{{ runtime.requested_item.title }}</h1>
                     <p class="mt-2 text-sm t-muted">Runtime {{ runtime.requested_item.type }} akan tersedia pada fase berikutnya.</p>
                 </div>
-                <div v-else-if="runtimeStatus === 'completed'" class="card p-8 text-center fade-in">
-                    <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl" style="background: var(--brand-soft); color: var(--brand)"><svg class="h-7 w-7" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg></div>
-                    <p class="mt-6 text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--brand-contrast)">Course selesai</p>
-                    <h2 class="font-display mt-2 text-2xl font-semibold t-ink">Selamat, {{ runtime.learner_name }}</h2>
-                    <p v-if="previewMode" class="mx-auto mt-3 max-w-xl text-sm leading-6 t-muted">Seluruh materi wajib selesai dalam simulasi ini. Tidak ada assignment, audit lifecycle, atau sertifikat yang dibuat.</p>
-                    <p v-else class="mx-auto mt-3 max-w-xl text-sm leading-6 t-muted">Anda telah menyelesaikan seluruh materi wajib {{ runtime.course.title }} pada {{ formatDate(runtime.assignment.completed_at) }}. Materi tetap dapat ditinjau melalui kurikulum.</p>
-                    <Link v-if="!previewMode && runtime.certificate_available" :href="route('user.courses.certificate', runtime.assignment.id)" class="btn btn-primary mt-6">Lihat sertifikat</Link>
-                </div>
-                <div v-else class="card p-8 fade-in">
-                    <h2 class="font-display text-xl font-semibold t-ink">Tentang Course ini</h2>
-                    <p class="mt-2 text-sm leading-6 t-muted">Pilih materi melalui kurikulum atau gunakan tombol Lanjutkan Learning untuk membuka item berikutnya.</p>
-                    <div v-if="runtime.course.learning_objectives?.length" class="mt-6"><h3 class="font-display font-semibold t-ink">Tujuan pembelajaran</h3><ul class="mt-3 space-y-2 text-sm t-muted"><li v-for="objective in runtime.course.learning_objectives" :key="objective" class="flex gap-2"><svg class="mt-0.5 h-4 w-4 shrink-0" style="color: var(--brand)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg><span>{{ objective }}</span></li></ul></div>
-                </div>
-            </main>
-        </div>
+    </LearningPlayerShell>
         <ConfirmationDialog
             :show="decision !== null"
             :title="decision === 'reset' ? 'Reset progres Preview?' : decision === 'case-study' ? 'Kirim keputusan Case Study?' : 'Kirim jawaban Quiz?'"
@@ -707,35 +797,60 @@ onBeforeUnmount(() => {
                     ? 'Keputusan akan dikirim sekali dan tidak dapat diubah setelah submission berhasil. Review edukatif akan terbuka setelah server mengonfirmasi hasil.'
                     : 'Jawaban akan dikirim untuk dinilai dan tidak dapat diubah setelah pengiriman berhasil.'"
             :confirm-label="decision === 'reset' ? 'Reset progres Preview' : decision === 'case-study' ? 'Kirim keputusan' : 'Kirim jawaban Quiz'"
-            :processing-label="decision === 'reset' ? 'Mereset…' : decision === 'case-study' ? 'Mengirim keputusan…' : 'Mengirim jawaban…'"
+            :processing-label="decision === 'reset' ? 'Meresetâ€¦' : decision === 'case-study' ? 'Mengirim keputusanâ€¦' : 'Mengirim jawabanâ€¦'"
             :processing="decision === 'reset' ? actionBusy : decision === 'case-study' ? caseBusy : quizBusy"
             :destructive="decision === 'reset'"
             @cancel="decision = null"
             @confirm="confirmDecision"
         />
-    </AppLayout>
 </template>
 
 <style scoped>
-.course-hero { border: 1px solid var(--line); border-radius: 1.5rem; padding: clamp(1.5rem, 4vw, 2.5rem); background: linear-gradient(135deg, var(--surface), var(--brand-soft)); box-shadow: var(--shadow-sm); }
-.course-item-link { display: flex; align-items: center; gap: .65rem; border-radius: .85rem; padding: .7rem .75rem; color: var(--muted); transition: background-color 160ms ease, color 160ms ease, transform 160ms ease; }
-.course-item-link:hover { background: var(--surface-2); color: var(--ink); } .course-item-link:active { transform: scale(.99); } .course-item-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.course-item-current { background: var(--brand-soft); color: var(--brand-chip-text); }
-.preview-banner { position: sticky; top: .75rem; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid var(--brand); border-radius: 1rem; padding: 1rem; background: var(--surface); box-shadow: var(--shadow-sm); }
-.video-stage { background: var(--ink); }
-.quiz-stat { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid var(--line); border-radius: 1rem; padding: .85rem 1rem; background: var(--surface-2); }
-.quiz-option { display: flex; min-height: 44px; cursor: pointer; align-items: center; gap: .75rem; border: 1px solid var(--line); border-radius: 1rem; padding: .8rem 1rem; color: var(--ink); transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease; }
+.content-experience { margin-inline:auto; overflow:hidden; border:1px solid var(--line); border-radius:1.5rem; background:var(--surface); box-shadow:var(--shadow-sm); }
+.content-experience :deep(.content-header) { border-bottom:1px solid var(--line); }
+.content-experience :deep(.content-header .content-kicker),.content-experience :deep(.content-header .t-muted){color:var(--ink)}
+.player-article { max-width: 52rem; }
+.article-reading-surface { padding:clamp(1.5rem,4vw,3rem) clamp(1.25rem,5vw,3.5rem); background:linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--surface) 96%,var(--brand-soft))); }
+.article-completion-zone { border-top:1px solid var(--line); padding:1.25rem clamp(1.25rem,5vw,3.5rem) 1.5rem; background:var(--surface-2); }
+.article-completion-zone .t-muted{color:var(--ink)}
+.completion-confirmation { display:flex;align-items:flex-start;gap:.75rem;color:var(--ok); }
+.player-video { max-width:72rem; background:color-mix(in srgb,var(--surface) 94%,var(--ink)); }
+.video-stage { position:relative; margin-inline:clamp(.75rem,2vw,1.5rem); overflow:hidden; border:1px solid color-mix(in srgb,var(--line) 35%,transparent); border-radius:1.15rem; background:#05070b; box-shadow:0 1.25rem 3rem color-mix(in srgb,var(--ink) 20%,transparent); }
+.video-support-panel { margin:1rem clamp(.75rem,2vw,1.5rem) 1.5rem; border:1px solid var(--line); border-radius:1.15rem; background:var(--surface); }
+.video-state-overlay { position: absolute; inset: auto 1rem 1rem; display: flex; min-height: 44px; align-items: center; gap: .65rem; border: 1px solid var(--line); border-radius: .85rem; padding: .7rem .9rem; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); pointer-events: none; }
+.video-rate-select { border-color: var(--line); transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
+.video-rate-select:hover:not(:disabled) { border-color: var(--brand); }
+.video-rate-select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.video-rate-select:active:not(:disabled) { transform: scale(.99); }
+.video-rate-select:disabled { cursor: not-allowed; opacity: .6; }
+.player-quiz { max-width:58rem; }
+.quiz-workspace { background:linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--surface-2) 55%,var(--surface))); }
+.quiz-stat { display: flex; min-height:4.65rem; flex-direction:column; align-items:flex-start; justify-content:center; gap:.25rem; border: 1px solid var(--line); border-radius: 1rem; padding: .8rem 1rem; background: var(--surface-2); }
+.quiz-stat span { color:var(--ink);font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }.quiz-stat strong{font-size:1.05rem}
+.quiz-question-stage { border-top:1px solid var(--line);padding-top:1.5rem; }
+.quiz-timer { display:inline-flex;min-height:2.25rem;align-items:center;gap:.45rem;border:1px solid var(--line);border-radius:999px;padding:.35rem .75rem;font-size:.875rem;font-weight:700;background:var(--surface); }
+.question-progress,.case-progress { height:.35rem;overflow:hidden;border-radius:999px;background:var(--surface-2); }.question-progress span,.case-progress span{display:block;height:100%;border-radius:inherit;background:var(--brand);transition:width 180ms ease}
+.quiz-option { display: flex; min-height: 52px; cursor: pointer; align-items: center; gap: .75rem; border: 1px solid var(--line); border-radius: 1rem; padding: .8rem 1rem; color: var(--ink); background:var(--surface); transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease; }
 .quiz-option:hover { border-color: var(--brand); background: var(--brand-soft); }
+.quiz-option-selected { border-color:var(--brand);background:var(--brand-soft);box-shadow:inset 3px 0 0 var(--brand); }
+.quiz-option-letter { display:grid;width:1.8rem;height:1.8rem;flex:none;place-items:center;border:1px solid var(--line);border-radius:.55rem;color:var(--muted);font-size:.75rem;font-weight:800;background:var(--surface-2); }.quiz-option-selected .quiz-option-letter{border-color:var(--brand);color:var(--brand);background:var(--surface)}
 .quiz-option:active { transform: scale(.995); }
 .quiz-option:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
-.case-runtime-scene { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; background: var(--surface); }
-.case-runtime-option { display: flex; min-height: 44px; cursor: pointer; align-items: center; gap: .75rem; border: 1px solid var(--line); border-radius: 1rem; padding: .85rem 1rem; color: var(--ink); background: var(--surface-2); transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease; }
+.player-case-study { max-width:62rem; }
+.case-workspace { background:color-mix(in srgb,var(--warn-bg) 20%,var(--surface)); }
+.scenario-brief { border-inline-start:4px solid var(--warn);border-radius:0 1rem 1rem 0;padding:1rem 1.1rem;background:var(--warn-bg); }.scenario-brief>p:first-child{color:var(--warn)}
+.case-runtime-scene { border: 1px solid var(--line); border-radius: 1.25rem; padding: 1rem; background: var(--surface); box-shadow:var(--shadow-sm); }
+.scene-kicker { display:inline-flex;border-radius:999px;padding:.3rem .65rem;color:var(--warn);background:var(--warn-bg);font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }
+.case-runtime-option { display: flex; min-height: 52px; cursor: pointer; align-items: center; gap: .75rem; border: 1px solid var(--line); border-radius: 1rem; padding: .85rem 1rem; color: var(--ink); background: var(--surface-2); transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease; }
 .case-runtime-option:hover { border-color: var(--brand); background: var(--brand-soft); }
+.case-runtime-option-selected { border-color:var(--brand);background:var(--brand-soft);box-shadow:inset 3px 0 0 var(--brand); }
 .case-runtime-option:active { transform: scale(.995); }
 .case-runtime-option:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 .case-review-option { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; background: var(--surface-2); }
+.case-review-option .t-muted { color:var(--ink); }
 .case-review-selected { border-color: var(--brand); background: var(--brand-soft); }
-@media (min-width: 640px) { .case-runtime-scene { padding: 1.25rem; } }
-@media (prefers-reduced-motion: reduce) { .course-item-link, .video-stage *, .case-runtime-option { transition: none !important; } }
-@media (max-width: 640px) { .preview-banner { align-items: stretch; flex-direction: column; } }
+@media (min-width: 640px) { .case-runtime-scene { padding: 1.5rem; } }
+@media (max-width: 480px) { .content-experience{border-radius:1.15rem}.video-stage,.video-support-panel{margin-inline:.5rem}.video-support-panel{margin-bottom:.75rem}.quiz-option,.case-runtime-option{padding:.85rem}.quiz-option input{width:1.15rem;height:1.15rem} }
+@media (prefers-reduced-motion: reduce) { .video-stage *, .video-rate-select, .case-runtime-option, .quiz-option, .question-progress span, .case-progress span { transition: none !important; } }
 </style>
+
