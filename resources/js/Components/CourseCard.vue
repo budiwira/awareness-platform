@@ -67,7 +67,7 @@ const formatDate = value => value ? new Intl.DateTimeFormat('id-ID', { day: 'num
                     <ProgressBar :value="assignment.progress.percentage" :label="`Progres ${assignment.title}`" :quiet="paused" />
                     <p class="mt-2 text-xs leading-5 t-muted">
                         {{ assignment.progress.required_completed }} dari {{ assignment.progress.required_total }} materi wajib selesai
-                        <span v-if="assignment.progress.optional_total"> Â· {{ assignment.progress.optional_completed }}/{{ assignment.progress.optional_total }} opsional</span>
+                        <span v-if="assignment.progress.optional_total"> · {{ assignment.progress.optional_completed }}/{{ assignment.progress.optional_total }} opsional</span>
                     </p>
                 </div>
 
@@ -122,4 +122,3 @@ const formatDate = value => value ? new Intl.DateTimeFormat('id-ID', { day: 'num
 .certificate-action:hover { border-color: var(--brand); background: var(--brand-soft); }
 @media (prefers-reduced-motion: reduce) { .course-card, .course-action, .certificate-action { transition: none; } .course-card:hover { transform: none; } }
 </style>
-

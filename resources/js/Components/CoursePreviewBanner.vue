@@ -15,7 +15,7 @@ const formatDateTime = value => value
     <div class="course-preview-banner-wrap">
         <section class="preview-banner fade-in" data-testid="preview-banner" aria-label="Mode Preview sebagai Learner">
             <div>
-                <p class="font-display text-sm font-semibold t-ink">Preview sebagai Learner Â· {{ runtime.preview.version_state === 'draft' ? 'Draft' : 'Published' }} v{{ runtime.preview.version_number }}</p>
+                <p class="font-display text-sm font-semibold t-ink">Preview sebagai Learner · {{ runtime.preview.version_state === 'draft' ? 'Draft' : 'Published' }} v{{ runtime.preview.version_number }}</p>
                 <p class="mt-1 text-xs leading-5 t-muted">Progres ini sementara, tidak disimpan sebagai aktivitas Learner, dan dipertahankan hanya di tab browser ini hingga Preview direset, tab ditutup, atau token kedaluwarsa pada {{ formatDateTime(runtime.preview.expires_at) }}.</p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -36,4 +36,3 @@ const formatDateTime = value => value
 .preview-error { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin-top:.75rem; border:1px solid var(--danger); border-radius:.9rem; padding:.85rem 1rem; background:var(--danger-bg); color:var(--danger); font-size:.875rem; }
 @media (max-width:640px) { .preview-banner { align-items:stretch; flex-direction:column; } }
 </style>
-

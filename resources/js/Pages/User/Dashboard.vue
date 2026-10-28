@@ -128,7 +128,7 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
 
                                 <div v-if="dashboard.continue_learning.contexts.length" class="mt-3 flex flex-wrap gap-2">
                                     <span v-for="context in dashboard.continue_learning.contexts" :key="`${context.type}-${context.label}`" class="chip-brand rounded-full border px-3 py-1 text-xs font-medium">
-                                        {{ context.type }} Â· {{ context.label }}
+                                        {{ context.type }} · {{ context.label }}
                                     </span>
                                 </div>
 
@@ -214,7 +214,7 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
                                 </div>
                                 <svg v-if="summary.url" class="mt-1 h-4 w-4 t-muted transition-transform duration-150 group-hover:translate-x-1" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
                             </div>
-                            <p class="mt-3 text-xs t-muted"><span class="font-semibold t-ink">{{ summary.active }}</span> aktif Â· <span class="font-semibold t-ink">{{ summary.completed }}</span> selesai</p>
+                            <p class="mt-3 text-xs t-muted"><span class="font-semibold t-ink">{{ summary.active }}</span> aktif · <span class="font-semibold t-ink">{{ summary.completed }}</span> selesai</p>
                         </component>
                     </div>
                 </section>
@@ -308,4 +308,3 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
     .recovery-card:hover { transform: none; }
 }
 </style>
-

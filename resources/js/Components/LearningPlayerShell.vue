@@ -82,7 +82,7 @@ onMounted(() => {
         <main id="learning-player-content" class="learning-player__main" tabindex="-1">
             <div class="learning-player__context fade-in">
                 <div class="min-w-0">
-                    <p class="text-xs font-bold uppercase tracking-[0.14em]" style="color:var(--brand-contrast)">{{ itemTypeLabel }} Â· {{ runtime.requested_item.required ? 'Wajib' : 'Opsional' }}</p>
+                    <p class="text-xs font-bold uppercase tracking-[0.14em]" style="color:var(--brand-contrast)">{{ itemTypeLabel }} · {{ runtime.requested_item.required ? 'Wajib' : 'Opsional' }}</p>
                     <p class="mt-1 truncate text-sm t-muted">{{ currentModule?.position }}. {{ currentModule?.title }}</p>
                 </div>
                 <span v-if="runtime.requested_item.completed" class="player-state">Selesai</span>
@@ -162,4 +162,3 @@ onMounted(() => {
 }
 @media (prefers-reduced-motion:reduce) { .player-exit,.player-contents,.player-theme,.player-progress { transition:none; } }
 </style>
-

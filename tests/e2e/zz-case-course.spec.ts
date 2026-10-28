@@ -1,10 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { runCourseFixtureCommand } from './course-fixture-command';
 
 const fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/course.json', 'utf-8'));
-const e2eEnv = { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e', DB_OWNER_DATABASE: 'awareness_e2e' };
 
 async function login(page: Page, email: string) {
   await page.context().clearCookies();
@@ -33,7 +32,7 @@ async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState === 'finished'));
 }
 
-test('Case Study Builder, Preview, and learner flow stay authoritative and accessible', async ({ page }) => {
+test('Case Study Builder, Preview, and learner flow stay authoritative and accessible', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   const browserErrors: string[] = [];
   page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`));
@@ -48,7 +47,7 @@ test('Case Study Builder, Preview, and learner flow stay authoritative and acces
   await newEditor.getByRole('button', { name: 'Simpan case_study' }).click();
   await expect(page.getByRole('heading', { name: 'Draf Persisten E2E' })).toBeVisible();
 
-  await page.getByRole('tab', { name: 'Review & Publish' }).click();
+  await page.getByRole('tab', { name: 'Readiness' }).click();
   await expect(page.getByText('Case Study wajib memiliki sedikitnya satu adegan.').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish Course' })).toBeDisabled();
   await page.getByRole('tab', { name: 'Curriculum' }).click();
@@ -108,9 +107,9 @@ test('Case Study Builder, Preview, and learner flow stay authoritative and acces
     await assertQuality(page);
   }
 
-  expect(execFileSync('php', ['artisan', 'course:e2e-fixture', '--capture-preview-baseline'], { env: e2eEnv, encoding: 'utf8' })).toContain('baseline captured');
+  expect(runCourseFixtureCommand('--capture-preview-baseline')).toContain('baseline captured');
   await page.goto(`/platform/courses/${fixture.caseBuilderCourseId}/versions/${fixture.caseBuilderVersionId}/preview`);
-  await page.getByRole('button', { name: 'Respons Phishing E2E', exact: true }).click();
+  await page.getByRole('button', { name: 'Lanjutkan Preview' }).click();
   await expect(page.getByText('Kredensial tidak boleh dibagikan.')).toHaveCount(0);
   const unsafePreview = page.getByRole('radio', { name: 'Klik tautan dan kirim kata sandi.' });
   await unsafePreview.focus();
@@ -124,9 +123,15 @@ test('Case Study Builder, Preview, and learner flow stay authoritative and acces
   await assertQuality(page);
   await page.getByRole('button', { name: 'Reset Preview' }).click();
   await page.getByRole('dialog', { name: 'Reset progres Preview?' }).getByRole('button', { name: 'Reset progres Preview' }).click();
-  await page.getByRole('button', { name: 'Respons Phishing E2E', exact: true }).click();
+  await page.getByRole('button', { name: 'Lanjutkan Preview' }).click();
   await expect(page.getByRole('button', { name: 'Kirim keputusan', exact: true })).toBeDisabled();
-  expect(execFileSync('php', ['artisan', 'course:e2e-fixture', '--verify-preview'], { env: e2eEnv, encoding: 'utf8' })).toContain('remain unchanged');
+  expect(runCourseFixtureCommand('--verify-preview')).toContain('remain unchanged');
+
+  await page.goto(`/platform/courses/${fixture.caseBuilderCourseId}/awareness`);
+  await page.locator('section[aria-labelledby="audience-heading"] input[type="checkbox"]').first().check();
+  await page.locator('section[aria-labelledby="topics-heading"] label:has(input[type="checkbox"])').first().click();
+  await page.getByRole('button', { name: 'Simpan Audience & Topics' }).click();
+  await expect(page.getByText('Audience dan Awareness Topics berhasil diperbarui.')).toBeVisible();
 
   await page.goto(`/platform/courses/${fixture.caseBuilderCourseId}/readiness`);
   await expect(page.getByText('Tidak ada blocker. Draft memenuhi syarat publikasi.')).toBeVisible();
@@ -147,7 +152,14 @@ test('Case Study Builder, Preview, and learner flow stay authoritative and acces
   await login(page, fixture.caseLearnerEmail);
   await page.goto(`/me/courses/${fixture.caseAssignmentId}/items/${fixture.caseRuntimeItemId}`);
   await expect(page.getByText('Token yang terekspos harus segera dicabut.')).toHaveCount(0);
+  await expect(page.getByTestId('case-study-experience')).toBeVisible();
+  await setTheme(page, 'light');
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.screenshot({ path: testInfo.outputPath('imp6-case-study-light-390.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({ path: testInfo.outputPath('imp6-case-study-light-1440.png'), fullPage: true });
   await page.getByRole('radio', { name: 'Biarkan token tetap aktif.' }).check();
+  await expect(page.getByRole('radio', { name: 'Biarkan token tetap aktif.' }).locator('xpath=ancestor::label[1]')).toHaveClass(/case-runtime-option-selected/);
   await page.getByRole('button', { name: 'Kirim keputusan', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: 'Kirim keputusan Case Study?' });
   await expect(confirmation).toContainText('tidak dapat diubah');
@@ -165,7 +177,7 @@ test('Case Study Builder, Preview, and learner flow stay authoritative and acces
     return data;
   }, { assignmentId: fixture.caseAssignmentId, itemId: fixture.caseRuntimeItemId, sceneId: fixture.caseRuntimeSceneId, optionId: fixture.caseRuntimePoorOptionId });
   expect(replay.state).toBe('completed');
-  await page.getByRole('link', { name: 'Course Overview' }).click();
+  await page.getByRole('link', { name: 'Keluar Course' }).click();
   await expect(page.getByRole('link', { name: 'Lihat sertifikat' })).toBeVisible();
 
   await login(page, fixture.learnerEmail);
@@ -200,7 +212,7 @@ test('Case Study unknown submission outcome reconciles to canonical completion',
   await expect(page.getByRole('heading', { name: 'Review keputusan' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Review keputusan' })).toBeVisible();
-  await page.getByRole('link', { name: 'Course Overview' }).click();
+  await page.getByRole('link', { name: 'Keluar Course' }).click();
   await expect(page.getByRole('link', { name: 'Lihat sertifikat' })).toBeVisible();
   await assertQuality(page);
 });
@@ -209,8 +221,11 @@ test('Case Study completion unlocks the next required item from server state', a
   test.setTimeout(90_000);
   await login(page, fixture.caseSequentialLearnerEmail);
   await page.goto(`/me/courses/${fixture.caseSequentialAssignmentId}/items/${fixture.caseSequentialItemId}`);
-  const futureItem = page.getByText('Panduan Lanjutan E2E', { exact: true });
-  await expect(futureItem.locator('xpath=ancestor::span[@aria-disabled="true"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Daftar materi' }).click();
+  let contentsDrawer = page.getByRole('dialog', { name: 'Daftar materi' });
+  const futureItem = contentsDrawer.getByText('Panduan Lanjutan E2E', { exact: true });
+  await expect(futureItem.locator('xpath=ancestor::div[@aria-disabled="true"]')).toBeVisible();
+  await contentsDrawer.getByRole('button', { name: 'Tutup daftar materi' }).click();
   await page.getByRole('radio', { name: 'Abaikan aktivitas tersebut.' }).check();
   await page.getByRole('button', { name: 'Kirim keputusan', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: 'Kirim keputusan Case Study?' });
@@ -240,6 +255,8 @@ test('Case Study completion unlocks the next required item from server state', a
   releaseSubmission?.();
   await expect(page.getByRole('heading', { name: 'Review keputusan' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('link', { name: 'Panduan Lanjutan E2E', exact: true })).toHaveAttribute('href', new RegExp(`/items/${fixture.caseSequentialArticleItemId}$`));
+  await page.getByRole('button', { name: 'Daftar materi' }).click();
+  contentsDrawer = page.getByRole('dialog', { name: 'Daftar materi' });
+  await expect(contentsDrawer.getByRole('link', { name: /Panduan Lanjutan E2E/ })).toHaveAttribute('href', new RegExp(`/items/${fixture.caseSequentialArticleItemId}$`));
   await expect(page.getByRole('link', { name: 'Lihat sertifikat' })).toHaveCount(0);
 });

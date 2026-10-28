@@ -34,7 +34,7 @@ const pathVariants = { active: 'active', completed: 'completed', cancelled: 'neu
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <BaseBadge :variant="pathVariants[path.status] || 'neutral'">{{ pathLabels[path.status] || path.status }}</BaseBadge>
-                        <span class="text-xs font-bold uppercase tracking-[0.14em] t-muted">{{ path.progress.required_total }} wajib Â· {{ optionalCourses.length }} opsional</span>
+                        <span class="text-xs font-bold uppercase tracking-[0.14em] t-muted">{{ path.progress.required_total }} wajib · {{ optionalCourses.length }} opsional</span>
                     </div>
                     <p class="mt-5 text-xs font-bold uppercase tracking-[0.16em]" style="color:var(--brand-contrast)">Perjalanan belajar terarah</p>
                     <h1 class="font-display mt-2 text-3xl font-bold t-ink">{{ path.name }}</h1>
@@ -76,7 +76,7 @@ const pathVariants = { active: 'active', completed: 'completed', cancelled: 'neu
                     <ol class="journey-list mt-4">
                         <li v-for="course in requiredCourses" :key="course.position" class="journey-row">
                             <span :class="['journey-marker', `journey-marker--${course.state}`]" aria-hidden="true">{{ course.position }}</span>
-                            <div class="min-w-0 flex-1"><p class="text-xs font-bold uppercase tracking-wide t-ink">Langkah {{ course.position }} Â· Wajib</p><h3 class="font-display mt-1 font-bold t-ink">{{ course.title }}</h3><p class="mt-1 text-xs t-ink">Course v{{ course.version_number }}</p><p v-if="['needs_attention','cancelled'].includes(course.state)" class="mt-2 text-sm t-ink">Course ini belum dapat dilanjutkan. Progres sebelumnya tetap tersimpan.</p></div>
+                            <div class="min-w-0 flex-1"><p class="text-xs font-bold uppercase tracking-wide t-ink">Langkah {{ course.position }} · Wajib</p><h3 class="font-display mt-1 font-bold t-ink">{{ course.title }}</h3><p class="mt-1 text-xs t-ink">Course v{{ course.version_number }}</p><p v-if="['needs_attention','cancelled'].includes(course.state)" class="mt-2 text-sm t-ink">Course ini belum dapat dilanjutkan. Progres sebelumnya tetap tersimpan.</p></div>
                             <BaseBadge :variant="variants[course.state] || 'neutral'">{{ labels[course.state] }}</BaseBadge>
                             <Link v-if="course.action_url" :href="course.action_url" class="btn btn-secondary justify-center">Buka Course</Link>
                         </li>
@@ -91,7 +91,7 @@ const pathVariants = { active: 'active', completed: 'completed', cancelled: 'neu
                     <ol class="journey-list mt-4">
                         <li v-for="course in optionalCourses" :key="course.position" class="journey-row journey-row--optional">
                             <span :class="['journey-marker', 'journey-marker--optional', `journey-marker--${course.state}`]" aria-hidden="true">{{ course.position }}</span>
-                            <div class="min-w-0 flex-1"><p class="text-xs font-bold uppercase tracking-wide t-muted">Pilihan Â· Opsional</p><h3 class="font-display mt-1 font-bold t-ink">{{ course.title }}</h3><p class="mt-1 text-xs t-muted">Course v{{ course.version_number }}</p></div>
+                            <div class="min-w-0 flex-1"><p class="text-xs font-bold uppercase tracking-wide t-muted">Pilihan · Opsional</p><h3 class="font-display mt-1 font-bold t-ink">{{ course.title }}</h3><p class="mt-1 text-xs t-muted">Course v{{ course.version_number }}</p></div>
                             <BaseBadge :variant="variants[course.state] || 'neutral'">{{ labels[course.state] }}</BaseBadge>
                             <Link v-if="course.action_url" :href="course.action_url" class="btn btn-secondary justify-center">Buka Course</Link>
                         </li>
@@ -126,4 +126,3 @@ const pathVariants = { active: 'active', completed: 'completed', cancelled: 'neu
 @media (min-width:640px) { .path-summary { grid-template-columns:minmax(0,1fr) minmax(20rem,1fr); align-items:center; } .journey-row { flex-direction:row; align-items:center; padding:1.25rem; } }
 @media (prefers-reduced-motion:reduce) { .back-link { transition:none; } .back-link:active { transform:none; } }
 </style>
-

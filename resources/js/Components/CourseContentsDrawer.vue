@@ -44,7 +44,7 @@ const itemTypeLabel = type => ({ article: 'Artikel', video: 'Video', quiz: 'Quiz
                             <span class="contents-item__icon" :data-state="item.completed ? 'completed' : item.current ? 'current' : 'available'" aria-hidden="true">
                                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" :d="item.completed ? 'M5 13l4 4L19 7' : 'M9 5l7 7-7 7'" /></svg>
                             </span>
-                            <span class="min-w-0 flex-1"><strong class="block truncate">{{ item.title }}</strong><small class="mt-1 block">{{ itemTypeLabel(item.type) }} Â· {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
+                            <span class="min-w-0 flex-1"><strong class="block truncate">{{ item.title }}</strong><small class="mt-1 block">{{ itemTypeLabel(item.type) }} · {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
                         </button>
                         <Link
                             v-else-if="item.accessible"
@@ -57,13 +57,13 @@ const itemTypeLabel = type => ({ article: 'Artikel', video: 'Video', quiz: 'Quiz
                             <span class="contents-item__icon" :data-state="item.completed ? 'completed' : item.current ? 'current' : 'available'" aria-hidden="true">
                                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" :d="item.completed ? 'M5 13l4 4L19 7' : 'M9 5l7 7-7 7'" /></svg>
                             </span>
-                            <span class="min-w-0 flex-1"><strong class="block truncate">{{ item.title }}</strong><small class="mt-1 block">{{ itemTypeLabel(item.type) }} Â· {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
+                            <span class="min-w-0 flex-1"><strong class="block truncate">{{ item.title }}</strong><small class="mt-1 block">{{ itemTypeLabel(item.type) }} · {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
                         </Link>
                         <div v-else class="contents-item contents-item--locked" aria-disabled="true">
                             <span class="contents-item__icon" data-state="locked" aria-hidden="true">
                                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 1 1 8 0v4m-9 0h10v9H7z" /></svg>
                             </span>
-                            <span class="min-w-0 flex-1"><strong class="block truncate">{{ item.title }}</strong><small class="mt-1 block">Terkunci Â· {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
+                            <span class="min-w-0 flex-1"><strong class="block truncate">{{ item.title }}</strong><small class="mt-1 block">Terkunci · {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
                         </div>
                     </li>
                 </ol>
@@ -95,4 +95,3 @@ const itemTypeLabel = type => ({ article: 'Artikel', video: 'Video', quiz: 'Quiz
 .contents-item__icon[data-state="current"] { color:var(--brand-contrast); background:var(--brand-soft); }
 @media (prefers-reduced-motion:reduce) { .contents-close,.contents-item { transition:none; } }
 </style>
-

@@ -85,7 +85,7 @@ const formatDate = value => value
                 <ProgressBar class="mt-5 w-full" :value="runtime.progress.percentage" :label="`Progres ${runtime.course.title}`" />
                 <p class="mt-2 text-center text-xs leading-5 t-muted">
                     {{ runtime.progress.required_completed }} dari {{ runtime.progress.required_total }} materi wajib selesai
-                    <span v-if="runtime.progress.optional_total"> Â· {{ runtime.progress.optional_completed }}/{{ runtime.progress.optional_total }} opsional</span>
+                    <span v-if="runtime.progress.optional_total"> · {{ runtime.progress.optional_completed }}/{{ runtime.progress.optional_total }} opsional</span>
                 </p>
             </div>
         </section>
@@ -135,7 +135,7 @@ const formatDate = value => value
                         <p class="text-xs font-bold uppercase tracking-[0.14em]" style="color: var(--brand-contrast)">Kurikulum</p>
                         <h2 id="course-curriculum-title" class="font-display mt-2 text-2xl font-bold t-ink">Isi Course</h2>
                     </div>
-                    <p class="text-sm t-muted">{{ runtime.modules.length }} modul Â· {{ runtime.modules.reduce((total, module) => total + module.items.length, 0) }} materi</p>
+                    <p class="text-sm t-muted">{{ runtime.modules.length }} modul · {{ runtime.modules.reduce((total, module) => total + module.items.length, 0) }} materi</p>
                 </div>
 
                 <ol class="mt-6 space-y-5">
@@ -160,7 +160,7 @@ const formatDate = value => value
                                     <span class="course-curriculum-item__icon" :data-state="item.completed ? 'completed' : item.current ? 'current' : 'available'" aria-hidden="true">
                                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" :d="item.completed ? 'M5 13l4 4L19 7' : 'M9 5l7 7-7 7'" /></svg>
                                     </span>
-                                    <span class="min-w-0 flex-1"><strong class="block truncate t-ink">{{ item.title }}</strong><small class="mt-1 block t-muted">{{ itemTypeLabel(item.type) }} Â· {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
+                                    <span class="min-w-0 flex-1"><strong class="block truncate t-ink">{{ item.title }}</strong><small class="mt-1 block t-muted">{{ itemTypeLabel(item.type) }} · {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
                                     <span class="course-curriculum-item__state">{{ itemStateLabel(item) }}</span>
                                 </button>
                                 <Link
@@ -172,14 +172,14 @@ const formatDate = value => value
                                     <span class="course-curriculum-item__icon" :data-state="item.completed ? 'completed' : item.current ? 'current' : 'available'" aria-hidden="true">
                                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" :d="item.completed ? 'M5 13l4 4L19 7' : 'M9 5l7 7-7 7'" /></svg>
                                     </span>
-                                    <span class="min-w-0 flex-1"><strong class="block truncate t-ink">{{ item.title }}</strong><small class="mt-1 block t-muted">{{ itemTypeLabel(item.type) }} Â· {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
+                                    <span class="min-w-0 flex-1"><strong class="block truncate t-ink">{{ item.title }}</strong><small class="mt-1 block t-muted">{{ itemTypeLabel(item.type) }} · {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
                                     <span class="course-curriculum-item__state">{{ itemStateLabel(item) }}</span>
                                 </Link>
                                 <div v-else class="course-curriculum-item course-curriculum-item--locked" aria-disabled="true">
                                     <span class="course-curriculum-item__icon" data-state="locked" aria-hidden="true">
                                         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 1 1 8 0v4m-9 0h10v9H7z" /></svg>
                                     </span>
-                                    <span class="min-w-0 flex-1"><strong class="block truncate t-ink">{{ item.title }}</strong><small class="mt-1 block t-muted">{{ itemTypeLabel(item.type) }} Â· {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
+                                    <span class="min-w-0 flex-1"><strong class="block truncate t-ink">{{ item.title }}</strong><small class="mt-1 block t-muted">{{ itemTypeLabel(item.type) }} · {{ item.required ? 'Wajib' : 'Opsional' }}</small></span>
                                     <span class="course-curriculum-item__state">Terkunci</span>
                                 </div>
                             </li>
@@ -239,4 +239,3 @@ const formatDate = value => value
 @media (max-width:639px) { .course-detail__hero { border-radius:1.25rem; } .course-detail__progress-ring { width:7rem; } .course-curriculum-item { align-items:flex-start; } .course-curriculum-item__state { display:none; } }
 @media (prefers-reduced-motion:reduce) { .course-detail__back,.course-curriculum-item { transition:none; } }
 </style>
-

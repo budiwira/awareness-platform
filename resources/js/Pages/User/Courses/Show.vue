@@ -653,7 +653,7 @@ onBeforeUnmount(() => {
                                 <div class="h-full rounded-full transition-[width] duration-200" style="background: var(--brand)" :style="{ width: `${Math.min(100, progress?.coverage_percent ?? 0)}%` }" />
                             </div>
                             <p class="mt-2 text-xs leading-5 t-muted">Tonton setidaknya 90% video ini untuk menyelesaikan materi. Progres dihitung dari rentang pemutaran unik yang diterima server.</p>
-                            <p v-if="sessionStarting" class="mt-3 text-sm t-muted">Menyiapkan sesi progresâ€¦</p>
+                            <p v-if="sessionStarting" class="mt-3 text-sm t-muted">Menyiapkan sesi progres…</p>
                             <p v-if="sessionError" class="mt-3 rounded-xl border p-3 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ sessionError }}</p>
                             <p class="sr-only" aria-live="polite">{{ completionAnnouncement }}</p>
                         </div>
@@ -663,7 +663,7 @@ onBeforeUnmount(() => {
                 </article>
                 <article v-else-if="runtime.requested_item?.type === 'quiz'" class="content-experience player-quiz fade-in" data-testid="quiz-experience" :aria-busy="quizBusy">
                     <CourseContentHeader type="quiz" :title="runtime.requested_item.title" :description="quiz.instructions">
-                        <template #label>Quiz Â· {{ quiz.purpose.replaceAll('_', ' ') }}</template>
+                        <template #label>Quiz · {{ quiz.purpose.replaceAll('_', ' ') }}</template>
                         <template #state><BaseBadge :variant="quiz.status === 'passed' ? 'success' : quiz.status === 'needs_attention' ? 'warning' : 'neutral'">{{ quiz.status === 'passed' ? 'Lulus' : quiz.status === 'needs_attention' ? 'Perlu perhatian' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge></template>
                     </CourseContentHeader>
 
@@ -704,16 +704,16 @@ onBeforeUnmount(() => {
                             <div class="flex flex-wrap justify-between gap-3 border-t b-line pt-5">
                                 <button type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="currentQuestion === 0" @click="currentQuestion--">Sebelumnya</button>
                                 <button v-if="currentQuestion < quizAttempt.questions.length - 1" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" @click="currentQuestion++">Berikutnya</button>
-                                <button v-else type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="submitQuiz">{{ quizBusy ? 'Mengirim jawabanâ€¦' : 'Kirim Quiz' }}</button>
+                                <button v-else type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="submitQuiz">{{ quizBusy ? 'Mengirim jawaban…' : 'Kirim Quiz' }}</button>
                             </div>
                         </div>
 
                         <div v-else-if="quizResult" class="rounded-2xl border p-5 b-line" aria-live="polite">
                             <h3 class="font-display text-lg font-semibold t-ink">{{ quizResult.passed ? 'Quiz lulus' : 'Quiz belum lulus' }}</h3>
-                            <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? 'â€”' }}</strong>. {{ quizResult.message }}</p>
+                            <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? '—' }}</strong>. {{ quizResult.message }}</p>
                             <div class="mt-5 flex flex-wrap gap-3">
-                                <button v-if="quizResult.passed" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka reviewâ€¦' : 'Tinjau jawaban' }}</button>
-                                <button v-else-if="quizResult.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attemptâ€¦' : 'Coba lagi' }}</button>
+                                <button v-if="quizResult.passed" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban' }}</button>
+                                <button v-else-if="quizResult.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attempt…' : 'Coba lagi' }}</button>
                             </div>
                         </div>
 
@@ -728,9 +728,9 @@ onBeforeUnmount(() => {
 
                         <div v-else class="flex flex-wrap gap-3">
                             <button v-if="quiz.status !== 'passed' && quiz.status !== 'needs_attention' && quiz.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">
-                                {{ quizBusy ? 'Menyiapkan attemptâ€¦' : quiz.active_attempt_id ? 'Lanjutkan assessment' : attemptRestored ? 'Lanjutkan assessment' : 'Mulai Quiz' }}
+                                {{ quizBusy ? 'Menyiapkan attempt…' : quiz.active_attempt_id ? 'Lanjutkan assessment' : attemptRestored ? 'Lanjutkan assessment' : 'Mulai Quiz' }}
                             </button>
-                            <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka reviewâ€¦' : 'Tinjau jawaban lulus' }}</button>
+                            <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban lulus' }}</button>
                         </div>
                     </div>
                 </article>
@@ -743,7 +743,7 @@ onBeforeUnmount(() => {
                     <div class="case-workspace space-y-6 p-5 sm:p-8">
                         <div v-if="caseError" class="rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">
                             <p>{{ caseError }}</p>
-                            <button v-if="caseUnknown" type="button" class="btn btn-secondary mt-3" :disabled="caseBusy" @click="reconcileCaseStudy">{{ caseBusy ? 'Memeriksaâ€¦' : 'Periksa status terbaru' }}</button>
+                            <button v-if="caseUnknown" type="button" class="btn btn-secondary mt-3" :disabled="caseBusy" @click="reconcileCaseStudy">{{ caseBusy ? 'Memeriksa…' : 'Periksa status terbaru' }}</button>
                         </div>
 
                         <template v-if="caseStudy.state === 'ready'">
@@ -760,7 +760,7 @@ onBeforeUnmount(() => {
                             </fieldset>
                             <div class="flex flex-wrap items-center justify-between gap-3 border-t b-line pt-5">
                                 <div class="min-w-48 flex-1"><div class="flex items-center justify-between gap-3 text-sm"><span class="t-muted">Progres keputusan</span><strong class="tabular-nums t-ink">{{ Object.keys(caseDecisions).length }} / {{ caseStudy.scenes.length }}</strong></div><div class="case-progress mt-2" role="progressbar" aria-label="Progres keputusan" aria-valuemin="0" :aria-valuemax="caseStudy.scenes.length" :aria-valuenow="Object.keys(caseDecisions).length"><span :style="{ width: `${(Object.keys(caseDecisions).length / caseStudy.scenes.length) * 100}%` }" /></div></div>
-                                <button type="button" class="btn btn-primary" :disabled="caseBusy || !caseComplete" @click="submitCaseStudy">{{ caseBusy ? 'Mengirim keputusanâ€¦' : 'Kirim keputusan' }}</button>
+                                <button type="button" class="btn btn-primary" :disabled="caseBusy || !caseComplete" @click="submitCaseStudy">{{ caseBusy ? 'Mengirim keputusan…' : 'Kirim keputusan' }}</button>
                             </div>
                         </template>
 
@@ -797,7 +797,7 @@ onBeforeUnmount(() => {
                     ? 'Keputusan akan dikirim sekali dan tidak dapat diubah setelah submission berhasil. Review edukatif akan terbuka setelah server mengonfirmasi hasil.'
                     : 'Jawaban akan dikirim untuk dinilai dan tidak dapat diubah setelah pengiriman berhasil.'"
             :confirm-label="decision === 'reset' ? 'Reset progres Preview' : decision === 'case-study' ? 'Kirim keputusan' : 'Kirim jawaban Quiz'"
-            :processing-label="decision === 'reset' ? 'Meresetâ€¦' : decision === 'case-study' ? 'Mengirim keputusanâ€¦' : 'Mengirim jawabanâ€¦'"
+            :processing-label="decision === 'reset' ? 'Mereset…' : decision === 'case-study' ? 'Mengirim keputusan…' : 'Mengirim jawaban…'"
             :processing="decision === 'reset' ? actionBusy : decision === 'case-study' ? caseBusy : quizBusy"
             :destructive="decision === 'reset'"
             @cancel="decision = null"
@@ -853,4 +853,3 @@ onBeforeUnmount(() => {
 @media (max-width: 480px) { .content-experience{border-radius:1.15rem}.video-stage,.video-support-panel{margin-inline:.5rem}.video-support-panel{margin-bottom:.75rem}.quiz-option,.case-runtime-option{padding:.85rem}.quiz-option input{width:1.15rem;height:1.15rem} }
 @media (prefers-reduced-motion: reduce) { .video-stage *, .video-rate-select, .case-runtime-option, .quiz-option, .question-progress span, .case-progress span { transition: none !important; } }
 </style>
-
