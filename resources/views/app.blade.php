@@ -8,13 +8,13 @@
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
+        <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
 
         <script>
             (() => {
                 const savedTheme = localStorage.getItem('theme');
-                const publicPath = location.pathname === '/' || location.pathname === '/login';
-                document.documentElement.dataset.theme = savedTheme || (publicPath ? 'light' : 'dark');
+                const systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                document.documentElement.dataset.theme = savedTheme || systemTheme;
             })();
         </script>
 

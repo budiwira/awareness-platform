@@ -1,6 +1,8 @@
 <script setup>
-import { computed, nextTick, ref, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, ref, onBeforeUnmount, onMounted, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
+import LearnerUserMenu from '@/Components/LearnerUserMenu.vue';
+import NavigationDrawer from '@/Components/NavigationDrawer.vue';
 import ToastRegion from '@/Components/ToastRegion.vue';
 import { useToast } from '@/Composables/useToast';
 
@@ -9,6 +11,7 @@ defineProps({ title: { type: String, default: 'Dashboard' } });
 const page = usePage();
 const toast = useToast();
 const user = computed(() => page.props.auth?.user);
+const isLearner = computed(() => user.value?.role === 'user');
 const surface = computed(() => user.value?.role === 'super_admin' ? 'platform' : 'default');
 const unread = computed(() => page.props.unread ?? 0);
 watch(() => page.props.flash?.success, message => { if (message) toast.success(message); }, { immediate: true });
@@ -36,63 +39,17 @@ const lifecycleBanner = computed(() => {
     if (days <= 3) return { variant: 'warning', text: `Free Trial berakhir dalam ${days} hari. Ajukan upgrade untuk menghindari jeda akses.`, action: 'Ajukan paket' };
     return { variant: 'info', text: `Free Trial berakhir dalam ${days} hari. Tinjau paket agar akses tetap berjalan.`, action: 'Lihat paket' };
 });
-const showMobileNav = ref(false);
-const mobileNavTrigger = ref(null);
-const mobileNavClose = ref(null);
-const mobileNavPanel = ref(null);
-let returnFocusElement = null;
+const showNavigation = ref(false);
 let desktopMediaQuery;
+let themeMediaQuery;
 
 const syncNavigationWithBreakpoint = (event) => {
-    if (event.matches) {
-        closeMobileNav(false);
-    }
+    if (event.matches && !isLearner.value) closeNavigation();
 };
 
-const openMobileNav = async (event) => {
-    returnFocusElement = event.currentTarget;
-    showMobileNav.value = true;
-    await nextTick();
-    mobileNavClose.value?.focus();
-};
-
-const closeMobileNav = (restoreFocus = true) => {
-    if (!showMobileNav.value) return;
-
-    showMobileNav.value = false;
-    if (restoreFocus) {
-        nextTick(() => returnFocusElement?.focus());
-    }
-};
-
-const handleMobileNavKeydown = (event) => {
-    if (!showMobileNav.value) return;
-
-    if (event.key === 'Escape') {
-        event.preventDefault();
-        closeMobileNav();
-        return;
-    }
-
-    if (event.key !== 'Tab') return;
-
-    const focusable = [...(mobileNavPanel.value?.querySelectorAll(
-        'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])'
-    ) ?? [])].filter(element => element.getClientRects().length);
-    if (!focusable.length) return;
-
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-    }
-};
-
-const theme = ref('dark');
+const openNavigation = () => { showNavigation.value = true; };
+const closeNavigation = () => { showNavigation.value = false; };
+const theme = ref('light');
 
 const toggleTheme = () => {
     theme.value = theme.value === 'dark' ? 'light' : 'dark';
@@ -101,24 +58,27 @@ const toggleTheme = () => {
 };
 
 onMounted(() => {
-    const saved = localStorage.getItem('theme') || 'dark';
-    theme.value = saved;
-    document.documentElement.dataset.theme = saved;
+    themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const saved = localStorage.getItem('theme');
+    theme.value = saved ?? (themeMediaQuery.matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme.value;
+
+    themeMediaQuery.addEventListener('change', syncThemeWithSystem);
 
     desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
     syncNavigationWithBreakpoint(desktopMediaQuery);
     desktopMediaQuery.addEventListener('change', syncNavigationWithBreakpoint);
-    document.addEventListener('keydown', handleMobileNavKeydown);
 });
 
-watch(showMobileNav, (isOpen) => {
-    document.body.style.overflow = isOpen ? 'hidden' : '';
-});
+const syncThemeWithSystem = (event) => {
+    if (localStorage.getItem('theme')) return;
+    theme.value = event.matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme.value;
+};
 
 onBeforeUnmount(() => {
     desktopMediaQuery?.removeEventListener('change', syncNavigationWithBreakpoint);
-    document.removeEventListener('keydown', handleMobileNavKeydown);
-    document.body.style.overflow = '';
+    themeMediaQuery?.removeEventListener('change', syncThemeWithSystem);
 });
 
 const initials = computed(() =>
@@ -139,9 +99,16 @@ const navIcons = {
     billing: ['M3 6h18M5 10h14v9H5z', 'M8 15h3'],
     content: ['M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2z', 'M8 7h8M8 11h8M8 15h5'],
     courses: ['M4 19.5A2.5 2.5 0 016.5 17H20', 'M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z'],
+    paths: ['M5 4h4v4H5zM15 16h4v4h-4z', 'M9 6h3a4 4 0 014 4v6M8 18h7'],
     cases: ['M9 5V3h6v2M4 7h16v13H4z', 'M4 11h16'],
     ctf: ['M5 3v18M5 4h12l-2 4 2 4H5'],
     tabletop: ['M3 7h18M5 7l1 13h12l1-13M9 11v5M15 11v5', 'M8 7l1-3h6l1 3'],
+    score: ['M4 19V9M10 19V5M16 19v-7M22 19H2'],
+    badge: ['M12 15a6 6 0 100-12 6 6 0 000 12z', 'M8.5 14.5L7 22l5-3 5 3-1.5-7.5'],
+    certificate: ['M12 15a6 6 0 100-12 6 6 0 000 12z', 'M8.5 14.5L7 22l5-3 5 3-1.5-7.5'],
+    history: ['M3 12a9 9 0 109-9 9.8 9.8 0 00-6.4 2.5L3 8', 'M3 3v5h5M12 7v5l3 2'],
+    leaderboard: ['M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z', 'M7 6H4v1a4 4 0 004 4M17 6h3v1a4 4 0 01-4 4'],
+    legacy: ['M3 12a9 9 0 109-9 9.8 9.8 0 00-6.4 2.5L3 8', 'M3 3v5h5M12 7v5l3 2'],
 };
 
 const menus = computed(() => {
@@ -192,21 +159,26 @@ const menus = computed(() => {
     }
 
     return [
-        { section: 'Belajar', items: [
-            { label: 'Dashboard', route: 'user.dashboard' },
-            { label: 'Course Saya', route: 'user.courses.index' },
-            { label: 'Case Studies', route: 'user.cases.index', locked: !entitlements?.features?.includes('case_studies') },
-            { label: 'CTF', route: 'user.ctf.index', locked: !entitlements?.features?.includes('ctf') },
-            { label: 'CTF Events Saya', route: 'user.ctf.events.index', activePrefix: '/me/ctf/events', locked: !entitlements?.features?.includes('ctf') },
-            { label: 'Tabletop — My Exercises', route: 'user.ttx.index', locked: !entitlements?.features?.includes('ttx') },
+        { section: 'Utama', visuallyHiddenSection: true, items: [
+            { label: 'Dashboard', route: 'user.dashboard', icon: 'dashboard' },
         ]},
-        { section: 'Progress', items: [
-            { label: 'Skor Saya', route: 'user.score' },
-            { label: 'Badge', route: 'user.badges.index' },
-            { label: 'Leaderboard', route: 'user.leaderboard.index' },
+        { section: 'Pembelajaran', items: [
+            { label: 'Pembelajaran Saya', route: 'user.courses.index', icon: 'courses' },
+            { label: 'Program Saya', route: 'user.programs.index', icon: 'paths' },
         ]},
-        { section: 'Kompatibilitas', items: [
-            { label: 'Training Legacy', route: 'user.training.index' },
+        { section: 'Latihan', items: [
+            { label: 'Studi Kasus', route: 'user.cases.index', icon: 'cases', locked: !entitlements?.features?.includes('case_studies') },
+            { label: 'CTF', route: 'user.ctf.index', icon: 'ctf', locked: !entitlements?.features?.includes('ctf') },
+            { label: 'CTF Events Saya', route: 'user.ctf.events.index', activePrefix: '/me/ctf/events', icon: 'ctf', locked: !entitlements?.features?.includes('ctf') },
+            { label: 'Tabletop', route: 'user.ttx.index', icon: 'tabletop', locked: !entitlements?.features?.includes('ttx') },
+        ]},
+        { section: 'Progres', items: [
+            { label: 'Skor Saya', route: 'user.score', icon: 'score' },
+            { label: 'Badge', route: 'user.badges.index', icon: 'badge' },
+            { label: 'Leaderboard', route: 'user.leaderboard.index', icon: 'leaderboard' },
+        ]},
+        { section: 'Kompatibilitas', subdued: true, items: [
+            { label: 'Training Legacy', route: 'user.training.index', icon: 'legacy' },
         ]},
     ];
 });
@@ -254,13 +226,15 @@ watch(
     { immediate: true }
 );
 
+watch(() => page.url, closeNavigation);
+
 const logout = () => router.post(route('logout'));
 </script>
 
 <template>
     <div class="app-shell min-h-screen w-full min-w-0 flex" :data-surface="surface">
         <!-- Sidebar desktop -->
-        <aside class="hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--shell-sidebar-bg)">
+        <aside v-if="!isLearner" class="hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--shell-sidebar-bg)">
             <div class="flex items-center gap-3 px-6 h-16 border-b b-line">
                 <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
                 <div>
@@ -288,7 +262,7 @@ const logout = () => router.post(route('logout'));
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
                         </svg>
                     </button>
-                    <div v-else class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider t-muted">
+                    <div v-else :class="['px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider t-muted', group.visuallyHiddenSection ? 'sr-only' : '']">
                         {{ group.section }}
                     </div>
                     <div v-show="isGroupExpanded(group)" :id="`desktop-${group.section.toLowerCase()}-navigation`" class="space-y-1">
@@ -297,7 +271,7 @@ const logout = () => router.post(route('logout'));
                             :key="item.route"
                             :href="route(item.route)"
                             class="app-nav-item relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
-                            :class="[isActive(item) ? 'is-active font-medium' : '', group.collapsible ? 'pl-5' : '']"
+                            :class="[isActive(item) ? 'is-active font-medium' : '', group.collapsible ? 'pl-5' : '', group.subdued ? 'text-xs' : '']"
                             :aria-current="isActive(item) ? 'page' : undefined"
                         >
                             <svg v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -317,84 +291,82 @@ const logout = () => router.post(route('logout'));
             </div>
         </aside>
 
-        <!-- Mobile slide-over -->
-        <div v-if="showMobileNav" class="fixed inset-0 z-40 lg:hidden">
-            <div class="absolute inset-0" style="background: var(--backdrop)" aria-hidden="true" @click="closeMobileNav()"></div>
-            <aside id="mobile-navigation" ref="mobileNavPanel" class="absolute inset-y-0 left-0 flex w-72 flex-col" style="background: var(--shell-sidebar-bg)" role="dialog" aria-modal="true" aria-labelledby="mobile-navigation-title">
-                <div class="flex items-center justify-between px-6 h-16 border-b b-line">
-                    <div class="flex items-center gap-3">
-                        <div class="flex h-9 w-9 items-center justify-center rounded-xl font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
-                        <div>
-                            <div id="mobile-navigation-title" class="font-display font-semibold leading-tight t-ink">SecurAware</div>
-                            <div class="text-[11px] t-muted">Security Platform</div>
+        <NavigationDrawer :show="showNavigation" labelledby="navigation-drawer-title" @close="closeNavigation">
+            <template #header="{ close }">
+                <div class="flex h-16 items-center justify-between border-b b-line px-5">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
+                        <div class="min-w-0">
+                            <div id="navigation-drawer-title" class="truncate font-display font-semibold leading-tight t-ink">SecurAware</div>
+                            <div class="text-[11px] t-muted">{{ isLearner ? 'Ruang Belajar' : 'Security Platform' }}</div>
                         </div>
                     </div>
-                    <button ref="mobileNavClose" type="button" class="min-h-[44px] min-w-[44px] rounded-lg p-2 t-muted transition-colors hover:bg-surface2 hover:t-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" aria-label="Tutup menu navigasi" @click="closeMobileNav()">
-                        <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
+                    <button type="button" data-navigation-close class="min-h-[44px] min-w-[44px] rounded-xl p-2 t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" aria-label="Tutup menu navigasi" @click="close">
+                        <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
                 </div>
-                <nav class="flex-1 overflow-y-auto px-4 py-6 space-y-6">
-                    <div v-for="group in menus" :key="group.section">
-                        <button
-                            v-if="group.collapsible"
-                            type="button"
-                            class="app-nav-group-toggle mb-2 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
-                            :class="groupHasActiveItem(group) ? 'has-active-child' : ''"
-                            :aria-expanded="isGroupExpanded(group)"
-                            :aria-controls="`mobile-${group.section.toLowerCase()}-navigation`"
-                            @click="toggleGroup(group)"
+            </template>
+
+            <nav class="flex-1 space-y-6 overflow-y-auto px-4 py-6" aria-label="Navigasi utama">
+                <div v-for="group in menus" :key="group.section" :class="group.subdued ? 'border-t b-line pt-5' : ''">
+                    <button
+                        v-if="group.collapsible"
+                        type="button"
+                        class="app-nav-group-toggle mb-2 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
+                        :class="groupHasActiveItem(group) ? 'has-active-child' : ''"
+                        :aria-expanded="isGroupExpanded(group)"
+                        :aria-controls="`drawer-${group.section.toLowerCase()}-navigation`"
+                        @click="toggleGroup(group)"
+                    >
+                        <svg class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path v-for="path in navIcons[group.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" /></svg>
+                        <span class="flex-1 text-left">{{ group.section }}</span>
+                        <svg class="h-4 w-4 shrink-0 transition-transform duration-150" :class="isGroupExpanded(group) ? 'rotate-180' : ''" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" /></svg>
+                    </button>
+                    <div v-else :class="['mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider t-muted', group.visuallyHiddenSection ? 'sr-only' : '']">{{ group.section }}</div>
+                    <div v-show="isGroupExpanded(group)" :id="`drawer-${group.section.toLowerCase()}-navigation`" class="space-y-1">
+                        <Link
+                            v-for="item in group.items"
+                            :key="item.route"
+                            :href="route(item.route)"
+                            class="app-nav-item flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
+                            :class="[isActive(item) ? 'is-active font-semibold' : '', group.collapsible ? 'pl-5' : '', group.subdued ? 'text-xs' : '']"
+                            :aria-current="isActive(item) ? 'page' : undefined"
+                            @click="closeNavigation"
                         >
-                            <svg class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                <path v-for="path in navIcons[group.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" />
-                            </svg>
-                            <span class="flex-1 text-left">{{ group.section }}</span>
-                            <svg class="h-4 w-4 shrink-0 transition-transform duration-150" :class="isGroupExpanded(group) ? 'rotate-180' : ''" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
-                            </svg>
-                        </button>
-                        <div v-else class="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider t-muted">
-                            {{ group.section }}
-                        </div>
-                        <div v-show="isGroupExpanded(group)" :id="`mobile-${group.section.toLowerCase()}-navigation`" class="space-y-1">
-                            <Link
-                                v-for="item in group.items"
-                                :key="item.route"
-                                :href="route(item.route)"
-                                class="app-nav-item flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
-                                :class="[isActive(item) ? 'is-active font-medium' : '', group.collapsible ? 'pl-5' : '']"
-                                :aria-current="isActive(item) ? 'page' : undefined"
-                                @click="closeMobileNav(false)"
-                            >
-                                <svg v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                    <path v-for="path in navIcons[item.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" />
-                                </svg>
-                                <span class="flex-1">{{ item.label }}</span>
-                                <svg v-if="item.locked" class="w-4 h-4" style="color: var(--warn)" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                                </svg>
-                            </Link>
-                        </div>
+                            <svg v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path v-for="path in navIcons[item.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" /></svg>
+                            <span class="flex-1">{{ item.label }}</span>
+                            <span v-if="isActive(item)" class="h-2 w-2 rounded-full bg-current" aria-hidden="true" />
+                            <svg v-if="item.locked" class="h-4 w-4" style="color: var(--warn)" aria-label="Fitur tidak tersedia pada paket ini" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                        </Link>
                     </div>
-                </nav>
-            </aside>
-        </div>
+                </div>
+            </nav>
+            <div v-if="isLearner && user?.tenant_name" class="border-t b-line px-6 py-4 text-xs t-muted">{{ user.tenant_name }}</div>
+        </NavigationDrawer>
 
         <!-- Konten -->
         <div class="flex-1 flex flex-col min-w-0">
             <header class="h-16 min-w-0 flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-30 backdrop-blur relative" style="background: var(--shell-topbar-bg)">
                 <div class="flex min-w-0 items-center gap-3">
-                    <button ref="mobileNavTrigger" type="button" class="lg:hidden min-h-[44px] min-w-[44px] rounded-lg p-2 t-muted transition-colors hover:bg-surface2 hover:t-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" aria-label="Buka menu navigasi" aria-controls="mobile-navigation" :aria-expanded="showMobileNav" @click="openMobileNav">
+                    <button type="button" :class="['min-h-[44px] min-w-[44px] rounded-xl p-2 t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2', isLearner ? '' : 'lg:hidden']" aria-label="Buka menu navigasi" aria-controls="navigation-drawer" :aria-expanded="showNavigation" @click="openNavigation">
                         <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                         </svg>
                     </button>
-                    <div class="truncate font-display text-lg font-bold t-ink">{{ title }}</div>
+                    <template v-if="isLearner">
+                        <div class="flex items-center gap-2">
+                            <div class="flex h-8 w-8 items-center justify-center rounded-xl text-xs font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
+                            <div class="font-display text-base font-bold t-ink sm:text-lg">SecurAware</div>
+                        </div>
+                        <div class="hidden h-6 w-px bg-[var(--line)] sm:block" aria-hidden="true" />
+                        <div class="hidden truncate text-sm font-medium t-muted sm:block">{{ title }}</div>
+                    </template>
+                    <div v-else class="truncate font-display text-lg font-bold t-ink">{{ title }}</div>
                 </div>
 
-                <div class="flex shrink-0 items-center gap-3 sm:gap-4">
+                <div class="flex shrink-0 items-center gap-1 sm:gap-2">
                     <button
+                        v-if="!isLearner"
                         @click="toggleTheme"
                         class="min-h-[44px] min-w-[44px] rounded-lg transition-colors t-muted hover:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
                         aria-label="Ganti tema"
@@ -421,11 +393,11 @@ const logout = () => router.post(route('logout'));
                         >{{ unread }}</span>
                     </Link>
 
-                    <span v-if="user?.tenant_name" class="tenant-badge badge chip-brand">
+                    <span v-if="!isLearner && user?.tenant_name" class="tenant-badge badge chip-brand">
                         {{ user.tenant_name }}
                     </span>
 
-                    <div class="flex items-center gap-3">
+                    <div v-if="!isLearner" class="flex items-center gap-3">
                         <div 
                             v-if="user?.avatar_path"
                             class="w-8 h-8 rounded-full ring-2 overflow-hidden bg-cover bg-center"
@@ -444,11 +416,13 @@ const logout = () => router.post(route('logout'));
                         </div>
                     </div>
 
-                    <button class="min-h-[44px] min-w-[44px] rounded-lg transition-colors t-muted hover:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 active:translate-y-px" type="button" aria-label="Keluar" title="Keluar" @click="logout" @mouseenter="$event.currentTarget.style.color = 'var(--danger)'" @mouseleave="$event.currentTarget.style.color = ''">
+                    <button v-if="!isLearner" class="min-h-[44px] min-w-[44px] rounded-lg transition-colors t-muted hover:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 active:translate-y-px" type="button" aria-label="Keluar" title="Keluar" @click="logout" @mouseenter="$event.currentTarget.style.color = 'var(--danger)'" @mouseleave="$event.currentTarget.style.color = ''">
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                         </svg>
                     </button>
+
+                    <LearnerUserMenu v-if="isLearner" :user="user" :initials="initials" :theme="theme" @toggle-theme="toggleTheme" @logout="logout" />
                 </div>
 
                 <div class="beam absolute bottom-0 left-0 right-0"></div>
@@ -468,7 +442,7 @@ const logout = () => router.post(route('logout'));
                 >{{ lifecycleBanner.action }}</Link>
             </div>
 
-            <main class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+            <main :class="['min-w-0 flex-1 p-4 sm:p-6 lg:p-8', isLearner ? 'mx-auto w-full max-w-7xl fade-in' : '']">
                 <slot />
             </main>
         </div>
@@ -484,3 +458,4 @@ const logout = () => router.post(route('logout'));
     }
 }
 </style>
+

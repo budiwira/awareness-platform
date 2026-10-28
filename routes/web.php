@@ -36,6 +36,7 @@ use App\Http\Controllers\Tenant\TtxScenarioCatalogController as TenantTtxScenari
 use App\Http\Controllers\Tenant\TtxSessionController as TenantTtxSessionController;
 use App\Http\Controllers\Tenant\UserController as TenantUserController;
 use App\Http\Controllers\TenantReportController;
+use App\Http\Controllers\User\AwarenessProgramController as UserAwarenessProgramController;
 use App\Http\Controllers\User\BadgeController;
 use App\Http\Controllers\User\CaseStudyController as UserCaseController;
 use App\Http\Controllers\User\CourseCaseStudyController as UserCourseCaseStudyController;
@@ -44,7 +45,9 @@ use App\Http\Controllers\User\CourseQuizController as UserCourseQuizController;
 use App\Http\Controllers\User\CtfController as UserCtfController;
 use App\Http\Controllers\User\CtfEventController as UserCtfEventController;
 use App\Http\Controllers\User\CtfLeaderboardController as UserCtfLeaderboardController;
+use App\Http\Controllers\User\DashboardController as UserDashboardController;
 use App\Http\Controllers\User\LeaderboardController;
+use App\Http\Controllers\User\LearningPathController as UserLearningPathController;
 use App\Http\Controllers\User\ModuleQuizController as UserQuizController;
 use App\Http\Controllers\User\MyScoreController as UserScoreController;
 use App\Http\Controllers\User\MyTrainingController as UserTrainingController;
@@ -454,38 +457,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
         ->name('user.')
         ->group(function () {
 
-            // Updated User Dashboard Closure
-            Route::get('/dashboard', function (Request $request) {
-                $user = $request->user();
-
-                $assignments = ModuleAssignment::where('user_id', $user->id)->get();
-                $attempts = QuizAttempt::where('user_id', $user->id)->whereNull('course_assignment_id')->get();
-                $cases = CaseParticipation::where('user_id', $user->id)->get();
-                $ctfProjection = app(CtfAwarenessProjection::class);
-                $ctfContributions = $ctfProjection->contributionsForUser($user->tenant_id, $user->id);
-                $ttx = TtxScore::where('user_id', $user->id)->get();
-                $phishingTargets = PhishingTarget::where('user_id', $user->id)->get();
-                $totalCtfAwarenessWeight = $ctfProjection->eligibleWeight();
-
-                $score = (new AwarenessScore)->compute(
-                    $assignments, $attempts, $cases, $ctfContributions, $ttx, $totalCtfAwarenessWeight, null, $phishingTargets
-                );
-
-                $pending = $assignments->where('status', 'assigned')->count();
-                $inProgress = $assignments->where('status', 'in_progress')->count();
-
-                return Inertia::render('User/Dashboard', [
-                    'tenant_name' => $user->tenant?->name,
-                    'score' => $score,
-                    'pending' => $pending,
-                    'in_progress' => $inProgress,
-                    'course_stats' => [
-                        'active' => CourseAssignment::where('learner_id', $user->id)->whereIn('status', ['assigned', 'in_progress'])->count(),
-                        'needs_attention' => CourseAssignment::where('learner_id', $user->id)->where('status', 'needs_attention')->count(),
-                        'completed' => CourseAssignment::where('learner_id', $user->id)->where('status', 'completed')->count(),
-                    ],
-                ]);
-            })->name('dashboard');
+            Route::get('/dashboard', UserDashboardController::class)->name('dashboard');
 
             // Route Training
             Route::get('/training', [UserTrainingController::class, 'index'])->name('training.index');
@@ -493,6 +465,10 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::patch('/training/{assignment}/complete', [UserTrainingController::class, 'markComplete'])->name('training.complete');
 
             Route::get('/courses', [UserCourseLearningController::class, 'index'])->name('courses.index');
+            Route::get('/learning-paths/{learningPathAssignment}', [UserLearningPathController::class, 'show'])->name('learning-paths.show');
+            Route::get('/learning-paths/{learningPathAssignment}/continue', [UserLearningPathController::class, 'continue'])->name('learning-paths.continue');
+            Route::get('/programs', [UserAwarenessProgramController::class, 'index'])->name('programs.index');
+            Route::get('/programs/{awarenessProgram}', [UserAwarenessProgramController::class, 'show'])->name('programs.show');
             Route::get('/courses/{courseAssignment}', [UserCourseLearningController::class, 'show'])->name('courses.show');
             Route::get('/courses/{courseAssignment}/continue', [UserCourseLearningController::class, 'continue'])->name('courses.continue');
             Route::get('/courses/{courseAssignment}/certificate', [UserCourseLearningController::class, 'certificate'])->name('courses.certificate');

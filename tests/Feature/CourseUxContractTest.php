@@ -167,7 +167,7 @@ test('Certificate views use immutable snapshots and enforce learner and tenant o
 test('Course dashboard stats remain explicitly separate from Awareness Score inputs', function () {
     $fixture = courseUxFixture();
     $before = $this->actingAs($fixture['learner'])->get(route('user.dashboard'));
-    $scoreBefore = $before->viewData('page')['props']['score']['overall'];
+    $scoreBefore = $before->viewData('page')['props']['dashboard']['awareness_score']['overall'];
     $completion = app(CourseCompletionService::class);
     $completion->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['items'][0]->id);
     $completion->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['items'][1]->id);
@@ -175,7 +175,7 @@ test('Course dashboard stats remain explicitly separate from Awareness Score inp
     $this->actingAs($fixture['learner'])->get(route('user.dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('score.overall', $scoreBefore)
-            ->where('course_stats.completed', 1)
-            ->where('course_stats.active', 0));
+            ->where('dashboard.awareness_score.overall', $scoreBefore)
+            ->where('dashboard.learning_summary.courses.completed', 1)
+            ->where('dashboard.learning_summary.courses.active', 0));
 });
