@@ -150,7 +150,7 @@ final class TtxSessionCoFacilitatorConcurrencyTest extends TestCase
         $prefix = 'ttx-cofac-'.bin2hex(random_bytes(5));
         $readyPaths = collect($operations)->keys()->map(fn (int $index) => sys_get_temp_dir()."/{$prefix}-{$index}.ready")->all();
         $locker = $this->ownerPdo("{$prefix}-locker");
-        $observer = $this->adminPdo("{$prefix}-observer");
+        $observer = $this->applicationObserverPdo("{$prefix}-observer");
         $workerEnvironment = [
             'DB_USERNAME' => env('DB_APP_USERNAME'),
             'DB_PASSWORD' => env('DB_APP_PASSWORD'),
@@ -272,10 +272,10 @@ final class TtxSessionCoFacilitatorConcurrencyTest extends TestCase
         return $pdo;
     }
 
-    private function adminPdo(string $applicationName): PDO
+    private function applicationObserverPdo(string $applicationName): PDO
     {
-        $connection = config('database.connections.pgsql_admin');
-        $pdo = new PDO(sprintf('pgsql:host=%s;port=%s;dbname=%s', $connection['host'], $connection['port'], $connection['database']), $connection['username'], $connection['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $connection = config('database.connections.pgsql_owner');
+        $pdo = new PDO(sprintf('pgsql:host=%s;port=%s;dbname=%s', $connection['host'], $connection['port'], $connection['database']), env('DB_APP_USERNAME'), env('DB_APP_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $statement = $pdo->prepare("SELECT set_config('application_name', ?, false)");
         $statement->execute([$applicationName]);
 
