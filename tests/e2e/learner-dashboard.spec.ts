@@ -99,3 +99,27 @@ test('learner Dashboard renders calm empty, safe Needs Attention, and paused sta
   expect(health.pageErrors).toEqual([]);
   expect(health.serverErrors).toEqual([]);
 });
+
+test('learner Program keeps organizational context and enters the canonical Course experience', async ({ page }) => {
+  const health = observeBrowserHealth(page);
+  await login(page, fixture.dashboardActiveLearnerEmail);
+  await page.goto('/me/programs');
+
+  await expect(page.getByRole('heading', { name: 'Program Saya', exact: true })).toBeVisible();
+  await expect(page.getByText(fixture.dashboardProgramName, { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: new RegExp(fixture.dashboardProgramName) }).click();
+  await expect(page.getByRole('heading', { name: fixture.dashboardProgramName, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Course dalam Program' })).toBeVisible();
+  await expect(page.getByText(/wajib|opsional/i)).toHaveCount(0);
+  await expectHealthyLayout(page);
+
+  const courseAction = page.getByRole('link', { name: /Lanjutkan Course|Mulai Course|Lihat Course/ }).first();
+  await expect(courseAction).toBeVisible();
+  await courseAction.click();
+  await expect(page).toHaveURL(/\/me\/courses\/\d+(?:\/items\/\d+)?$/);
+  await expect(page.getByText('Course Keamanan E2E', { exact: true }).first()).toBeVisible();
+
+  expect(health.consoleErrors).toEqual([]);
+  expect(health.pageErrors).toEqual([]);
+  expect(health.serverErrors).toEqual([]);
+});
