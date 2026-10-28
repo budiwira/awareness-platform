@@ -194,9 +194,9 @@ test('multiple Programs may retain immutable provenance to one exact assignment'
 
 test('tenant-wide entitlement loss rolls back activation and keeps Program Scheduled', function () {
     $fixture = activationFixture();
-    $program = scheduledActivationProgram($fixture, 1);
+    $program = scheduledActivationProgram($fixture, 3);
     $fixture['package']->courses()->detach($fixture['course']->id);
-    usleep(1_100_000);
+    usleep(3_100_000);
 
     expect(fn () => app(AwarenessProgramService::class)->reconcile($fixture['admin'], $program->refresh()))->toThrow(ValidationException::class);
     expect($program->fresh()->status->value)->toBe('scheduled')
