@@ -56,4 +56,3 @@ function move(event, index) {
 .learning-tab__count { min-width: 1.5rem; border-radius: 999px; padding: .1rem .4rem; background: var(--brand-soft); color: var(--brand-contrast); font-size: .75rem; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .learning-tab { transition: none; } }
 </style>
-

@@ -42,4 +42,3 @@ defineProps({ path: { type: Object, required: true } });
 .path-step--optional { border-style:dashed; }
 @media (prefers-reduced-motion:reduce) { .path-card { transition:none; } .path-card:hover { transform:none; } }
 </style>
-

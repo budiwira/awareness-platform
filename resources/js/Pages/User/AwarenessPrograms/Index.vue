@@ -59,4 +59,3 @@ onBeforeUnmount(() => { stopStart(); stopFinish(); });
 .empty-card { overflow:hidden; border:1px solid var(--line); border-radius:1.5rem; background:var(--surface); }
 @media (min-width:1024px) { .program-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 </style>
-

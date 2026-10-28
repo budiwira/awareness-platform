@@ -140,7 +140,7 @@ class CourseE2eFixture extends Command
                 Storage::disk('private')->put($videoKey, $videoBytes);
                 Storage::disk('private')->put($posterKey, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
                 Storage::disk('private')->put($captionKey, "WEBVTT\n\n00:00.000 --> 00:02.000\nPraktik keamanan yang baik.\n");
-                Storage::disk('private')->put($articleImageKey, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
+                Storage::disk('private')->put($articleImageKey, base64_decode('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAYAAAA7KqwyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAZSURBVChTY7j96t9/SjADugCpeNSAYWEAAEmPHT/hyufBAAAAAElFTkSuQmCC'));
                 $asset = fn (string $kind, string $key, string $mime, string $name): MediaAsset => MediaAsset::forceCreate([
                     'course_version_id' => $version->id, 'kind' => $kind, 'storage_disk' => 'private', 'storage_key' => $key,
                     'mime_type' => $mime, 'byte_size' => Storage::disk('private')->size($key),

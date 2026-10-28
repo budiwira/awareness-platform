@@ -31,4 +31,3 @@ defineProps({ html: { type: String, default: '' } });
 @media (max-width:390px){.course-article-content{font-size:.975rem;line-height:1.72}.course-article-content :deep(figure){margin:1.5rem 0}.course-article-content :deep(table){font-size:.9rem}}
 @media (prefers-reduced-motion:reduce){.course-article-content :deep(*){scroll-behavior:auto!important}}
 </style>
-

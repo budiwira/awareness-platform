@@ -29,4 +29,3 @@ defineProps({
 @media(min-width:640px){.content-header{padding:2rem 2rem 1.5rem}}
 @media(max-width:480px){.content-header{flex-direction:column}.content-header-state{order:-1;align-self:flex-end;margin-bottom:-2.1rem}.content-title{padding-right:1rem}}
 </style>
-

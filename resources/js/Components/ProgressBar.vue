@@ -32,4 +32,3 @@ defineProps({
 .progress-value--quiet { background: var(--status-paused-fg); }
 @media (prefers-reduced-motion: reduce) { .progress-value { transition: none; } }
 </style>
-

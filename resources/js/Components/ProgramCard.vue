@@ -63,4 +63,3 @@ const formatDate = value => value
 @media (max-width:480px) { .program-card { flex-direction:column; } }
 @media (prefers-reduced-motion:reduce) { .program-card { transition:none; } .program-card:hover { transform:none; } }
 </style>
-

@@ -16,13 +16,16 @@ const props = defineProps({ course: Object, version: Object, module: Object, ite
 const emit = defineEmits(['close']);
 const kind = computed(() => props.item?.type ?? props.type);
 const editing = computed(() => Boolean(props.item));
-const uploadState = ref({ loading: false, error: '', success: '' });
+const uploadState = ref({ loading: false, error: '', success: '', kind: '', filename: '', progress: 0 });
+const uploadController = ref(null);
 const imageMetadataOpen = ref(false);
-const mediaNames = ref({ video: props.item?.video?.media?.original_filename ?? '', poster: props.item?.video?.poster?.original_filename ?? '' });
+const currentMediaNames = { video: props.item?.video?.media?.original_filename ?? '', poster: props.item?.video?.poster?.original_filename ?? '' };
+const pendingMediaNames = ref({ video: '', poster: '' });
 const captions = ref([...(props.item?.video?.captions ?? [])]);
 const captionEditing = ref(null);
 const captionBusy = ref(false);
 const captionError = ref('');
+const captionPendingName = ref('');
 const questions = ref([...(props.item?.quiz?.questions ?? [])]);
 const questionEditing = ref(null);
 const questionBusy = ref(false);
@@ -65,7 +68,7 @@ function itemPayload() {
     return { ...common, purpose: form.purpose, base_attempt_limit: form.base_attempt_limit, passing_score: form.passing_score, duration_minutes: form.duration_minutes, learner_instructions: form.learner_instructions };
 }
 function requestClose() {
-    if (form.processing) return;
+    if (form.processing || uploadState.value.loading) return;
     if (form.isDirty) {
         decision.value = { kind: 'close' };
         return;
@@ -74,6 +77,7 @@ function requestClose() {
 }
 defineExpose({ requestClose });
 function submit() {
+    if (uploadState.value.loading) return;
     const data = editing.value ? itemPayload() : { type: kind.value, ...itemPayload() };
     const options = { preserveScroll: true, onSuccess: () => emit('close') };
     form.transform(() => data);
@@ -81,18 +85,38 @@ function submit() {
     else form.patch(route(`platform.courses.items.${kind.value === 'case_study' ? 'case-study' : kind.value}.update`, [props.course.id, props.module.id, props.item.id]), options);
 }
 async function upload(file, mediaKind) {
-    uploadState.value = { loading: true, error: '', success: '' };
+    if (uploadState.value.loading) throw new Error('Upload lain masih berlangsung.');
+    const controller = new AbortController();
+    uploadController.value = controller;
+    uploadState.value = { loading: true, error: '', success: '', kind: mediaKind, filename: file.name, progress: 0 };
     const data = new FormData(); data.append('kind', mediaKind); data.append('file', file);
     try {
-        const response = await axios.post(route('platform.courses.media.store', [props.course.id, props.version.id]), data);
-        uploadState.value = { loading: false, error: '', success: `${mediaKind === 'poster' ? 'Poster' : mediaKind === 'video' ? 'Video' : 'Media'} berhasil diunggah.` };
+        const response = await axios.post(route('platform.courses.media.store', [props.course.id, props.version.id]), data, {
+            signal: controller.signal,
+            onUploadProgress: ({ loaded, total }) => {
+                uploadState.value.progress = total ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+            },
+        });
+        const label = mediaKind === 'poster' ? 'Poster' : mediaKind === 'video' ? 'Video' : mediaKind === 'caption' ? 'Caption' : 'Media';
+        uploadState.value = { loading: false, error: '', success: `${label} selesai diunggah. Simpan perubahan untuk menerapkannya.`, kind: mediaKind, filename: file.name, progress: 100 };
         return response.data;
-    } catch (error) { uploadState.value = { loading: false, error: error.response?.data?.message ?? 'Upload media gagal.', success: '' }; throw error; }
+    } catch (error) {
+        const cancelled = axios.isCancel(error) || error.code === 'ERR_CANCELED';
+        uploadState.value = { loading: false, error: cancelled ? 'Upload dibatalkan. File saat ini tidak berubah.' : (Object.values(error.response?.data?.errors ?? {}).flat()[0] ?? error.response?.data?.message ?? 'Upload media gagal. Pilih ulang file untuk mencoba lagi.'), success: '', kind: mediaKind, filename: file.name, progress: 0 };
+        throw error;
+    } finally {
+        if (uploadController.value === controller) uploadController.value = null;
+    }
 }
+function cancelUpload() { uploadController.value?.abort(); }
 async function articleUpload(file) { return (await upload(file, 'image')).url; }
+function handleArticleUploadState(state) {
+    if (state.loading) return;
+    uploadState.value = { ...uploadState.value, loading: false, error: state.error ?? '', success: state.success ?? '' };
+}
 async function setMedia(event, mediaKind) {
     const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
-    try { const asset = await upload(file, mediaKind); form[mediaKind === 'video' ? 'media_asset_id' : 'poster_media_asset_id'] = asset.id; mediaNames.value[mediaKind] = asset.original_filename; } catch { /* surfaced in uploadState */ }
+    try { const asset = await upload(file, mediaKind); form[mediaKind === 'video' ? 'media_asset_id' : 'poster_media_asset_id'] = asset.id; pendingMediaNames.value[mediaKind] = asset.original_filename; } catch { /* surfaced in uploadState */ }
 }
 async function saveCaption() {
     captionBusy.value = true; captionError.value = '';
@@ -109,9 +133,9 @@ async function saveCaption() {
     } catch (error) { captionError.value = Object.values(error.response?.data?.errors ?? {}).flat()[0] ?? 'Caption gagal disimpan.'; }
     finally { captionBusy.value = false; }
 }
-async function uploadCaption(event) { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; try { const asset = await upload(file, 'caption'); captionForm.media_asset_id = asset.id; captionForm.label ||= asset.original_filename ?? 'Caption'; } catch { /* surfaced */ } }
-function editCaption(caption) { captionEditing.value = caption; captionForm.language_code = caption.language_code; captionForm.label = caption.label; captionForm.media_asset_id = caption.media?.id; captionForm.is_default = caption.is_default; }
-function resetCaption() { captionEditing.value = null; captionForm.reset(); captionForm.clearErrors(); }
+async function uploadCaption(event) { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; try { const asset = await upload(file, 'caption'); captionForm.media_asset_id = asset.id; captionPendingName.value = asset.original_filename; captionForm.label ||= asset.original_filename ?? 'Caption'; } catch { /* surfaced */ } }
+function editCaption(caption) { captionEditing.value = caption; captionPendingName.value = ''; captionForm.language_code = caption.language_code; captionForm.label = caption.label; captionForm.media_asset_id = caption.media?.id; captionForm.is_default = caption.is_default; }
+function resetCaption() { captionEditing.value = null; captionPendingName.value = ''; captionForm.reset(); captionForm.clearErrors(); }
 function deleteCaption(caption) { if (!decisionBusy.value) decision.value = { kind: 'caption', caption }; }
 
 function addOption() { if (questionForm.options.length < 6) questionForm.options.push(''); }
@@ -166,14 +190,19 @@ function reorderQuestion(index, direction) {
 
 <template>
     <form class="max-h-[92vh] overflow-y-auto p-5 sm:p-7" :class="kind === 'article' ? 'article-authoring-workspace' : ''" :aria-labelledby="`content-editor-${kind}`" @submit.prevent="submit">
-        <div class="flex items-start justify-between gap-4" :inert="imageMetadataOpen"><div><p class="text-sm font-semibold uppercase tracking-wide" style="color:var(--brand-contrast)">{{ editing ? 'Edit' : 'Add' }} {{ kind }}</p><h2 :id="`content-editor-${kind}`" class="font-display mt-1 text-2xl capitalize t-ink">{{ editing ? `Edit ${kind}` : `Add ${kind}` }}</h2></div><button type="button" class="flex h-11 w-11 items-center justify-center rounded-xl t-muted hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" aria-label="Tutup editor" @click="requestClose">×</button></div>
+        <div class="flex items-start justify-between gap-4" :inert="imageMetadataOpen"><div><p class="text-sm font-semibold uppercase tracking-wide" style="color:var(--brand-contrast)">{{ editing ? 'Edit' : 'Add' }} {{ kind }}</p><h2 :id="`content-editor-${kind}`" class="font-display mt-1 text-2xl capitalize t-ink">{{ editing ? `Edit ${kind}` : `Add ${kind}` }}</h2></div><button type="button" class="flex h-11 w-11 items-center justify-center rounded-xl t-muted transition duration-150 hover:bg-[var(--surface-2)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-50" aria-label="Tutup editor" :disabled="uploadState.loading" @click="requestClose">×</button></div>
         <BaseAlert v-if="uploadState.error" class="mt-5" variant="danger">{{ uploadState.error }}</BaseAlert><BaseAlert v-if="uploadState.success" class="mt-5" variant="success">{{ uploadState.success }}</BaseAlert>
+        <div v-if="uploadState.loading" class="mt-5 rounded-2xl border p-4" style="border-color:var(--line);background:var(--surface-2)" role="status" aria-live="polite">
+            <div class="flex items-center justify-between gap-4"><p class="text-sm font-semibold t-ink">Mengunggah {{ uploadState.filename }}…</p><BaseButton size="sm" variant="ghost" type="button" @click="cancelUpload">Batalkan upload</BaseButton></div>
+            <div class="mt-3 h-2 overflow-hidden rounded-full" style="background:var(--surface)" role="progressbar" aria-label="Progres upload" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="uploadState.progress"><div class="h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none" style="background:var(--brand)" :style="{ width: `${uploadState.progress}%` }"></div></div>
+            <p class="mt-2 text-xs tabular-nums t-muted">{{ uploadState.progress ? `${uploadState.progress}%` : 'Menyiapkan upload…' }} Jangan tutup editor sampai upload selesai.</p>
+        </div>
         <div class="mt-6 grid gap-5 sm:grid-cols-2" :inert="imageMetadataOpen"><BaseInput id="item-title" v-model="form.title" :label="kind === 'quiz' ? 'Judul Quiz' : 'Judul item'" class="sm:col-span-2" :error="form.errors.title" required /><BaseInput id="item-duration" v-model.number="form.estimated_duration_seconds" type="number" label="Estimasi durasi (detik)" :error="form.errors.estimated_duration_seconds" /><label class="flex min-h-11 items-center gap-3 self-end rounded-2xl border px-4 t-ink" style="border-color:var(--line)"><input v-model="form.is_required" type="checkbox" class="rounded" />Item wajib</label></div>
 
-        <section v-if="kind === 'article'" class="mt-6"><div :inert="imageMetadataOpen"><h3 class="font-display text-lg t-ink">Konten artikel</h3><p class="mt-1 text-sm t-muted">Gunakan format yang tersedia. Gambar wajib diunggah melalui storage Course dan memiliki alt text.</p></div><div class="mt-3"><CourseArticleEditor v-model="form.content_html" :upload-handler="articleUpload" @upload-state="uploadState = $event" @image-panel-state="imageMetadataOpen = $event" /></div><p v-if="form.errors.content_html" class="mt-2 text-sm" style="color:var(--danger)" role="alert">{{ form.errors.content_html }}</p></section>
+        <section v-if="kind === 'article'" class="mt-6"><div :inert="imageMetadataOpen"><h3 class="font-display text-lg t-ink">Konten artikel</h3><p class="mt-1 text-sm t-muted">Gunakan format yang tersedia. Gambar wajib diunggah melalui storage Course dan memiliki alt text.</p></div><div class="mt-3"><CourseArticleEditor v-model="form.content_html" :upload-handler="articleUpload" @upload-state="handleArticleUploadState" @image-panel-state="imageMetadataOpen = $event" /></div><p v-if="form.errors.content_html" class="mt-2 text-sm" style="color:var(--danger)" role="alert">{{ form.errors.content_html }}</p></section>
 
-        <section v-if="kind === 'video'" class="mt-6 space-y-5"><h3 class="font-display text-lg t-ink">Sumber video</h3><BaseSelect id="video-source" v-model="form.source_type" label="Source"><option value="private">Private</option><option value="youtube">YouTube</option><option value="vimeo">Vimeo</option></BaseSelect><BaseInput v-if="form.source_type !== 'private'" id="provider-id" v-model="form.external_video_id" :label="`${form.source_type === 'youtube' ? 'YouTube' : 'Vimeo'} video ID`" hint="Masukkan provider ID, bukan URL atau embed HTML." :error="form.errors.external_video_id" required /><BaseAlert v-if="form.source_type !== 'private' && form.is_required" variant="warning">Video eksternal wajib dapat menjadi publication blocker karena telemetry progres authoritative tidak tersedia.</BaseAlert><div v-if="form.source_type === 'private'" class="rounded-2xl border p-4" style="border-color:var(--line)"><label class="text-sm font-semibold t-ink" for="private-video">Private video file</label><input id="private-video" type="file" accept="video/mp4,video/webm" class="mt-2 block w-full text-sm t-muted" @change="setMedia($event, 'video')"><p class="mt-2 text-xs t-muted">{{ mediaNames.video || (form.media_asset_id ? `Media asset #${form.media_asset_id}` : 'MP4 atau WebM, maksimum 500 MB.') }}</p><p v-if="form.errors.media_asset_id" class="mt-1 text-sm" style="color:var(--danger)">{{ form.errors.media_asset_id }}</p></div><div class="rounded-2xl border p-4" style="border-color:var(--line)"><label class="text-sm font-semibold t-ink" for="video-poster">Poster opsional</label><input id="video-poster" type="file" accept="image/jpeg,image/png,image/webp" class="mt-2 block w-full text-sm t-muted" @change="setMedia($event, 'poster')"><p class="mt-2 text-xs t-muted">{{ mediaNames.poster || (form.poster_media_asset_id ? `Poster asset #${form.poster_media_asset_id}` : 'JPEG, PNG, atau WebP.') }}</p></div><BaseInput id="video-duration" v-model.number="form.duration_seconds" type="number" label="Durasi video (detik)" :error="form.errors.duration_seconds" required />
-            <div v-if="editing" class="border-t pt-5" style="border-color:var(--line)"><h3 class="font-display text-lg t-ink">Captions</h3><div v-if="captions.length" class="mt-3 space-y-2"><div v-for="caption in captions" :key="caption.id" class="flex flex-col gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between" style="border-color:var(--line)"><div><strong class="t-ink">{{ caption.label }}</strong><p class="text-xs t-muted">{{ caption.language_code }} · {{ caption.media?.original_filename }} <BaseBadge v-if="caption.is_default" variant="success" size="sm">Default</BaseBadge></p></div><div class="flex gap-2"><BaseButton size="sm" variant="secondary" @click="editCaption(caption)">Edit</BaseButton><BaseButton size="sm" variant="danger" @click="deleteCaption(caption)">Hapus</BaseButton></div></div></div><p v-else class="mt-2 text-sm t-muted">Belum ada caption.</p><BaseAlert v-if="captionError" class="mt-3" variant="danger">{{ captionError }}</BaseAlert><div class="mt-4 grid gap-3 rounded-2xl bg-[var(--surface-2)] p-4 sm:grid-cols-2"><BaseInput id="caption-language" v-model="captionForm.language_code" label="Language code" placeholder="id atau en-US" /><BaseInput id="caption-label" v-model="captionForm.label" label="Label" /><label class="text-sm t-muted" for="caption-file">WebVTT file<input id="caption-file" type="file" accept="text/vtt,.vtt" class="mt-2 block w-full" @change="uploadCaption"></label><label class="flex min-h-11 items-center gap-2 t-ink"><input v-model="captionForm.is_default" type="checkbox">Default caption</label><div class="sm:col-span-2 flex flex-wrap justify-end gap-2"><BaseButton v-if="captionEditing" variant="ghost" @click="resetCaption">Batal edit</BaseButton><BaseButton :loading="captionBusy" :disabled="!captionForm.media_asset_id" @click="saveCaption">{{ captionEditing ? 'Update caption' : 'Add caption' }}</BaseButton></div></div></div>
+        <section v-if="kind === 'video'" class="mt-6 space-y-5"><h3 class="font-display text-lg t-ink">Sumber video</h3><BaseSelect id="video-source" v-model="form.source_type" label="Jenis sumber"><option value="private">File privat</option><option value="youtube">YouTube</option><option value="vimeo">Vimeo</option></BaseSelect><BaseInput v-if="form.source_type !== 'private'" id="provider-id" v-model="form.external_video_id" :label="`ID video ${form.source_type === 'youtube' ? 'YouTube' : 'Vimeo'}`" hint="Masukkan ID dari penyedia, bukan URL atau kode embed." :error="form.errors.external_video_id" required /><BaseAlert v-if="form.source_type !== 'private'" variant="warning">Caption YouTube/Vimeo dikelola oleh penyedia dan tidak dapat diverifikasi SecurAware. Pastikan caption tersedia di platform penyedia.<span v-if="form.is_required"> Video eksternal wajib juga dapat menjadi penghambat publikasi karena telemetri progres otoritatif tidak tersedia.</span></BaseAlert><div v-if="form.source_type === 'private'" class="rounded-2xl border p-4" style="border-color:var(--line)"><label class="text-sm font-semibold t-ink" for="private-video">File video privat</label><input id="private-video" type="file" accept="video/mp4,video/webm" class="mt-2 block w-full text-sm t-muted" :disabled="uploadState.loading" @change="setMedia($event, 'video')"><p class="mt-2 text-xs t-muted">Format MP4 atau WebM, maksimum 500 MB.</p><p v-if="currentMediaNames.video" class="mt-2 text-xs t-muted">File saat ini: <strong class="t-ink">{{ currentMediaNames.video }}</strong></p><p v-if="pendingMediaNames.video" class="mt-1 text-xs" style="color:var(--brand-contrast)">Pengganti siap disimpan: <strong>{{ pendingMediaNames.video }}</strong></p><p class="mt-2 text-xs leading-5 t-muted">Caption WebVTT akan dirender oleh SecurAware. Video privat wajib memiliki minimal satu caption valid sebelum publikasi.</p><p v-if="form.errors.media_asset_id" class="mt-1 text-sm" style="color:var(--danger)">{{ form.errors.media_asset_id }}</p></div><div class="rounded-2xl border p-4" style="border-color:var(--line)"><label class="text-sm font-semibold t-ink" for="video-poster">Poster opsional</label><input id="video-poster" type="file" accept="image/jpeg,image/png,image/webp" class="mt-2 block w-full text-sm t-muted" :disabled="uploadState.loading" @change="setMedia($event, 'poster')"><p class="mt-2 text-xs t-muted">Format JPEG, PNG, atau WebP, maksimum 10 MB.</p><p v-if="currentMediaNames.poster" class="mt-2 text-xs t-muted">Poster saat ini: <strong class="t-ink">{{ currentMediaNames.poster }}</strong></p><p v-if="pendingMediaNames.poster" class="mt-1 text-xs" style="color:var(--brand-contrast)">Poster pengganti siap disimpan: <strong>{{ pendingMediaNames.poster }}</strong></p></div><div><BaseInput id="video-duration" v-model.number="form.duration_seconds" type="number" label="Durasi video (detik)" :error="form.errors.duration_seconds" required /><p class="mt-2 text-xs t-muted">Masukkan durasi aktual file. Nilai ini membantu progres learner dan validasi penyelesaian.</p></div>
+            <div v-if="editing" class="border-t pt-5" style="border-color:var(--line)"><h3 class="font-display text-lg t-ink">Caption</h3><p class="mt-1 text-xs t-muted">Unggah WebVTT (.vtt), maksimum 2 MB. Gunakan kode bahasa seperti id atau en-US dan pilih satu caption utama bila tersedia.</p><div v-if="captions.length" class="mt-3 space-y-2"><div v-for="caption in captions" :key="caption.id" class="flex flex-col gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between" style="border-color:var(--line)"><div><strong class="t-ink">{{ caption.label }}</strong><p class="text-xs t-muted">{{ caption.language_code }} · {{ caption.media?.original_filename }} <BaseBadge v-if="caption.is_default" variant="success" size="sm">Utama</BaseBadge></p></div><div class="flex gap-2"><BaseButton size="sm" variant="secondary" @click="editCaption(caption)">Edit</BaseButton><BaseButton size="sm" variant="danger" @click="deleteCaption(caption)">Hapus</BaseButton></div></div></div><p v-else class="mt-2 text-sm t-muted">Belum ada caption.</p><BaseAlert v-if="captionError" class="mt-3" variant="danger">{{ captionError }}</BaseAlert><div class="mt-4 grid gap-3 rounded-2xl bg-[var(--surface-2)] p-4 sm:grid-cols-2"><BaseInput id="caption-language" v-model="captionForm.language_code" label="Kode bahasa" placeholder="id atau en-US" /><BaseInput id="caption-label" v-model="captionForm.label" label="Nama caption" /><label class="text-sm t-muted" for="caption-file">File WebVTT<input id="caption-file" type="file" accept="text/vtt,.vtt" class="mt-2 block w-full" :disabled="uploadState.loading" @change="uploadCaption"></label><label class="flex min-h-11 items-center gap-2 t-ink"><input v-model="captionForm.is_default" type="checkbox">Jadikan caption utama</label><p v-if="captionEditing?.media?.original_filename" class="text-xs t-muted sm:col-span-2">File saat ini: <strong class="t-ink">{{ captionEditing.media.original_filename }}</strong></p><p v-if="captionPendingName" class="text-xs sm:col-span-2" style="color:var(--brand-contrast)">File baru siap diterapkan: <strong>{{ captionPendingName }}</strong></p><div class="sm:col-span-2 flex flex-wrap justify-end gap-2"><BaseButton v-if="captionEditing" variant="ghost" @click="resetCaption">Batal edit</BaseButton><BaseButton :loading="captionBusy" :disabled="!captionForm.media_asset_id || uploadState.loading" @click="saveCaption">{{ captionEditing ? 'Perbarui caption' : 'Tambah caption' }}</BaseButton></div></div></div>
         </section>
 
         <section v-if="kind === 'quiz'" class="mt-6 space-y-5"><h3 class="font-display text-lg t-ink">Pengaturan Quiz</h3><div class="grid gap-5 sm:grid-cols-2"><div><BaseSelect id="quiz-purpose" v-model="form.purpose" label="Tujuan Quiz"><option v-for="option in purposeOptions" :key="option.value" :value="option.value">{{ option.label }}</option></BaseSelect><p class="mt-2 text-xs t-muted">{{ selectedPurpose?.description }}</p></div><BaseInput id="attempt-limit" v-model.number="form.base_attempt_limit" type="number" label="Batas percobaan" :error="form.errors.base_attempt_limit" required /><BaseInput id="passing-score" v-model.number="form.passing_score" type="number" label="Nilai lulus (%)" :error="form.errors.passing_score" required /><BaseInput id="quiz-duration" v-model.number="form.duration_minutes" type="number" label="Durasi Quiz (menit)" :error="form.errors.duration_minutes" /><BaseTextarea id="quiz-instructions" v-model="form.learner_instructions" label="Instruksi learner" class="sm:col-span-2" :error="form.errors.learner_instructions" /></div>
@@ -196,7 +225,7 @@ function reorderQuestion(index, direction) {
             <BaseAlert v-else variant="info">Simpan item terlebih dahulu, lalu buka kembali editor untuk menambahkan adegan dan opsi respons.</BaseAlert>
         </section>
 
-        <div class="editor-actions mt-7 flex flex-col-reverse gap-2 border-t pt-5 sm:flex-row sm:justify-end" :inert="imageMetadataOpen" style="border-color:var(--line)"><BaseButton variant="ghost" :disabled="form.processing" @click="requestClose">Batal</BaseButton><BaseButton type="submit" :loading="form.processing">{{ form.processing ? 'Menyimpan…' : `Simpan ${kind}` }}</BaseButton></div>
+        <div class="editor-actions mt-7 flex flex-col-reverse gap-2 border-t pt-5 sm:flex-row sm:justify-end" :inert="imageMetadataOpen" style="border-color:var(--line)"><BaseButton variant="ghost" :disabled="form.processing || uploadState.loading" @click="requestClose">Batal</BaseButton><BaseButton type="submit" :loading="form.processing" :disabled="uploadState.loading">{{ form.processing ? 'Menyimpan…' : uploadState.loading ? 'Menunggu upload…' : `Simpan ${kind}` }}</BaseButton></div>
         <p class="sr-only" aria-live="polite">{{ uploadState.error || uploadState.success || captionError || questionError }}</p>
         <ConfirmationDialog
             :show="decision !== null"

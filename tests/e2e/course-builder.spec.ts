@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 const mp4 = Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 2, 0, 0x69, 0x73, 0x6f, 0x6d, 0x69, 0x73, 0x6f, 0x32]);
+const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81]);
 const vtt = Buffer.from('WEBVTT\n\n00:00.000 --> 00:02.000\nKonten aman.\n');
 
 async function noOverflow(page: Page) {
@@ -38,6 +39,12 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   page.setDefaultTimeout(7_000);
 
   const browserErrors: string[] = [];
+  let expectingUploadValidationError = false;
+  page.on('console', message => {
+    if (message.type() !== 'error') return;
+    if (expectingUploadValidationError && message.text().includes('422 (Unprocessable Entity)')) return;
+    browserErrors.push(`console: ${message.text()}`);
+  });
   page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`));
   page.on('response', response => { if (response.status() >= 500) browserErrors.push(`${response.status()} ${response.url()}`); });
   page.on('requestfailed', request => {
@@ -93,6 +100,16 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await page.getByRole('button', { name: 'Simpan Overview' }).click();
   await expect(page.getByText('Overview tersimpan.').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Simpan Overview' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Governance' }).click();
+  await page.locator('section[aria-labelledby="owner-heading"] input[type="radio"]').first().check();
+  const reviewedOn = new Date(); reviewedOn.setDate(reviewedOn.getDate() - 1);
+  const reviewDueOn = new Date(); reviewDueOn.setFullYear(reviewDueOn.getFullYear() + 1);
+  await page.getByLabel('Last Reviewed').fill(reviewedOn.toISOString().slice(0, 10));
+  await page.getByLabel('Review Due').fill(reviewDueOn.toISOString().slice(0, 10));
+  await page.getByRole('button', { name: 'Add Reference' }).click();
+  await page.getByLabel('Label').fill('Kebijakan keamanan internal');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByText('Governance Course berhasil diperbarui.')).toBeVisible();
   await page.getByRole('tab', { name: 'Curriculum' }).click();
   await expect(page).toHaveURL(/\/curriculum$/);
 
@@ -162,7 +179,7 @@ test('Platform Admin completes the Course Builder journey across themes and resp
     page.getByTestId('preview-draft').click(),
   ]);
   await preview.waitForLoadState('networkidle');
-  await preview.getByRole('button', { name: 'Artikel Aman', exact: true }).click();
+  await preview.getByRole('button', { name: 'Lanjutkan Preview' }).click();
   const previewImage = preview.locator('.course-article-content figure img');
   await expect(previewImage).toHaveAttribute('alt', 'Diagram autentikasi multifaktor');
   await expect(previewImage).toHaveClass(/media-size-medium/);
@@ -176,19 +193,53 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await editor.getByLabel('Judul item').fill('Video Privat');
   await editor.getByLabel('Estimasi durasi (detik)').fill('120');
   await editor.getByLabel('Durasi video (detik)').fill('100');
-  await editor.getByLabel('Private video file').setInputFiles({ name: 'secure.mp4', mimeType: 'video/mp4', buffer: mp4 });
-  await expect(editor.getByText('Video berhasil diunggah.').first()).toBeVisible();
+  await page.route('**/platform/courses/*/versions/*/media', route => route.fulfill({
+    status: 422,
+    contentType: 'application/json',
+    body: JSON.stringify({ message: 'File media tidak valid.', errors: { file: ['Isi file tidak cocok dengan format media yang diizinkan.'] } }),
+  }));
+  expectingUploadValidationError = true;
+  await editor.getByLabel('File video privat').setInputFiles({ name: 'rusak.mp4', mimeType: 'video/mp4', buffer: Buffer.from('bukan-video') });
+  await expect(editor.getByRole('alert')).toContainText('Isi file tidak cocok dengan format media yang diizinkan.');
+  expectingUploadValidationError = false;
+  await expect(editor.getByLabel('File video privat')).toBeEnabled();
+  await page.unroute('**/platform/courses/*/versions/*/media');
+  let releaseCancelledUpload: (() => void) | undefined;
+  const cancelledUploadGate = new Promise<void>(resolve => { releaseCancelledUpload = resolve; });
+  await page.route('**/platform/courses/*/versions/*/media', async route => {
+    await cancelledUploadGate;
+    await route.abort('aborted');
+  });
+  await editor.getByLabel('File video privat').setInputFiles({ name: 'dibatalkan.mp4', mimeType: 'video/mp4', buffer: mp4 });
+  await expect(editor.getByRole('progressbar', { name: 'Progres upload' })).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Menunggu upload…' })).toBeDisabled();
+  await expect(editor.getByLabel('Poster opsional')).toBeDisabled();
+  await editor.getByRole('button', { name: 'Batalkan upload' }).click();
+  releaseCancelledUpload?.();
+  await expect(editor.getByRole('alert')).toContainText('Upload dibatalkan. File saat ini tidak berubah.');
+  await page.unroute('**/platform/courses/*/versions/*/media');
+  await editor.getByLabel('File video privat').setInputFiles({ name: 'secure.mp4', mimeType: 'video/mp4', buffer: mp4 });
+  await expect(editor.getByText('Video selesai diunggah. Simpan perubahan untuk menerapkannya.').first()).toBeVisible();
+  await expect(editor.getByText('Pengganti siap disimpan:')).toContainText('secure.mp4');
   await editor.getByLabel('Poster opsional').setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: png });
-  await expect(editor.getByText('Poster berhasil diunggah.').first()).toBeVisible();
+  await expect(editor.getByText('Poster selesai diunggah. Simpan perubahan untuk menerapkannya.').first()).toBeVisible();
+  await expect(editor.getByText('Poster pengganti siap disimpan:')).toContainText('poster.png');
   await editor.getByRole('button', { name: 'Simpan video' }).click();
   await expect(primary.getByRole('heading', { name: 'Video Privat' })).toBeVisible();
 
   await itemCard(primary, 'Video Privat').getByRole('button', { name: 'Edit' }).click();
   editor = page.getByRole('dialog', { name: 'Edit video' });
-  await editor.getByLabel('WebVTT file').setInputFiles({ name: 'id.vtt', mimeType: 'text/vtt', buffer: vtt });
-  await editor.getByLabel('Label').fill('Bahasa Indonesia');
-  await editor.getByLabel('Default caption').check();
-  await editor.getByRole('button', { name: 'Add caption' }).click();
+  await expect(editor.getByText('File saat ini:')).toContainText('secure.mp4');
+  await editor.getByLabel('File video privat').setInputFiles({ name: 'pengganti.webm', mimeType: 'video/webm', buffer: webm });
+  await expect(editor.getByText('Pengganti siap disimpan:')).toContainText('pengganti.webm');
+  await editor.getByRole('button', { name: 'Simpan video' }).click();
+  await itemCard(primary, 'Video Privat').getByRole('button', { name: 'Edit' }).click();
+  editor = page.getByRole('dialog', { name: 'Edit video' });
+  await expect(editor.getByText('File saat ini:')).toContainText('pengganti.webm');
+  await editor.getByLabel('File WebVTT').setInputFiles({ name: 'id.vtt', mimeType: 'text/vtt', buffer: vtt });
+  await editor.getByLabel('Nama caption').fill('Bahasa Indonesia');
+  await editor.getByLabel('Jadikan caption utama').check();
+  await editor.getByRole('button', { name: 'Tambah caption' }).click();
   await expect(editor.getByText('Bahasa Indonesia', { exact: true })).toBeVisible();
   await editor.getByRole('button', { name: 'Simpan video' }).click();
 
@@ -271,7 +322,13 @@ test('Platform Admin completes the Course Builder journey across themes and resp
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('tab', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Metadata Course' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Review & Publish' }).click();
+  await page.getByRole('tab', { name: 'Audience & Topics' }).click();
+  await page.locator('section[aria-labelledby="audience-heading"] input[type="checkbox"]').first().check();
+  await page.locator('section[aria-labelledby="topics-heading"] label:has(input[type="checkbox"])').first().click();
+  await page.getByRole('button', { name: 'Simpan Audience & Topics' }).click();
+  await expect(page.getByText('Audience dan Awareness Topics berhasil diperbarui.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Readiness' }).click();
   await expect(page.getByRole('heading', { name: 'Publication Blockers' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish Course' })).toBeEnabled();
   await page.getByRole('button', { name: 'Publish Course' }).click();

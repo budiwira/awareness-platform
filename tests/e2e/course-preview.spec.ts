@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { runCourseFixtureCommand } from './course-fixture-command';
 
 const fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/course.json', 'utf-8'));
 
@@ -62,6 +62,7 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   test.skip(isMobile, 'The dedicated Preview matrix controls all required viewport widths.');
   test.setTimeout(180_000);
   const browserErrors: string[] = [];
+  page.on('console', message => { if (message.type() === 'error') browserErrors.push(`console: ${message.text()}`); });
   page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`));
   page.on('response', response => { if (response.status() >= 500) browserErrors.push(`${response.status()} ${response.url()}`); });
   page.on('requestfailed', request => { if (request.failure()?.errorText !== 'net::ERR_ABORTED') browserErrors.push(`failed: ${request.url()}`); });
@@ -71,11 +72,7 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   await page.goto(`/platform/courses/${fixture.courseId}`);
   const previewLink = page.getByTestId('preview-draft');
   await expect(previewLink).toContainText('Preview Draft');
-  expect(execFileSync('php', ['artisan', 'course:e2e-fixture', '--capture-preview-baseline'], {
-    cwd: process.cwd(),
-    env: { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e', DB_OWNER_DATABASE: 'awareness_e2e' },
-    encoding: 'utf-8',
-  })).toContain('baseline captured');
+  expect(runCourseFixtureCommand('--capture-preview-baseline')).toContain('baseline captured');
   const popupPromise = page.waitForEvent('popup');
   await previewLink.click();
   const preview = await popupPromise;
@@ -83,20 +80,21 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
 
   await expect(preview.getByTestId('preview-banner')).toContainText('Preview sebagai Learner');
   await expect(preview.getByRole('heading', { level: 1, name: 'Course Keamanan E2E' })).toBeVisible();
-  await expect(preview.getByRole('heading', { name: 'Tentang Course ini' })).toBeVisible();
+  await expect(preview.getByRole('heading', { name: 'Tujuan pembelajaran' })).toBeVisible();
   for (const theme of ['light', 'dark']) {
     await setTheme(preview, theme as 'light' | 'dark');
     await assertPreviewQuality(preview);
   }
 
-  await preview.getByRole('button', { name: /Lanjutkan: Kenali Risiko/ }).click();
+  await preview.getByRole('button', { name: 'Lanjutkan Preview' }).click();
   await expect(preview.getByRole('heading', { name: 'Kenali Risiko', exact: true })).toBeVisible();
   await expect(preview.locator('.course-article-content .callout-tip')).toContainText('Verifikasi melalui kanal resmi.');
   await expect(preview.locator('.course-article-content img')).toHaveAttribute('alt', 'Diagram verifikasi pengirim');
+  await expect(preview.locator('.course-article-content img')).toHaveJSProperty('naturalWidth', 16);
   await expect(preview.locator('.course-article-content figcaption')).toHaveText('Alur verifikasi aman');
   await assertPreviewQuality(preview);
   await preview.getByRole('button', { name: 'Tandai sebagai selesai' }).click();
-  await preview.getByRole('button', { name: 'Lanjutkan: Respons Aman' }).click();
+  await preview.getByRole('button', { name: 'Lanjutkan' }).click();
   await expect(preview.getByRole('heading', { name: 'Respons Aman' })).toBeVisible();
   await assertPreviewQuality(preview);
 
@@ -123,19 +121,19 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   await preview.getByRole('button', { name: 'Kirim Quiz' }).click();
   await preview.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(preview.getByRole('heading', { name: 'Quiz lulus' })).toBeVisible();
-  await preview.getByRole('button', { name: 'Course Overview' }).click();
+  await preview.getByRole('button', { name: 'Lihat ringkasan' }).click();
   await expect(preview.getByRole('heading', { name: /Selamat,/ })).toBeVisible();
   await expect(preview.getByText('Tidak ada assignment, audit lifecycle, atau sertifikat yang dibuat.')).toBeVisible();
   await assertPreviewQuality(preview);
 
   await preview.getByRole('button', { name: 'Reset Preview' }).click();
   await preview.getByRole('dialog', { name: 'Reset progres Preview?' }).getByRole('button', { name: 'Reset progres Preview' }).click();
-  await expect(preview.getByText('0 / 3 wajib')).toBeVisible();
-  await expect(preview.getByRole('heading', { name: 'Tentang Course ini' })).toBeVisible();
+  await expect(preview.getByText('0 dari 3 materi wajib selesai')).toBeVisible();
+  await expect(preview.getByRole('heading', { name: 'Tujuan pembelajaran' })).toBeVisible();
 
-  await preview.getByRole('button', { name: /Lanjutkan: Kenali Risiko/ }).click();
+  await preview.getByRole('button', { name: 'Lanjutkan Preview' }).click();
   await preview.getByRole('button', { name: 'Tandai sebagai selesai' }).click();
-  await preview.getByRole('button', { name: 'Lanjutkan: Respons Aman' }).click();
+  await preview.getByRole('button', { name: 'Lanjutkan' }).click();
   await acceleratePreviewVideo(preview);
   await preview.reload();
   await preview.getByRole('button', { name: 'Mulai Quiz' }).click();
@@ -148,21 +146,17 @@ test('Platform Admin completes and resets an ephemeral Course Preview without le
   await preview.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(preview.getByText(/Admin Organisasi perlu memberi satu attempt tambahan/)).toBeVisible();
   await preview.reload();
-  await expect(preview.getByRole('heading', { name: 'Quiz memerlukan perhatian' })).toBeVisible();
+  await expect(preview.getByRole('heading', { name: 'Assessment memerlukan perhatian' })).toBeVisible();
   await expect(preview.getByText(/Reset Preview untuk mengulang simulasi tanpa membuat grant/)).toBeVisible();
   await assertPreviewQuality(preview);
 
   await preview.getByRole('button', { name: 'Reset Preview' }).click();
   await preview.getByRole('dialog', { name: 'Reset progres Preview?' }).getByRole('button', { name: 'Reset progres Preview' }).click();
-  await expect(preview.getByText('0 / 3 wajib')).toBeVisible();
+  await expect(preview.getByText('0 dari 3 materi wajib selesai')).toBeVisible();
   await preview.getByRole('link', { name: 'Keluar Preview' }).click();
   await expect(preview).toHaveURL(new RegExp(`/platform/courses/${fixture.courseId}$`));
 
-  const verification = execFileSync('php', ['artisan', 'course:e2e-fixture', '--verify-preview'], {
-    cwd: process.cwd(),
-    env: { ...process.env, APP_ENV: 'e2e', DB_DATABASE: 'awareness_e2e', DB_OWNER_DATABASE: 'awareness_e2e' },
-    encoding: 'utf-8',
-  });
+  const verification = runCourseFixtureCommand('--verify-preview');
   expect(verification).toContain('counts remain unchanged');
   expect(browserErrors).toEqual([]);
 });

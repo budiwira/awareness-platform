@@ -147,4 +147,3 @@ onBeforeUnmount(() => {
     .menu-fade-enter-active, .menu-fade-leave-active { transition: none; }
 }
 </style>
-

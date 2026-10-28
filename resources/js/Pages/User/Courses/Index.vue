@@ -142,4 +142,3 @@ const formatDate = value => value ? new Intl.DateTimeFormat('id-ID', { day: 'num
 @media (min-width: 1280px) { .course-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .support-card, .type-filter select { transition: none; } .support-card:hover { transform: none; } }
 </style>
-
