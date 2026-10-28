@@ -173,6 +173,8 @@ const menus = computed(() => {
             { label: 'Tabletop', route: 'user.ttx.index', icon: 'tabletop', locked: !entitlements?.features?.includes('ttx') },
         ]},
         { section: 'Progres', items: [
+            { label: 'Sertifikat', route: 'user.certificates.index', icon: 'certificate' },
+            { label: 'Riwayat Pembelajaran', route: 'user.learning-history.index', icon: 'history' },
             { label: 'Skor Saya', route: 'user.score', icon: 'score' },
             { label: 'Badge', route: 'user.badges.index', icon: 'badge' },
             { label: 'Leaderboard', route: 'user.leaderboard.index', icon: 'leaderboard' },

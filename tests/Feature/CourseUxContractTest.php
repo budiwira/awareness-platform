@@ -16,6 +16,7 @@ use App\Services\CourseCompletionService;
 use App\Services\CourseDraftService;
 use App\Services\CourseLearnerReadModel;
 use App\Services\CourseRetirementService;
+use App\Services\LearnerEvidenceReadModel;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -363,6 +364,99 @@ test('Certificate views use immutable snapshots and enforce learner and tenant o
     $this->actingAs($otherLearner)->get(route('user.courses.certificate', $fixture['assignment']))->assertForbidden();
     $foreignAdmin = User::factory()->tenantAdmin()->create();
     $this->actingAs($foreignAdmin)->get(route('tenant.course-assignments.certificate', $fixture['assignment']))->assertForbidden();
+});
+
+test('learner evidence destinations preserve recurring assignment cycles after retirement and entitlement loss', function () {
+    $fixture = courseUxFixture();
+    $completion = app(CourseCompletionService::class);
+    $assignments = app(CourseAssignmentService::class);
+
+    $completion->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['items'][0]->id);
+    $completion->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['items'][1]->id);
+    $first = $fixture['assignment']->fresh();
+
+    $this->travel(1)->minutes();
+    $second = $assignments->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id);
+    $completion->completeArticle($fixture['learner'], $second, $fixture['items'][0]->id);
+    $completion->completeArticle($fixture['learner'], $second->fresh(), $fixture['items'][1]->id);
+    $second->refresh();
+
+    $this->travel(1)->minutes();
+    $cancelled = $assignments->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id);
+    $assignments->cancel($fixture['admin'], $cancelled, 'Siklus tidak lagi diperlukan.');
+
+    $fixture['package']->courses()->detach($fixture['course']->id);
+    app(CourseRetirementService::class)->retire($fixture['platform'], $fixture['course']->fresh(), 'Materi telah digantikan.');
+
+    $this->actingAs($fixture['learner'])->get(route('user.certificates.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('User/Progress/Certificates')
+            ->has('certificates.data', 2)
+            ->where('certificates.current_page', 1)
+            ->where('certificates.per_page', 12)
+            ->where('certificates.data.0.course_title', 'Course UX Aman')
+            ->where('certificates.data.0.view_url', route('user.courses.certificate', $second))
+            ->where('certificates.data.1.course_title', 'Course UX Aman')
+            ->where('certificates.data.1.view_url', route('user.courses.certificate', $first))
+            ->missing('certificates.data.0.tenant_id')
+            ->missing('certificates.data.0.learner_id')
+            ->missing('certificates.data.0.verification_code')
+            ->missing('certificates.data.0.reference'));
+
+    $this->actingAs($fixture['learner'])->get(route('user.learning-history.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('User/Progress/LearningHistory')
+            ->has('history.data', 3)
+            ->where('history.current_page', 1)
+            ->where('history.per_page', 15)
+            ->where('history.data.0.status_label', 'Dibatalkan')
+            ->where('history.data.1.status_label', 'Selesai')
+            ->where('history.data.2.status_label', 'Selesai')
+            ->where('history.data.1.certificate_url', route('user.courses.certificate', $second))
+            ->where('history.data.2.certificate_url', route('user.courses.certificate', $first))
+            ->missing('history.data.0.cancellation_reason')
+            ->missing('history.data.0.tenant_id')
+            ->missing('history.data.0.learner_id'));
+
+    $this->actingAs($fixture['learner'])->get(route('user.courses.certificate', $first))->assertOk();
+    $this->actingAs($fixture['learner'])->get(route('user.courses.certificate', $second))->assertOk();
+});
+
+test('learner evidence routes isolate learners tenants roles and invalid assignment references', function () {
+    $owned = courseUxFixture();
+    $foreign = courseUxFixture();
+    $completion = app(CourseCompletionService::class);
+    $completion->completeArticle($owned['learner'], $owned['assignment'], $owned['items'][0]->id);
+    $completion->completeArticle($owned['learner'], $owned['assignment']->fresh(), $owned['items'][1]->id);
+    $completion->completeArticle($foreign['learner'], $foreign['assignment'], $foreign['items'][0]->id);
+    $completion->completeArticle($foreign['learner'], $foreign['assignment']->fresh(), $foreign['items'][1]->id);
+
+    $sameTenantLearner = User::factory()->create(['tenant_id' => $owned['tenant']->id, 'role' => UserRole::User]);
+    $this->actingAs($sameTenantLearner)->get(route('user.certificates.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('certificates.data', 0));
+    $this->actingAs($sameTenantLearner)->get(route('user.learning-history.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('history.data', 0));
+    $this->actingAs($sameTenantLearner)->get(route('user.courses.certificate', $owned['assignment']))->assertForbidden();
+
+    $this->actingAs($owned['learner'])->get(route('user.courses.certificate', $foreign['assignment']))->assertForbidden();
+    $this->actingAs($owned['learner'])->get('/me/courses/999999999/certificate')->assertNotFound();
+    $this->actingAs($owned['admin'])->get(route('user.certificates.index'))->assertForbidden();
+    $this->actingAs($owned['admin'])->get(route('user.learning-history.index'))->assertForbidden();
+    $this->actingAs($owned['platform'])->get(route('user.certificates.index'))->assertForbidden();
+    $this->actingAs($owned['platform'])->get(route('user.learning-history.index'))->assertForbidden();
+
+    auth()->logout();
+    $this->get(route('user.certificates.index'))->assertRedirect(route('login'));
+    $this->get(route('user.learning-history.index'))->assertRedirect(route('login'));
+
+    expect(fn () => app(LearnerEvidenceReadModel::class)->certificates($owned['admin']))
+        ->toThrow(HttpException::class)
+        ->and(fn () => app(LearnerEvidenceReadModel::class)->history($owned['admin']))
+        ->toThrow(HttpException::class);
 });
 
 test('Course dashboard stats remain explicitly separate from Awareness Score inputs', function () {

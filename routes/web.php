@@ -47,6 +47,7 @@ use App\Http\Controllers\User\CtfEventController as UserCtfEventController;
 use App\Http\Controllers\User\CtfLeaderboardController as UserCtfLeaderboardController;
 use App\Http\Controllers\User\DashboardController as UserDashboardController;
 use App\Http\Controllers\User\LeaderboardController;
+use App\Http\Controllers\User\LearningEvidenceController as UserLearningEvidenceController;
 use App\Http\Controllers\User\LearningPathController as UserLearningPathController;
 use App\Http\Controllers\User\ModuleQuizController as UserQuizController;
 use App\Http\Controllers\User\MyScoreController as UserScoreController;
@@ -465,6 +466,8 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
             Route::patch('/training/{assignment}/complete', [UserTrainingController::class, 'markComplete'])->name('training.complete');
 
             Route::get('/courses', [UserCourseLearningController::class, 'index'])->name('courses.index');
+            Route::get('/certificates', [UserLearningEvidenceController::class, 'certificates'])->name('certificates.index');
+            Route::get('/learning-history', [UserLearningEvidenceController::class, 'history'])->name('learning-history.index');
             Route::get('/learning-paths/{learningPathAssignment}', [UserLearningPathController::class, 'show'])->name('learning-paths.show');
             Route::get('/learning-paths/{learningPathAssignment}/continue', [UserLearningPathController::class, 'continue'])->name('learning-paths.continue');
             Route::get('/programs', [UserAwarenessProgramController::class, 'index'])->name('programs.index');

@@ -5,6 +5,7 @@ export default defineConfig({
   testMatch: [
     'learner-shell.spec.ts',
     'learner-dashboard.spec.ts',
+    'learner-evidence.spec.ts',
     'my-learning.spec.ts',
     'course-runtime.spec.ts',
     'course-learning-path-assignments.spec.ts',
