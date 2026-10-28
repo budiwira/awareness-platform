@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\AwarenessAudience;
+use App\Models\AwarenessTopic;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\CourseVersion;
@@ -65,6 +67,10 @@ class CourseAuthoringReadModel
         $course->load([
             'currentDraftVersion:id,course_id,version_number,based_on_version_id,state,title,description,learning_objectives,estimated_duration_minutes,created_at,updated_at',
             'currentPublishedVersion:id,course_id,version_number,state,title,description,learning_objectives,estimated_duration_minutes,published_at,updated_at',
+            'currentDraftVersion.awarenessTopics:id,code,name,description,is_active',
+            'currentDraftVersion.awarenessAudiences:id,code,name,description,is_active',
+            'currentPublishedVersion.awarenessTopics:id,code,name,description,is_active',
+            'currentPublishedVersion.awarenessAudiences:id,code,name,description,is_active',
         ]);
 
         return [
@@ -242,6 +248,20 @@ class CourseAuthoringReadModel
             'estimated_duration_minutes' => $version->estimated_duration_minutes,
             'published_at' => $version->published_at?->toIso8601String(),
             'updated_at' => $version->updated_at?->toIso8601String(),
+            'awareness_topics' => $version->awarenessTopics->map(fn (AwarenessTopic $topic): array => [
+                'id' => $topic->id,
+                'code' => $topic->code,
+                'name' => $topic->name,
+                'description' => $topic->description,
+                'is_active' => (bool) $topic->is_active,
+            ])->all(),
+            'awareness_audiences' => $version->awarenessAudiences->map(fn (AwarenessAudience $audience): array => [
+                'id' => $audience->id,
+                'code' => $audience->code,
+                'name' => $audience->name,
+                'description' => $audience->description,
+                'is_active' => (bool) $audience->is_active,
+            ])->all(),
         ];
     }
 

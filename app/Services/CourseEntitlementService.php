@@ -17,7 +17,14 @@ class CourseEntitlementService
         Gate::forUser($actor)->authorize('manageEntitlements', $course);
 
         return DB::transaction(function () use ($actor, $package, $course): bool {
+            app(CourseLifecycleLock::class)->lock((int) $course->id);
+
             $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
+            if ($lockedCourse->retired_at !== null) {
+                throw ValidationException::withMessages([
+                    'course_id' => 'Course sudah ditutup dan tidak dapat ditambahkan ke Package.',
+                ]);
+            }
 
             $alreadyGranted = DB::table('package_course')
                 ->where('package_id', $package->id)
@@ -57,15 +64,17 @@ class CourseEntitlementService
         Gate::forUser($actor)->authorize('manageEntitlements', $course);
 
         return DB::transaction(function () use ($actor, $package, $course): bool {
+            app(CourseLifecycleLock::class)->lock((int) $course->id);
+            $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
             $deleted = DB::table('package_course')
                 ->where('package_id', $package->id)
-                ->where('course_id', $course->id)
+                ->where('course_id', $lockedCourse->id)
                 ->delete() === 1;
 
             if ($deleted) {
-                Audit::logAs($actor, 'course.entitlement_removed', $course, [
+                Audit::logAs($actor, 'course.entitlement_removed', $lockedCourse, [
                     'package_id' => $package->id,
-                    'course_id' => $course->id,
+                    'course_id' => $lockedCourse->id,
                 ]);
             }
 

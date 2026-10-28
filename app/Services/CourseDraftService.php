@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Models\VideoCaptionTrack;
 use App\Models\VideoContent;
 use App\Support\Audit\Audit;
+use App\Support\CourseMediaRules;
 use DOMDocument;
 use DOMElement;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -113,7 +115,15 @@ class CourseDraftService
 
         try {
             return DB::transaction(function () use ($actor, $course, &$copiedObjects): CourseVersion {
+                app(CourseLifecycleLock::class)->lock((int) $course->id);
+
                 $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
+
+                if ($lockedCourse->retired_at !== null) {
+                    throw ValidationException::withMessages([
+                        'course_id' => 'Course telah ditutup dan tidak dapat dibatalkan kembali.',
+                    ]);
+                }
 
                 if ($lockedCourse->current_draft_version_id !== null) {
                     $draft = CourseVersion::query()->lockForUpdate()->findOrFail($lockedCourse->current_draft_version_id);
@@ -176,10 +186,44 @@ class CourseDraftService
             'description' => $source->description,
             'learning_objectives' => $source->learning_objectives,
             'estimated_duration_minutes' => $source->estimated_duration_minutes,
+            'content_owner_id' => $source->content_owner_id,
+            'last_reviewed_on' => null,
+            'review_due_on' => null,
             'created_by' => $actor->id,
             'published_by' => null,
             'published_at' => null,
         ]);
+
+        $now = now();
+        $references = DB::table('course_version_references')->where('course_version_id', $source->id)->orderBy('position')->get();
+        if ($references->isNotEmpty()) {
+            DB::table('course_version_references')->insert($references->map(fn ($reference): array => [
+                'course_version_id' => $draft->id,
+                'label' => $reference->label,
+                'url' => $reference->url,
+                'position' => $reference->position,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all());
+        }
+        $topicIds = DB::table('course_version_awareness_topics')->where('course_version_id', $source->id)->pluck('awareness_topic_id');
+        if ($topicIds->isNotEmpty()) {
+            DB::table('course_version_awareness_topics')->insert($topicIds->map(fn ($id): array => [
+                'course_version_id' => $draft->id,
+                'awareness_topic_id' => $id,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all());
+        }
+        $audienceIds = DB::table('course_version_awareness_audiences')->where('course_version_id', $source->id)->pluck('awareness_audience_id');
+        if ($audienceIds->isNotEmpty()) {
+            DB::table('course_version_awareness_audiences')->insert($audienceIds->map(fn ($id): array => [
+                'course_version_id' => $draft->id,
+                'awareness_audience_id' => $id,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all());
+        }
 
         /** @var array<int, int> $assetIds */
         $assetIds = [];
@@ -229,9 +273,11 @@ class CourseDraftService
 
         $this->verifyStoredAsset($source->storage_disk, $source->storage_key, $source->byte_size, $source->sha256);
 
-        $extension = strtolower((string) pathinfo((string) $source->original_filename, PATHINFO_EXTENSION));
-        $extension = preg_match('/^[a-z0-9]{1,10}$/', $extension) === 1 ? ".{$extension}" : '';
-        $newKey = "course-media/{$draft->id}/".Str::uuid()->toString().$extension;
+        $extension = CourseMediaRules::extension($source->kind, $source->mime_type);
+        if ($extension === null) {
+            throw new RuntimeException('Course media clone has unsupported trusted metadata.');
+        }
+        $newKey = "course-media/{$draft->id}/".Str::uuid()->toString().'.'.$extension;
         $disk = Storage::disk($source->storage_disk);
         $copiedObjects[] = ['disk' => $source->storage_disk, 'key' => $newKey];
 

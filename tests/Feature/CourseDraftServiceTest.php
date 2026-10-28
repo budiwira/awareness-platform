@@ -13,7 +13,9 @@ use App\Models\QuizQuestion;
 use App\Models\User;
 use App\Models\VideoCaptionTrack;
 use App\Models\VideoContent;
+use App\Services\CourseAuthoringService;
 use App\Services\CourseDraftService;
+use App\Services\CourseRetirementService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -36,7 +38,7 @@ function publishCourseDraftForClone(Course $course, CourseVersion $version, User
     });
 }
 
-function cloneTestAsset(CourseVersion $version, User $actor, string $kind, string $key, string $contents, string $filename): MediaAsset
+function cloneTestAsset(CourseVersion $version, User $actor, string $kind, string $key, string $contents, string $filename, ?string $mimeType = null): MediaAsset
 {
     Storage::disk('private')->put($key, $contents);
 
@@ -45,7 +47,7 @@ function cloneTestAsset(CourseVersion $version, User $actor, string $kind, strin
         'kind' => $kind,
         'storage_disk' => 'private',
         'storage_key' => $key,
-        'mime_type' => match ($kind) {
+        'mime_type' => $mimeType ?? match ($kind) {
             'video' => 'video/mp4',
             'caption' => 'text/vtt',
             default => 'image/png',
@@ -143,9 +145,10 @@ test('published Course is deep cloned with independent curriculum and remapped p
     $published = $course->currentDraftVersion;
 
     $image = cloneTestAsset($published, $platform, 'image', 'published/image.png', 'image-bytes', 'image.png');
-    $video = cloneTestAsset($published, $platform, 'video', 'published/video.mp4', 'video-bytes', 'video.mp4');
-    $poster = cloneTestAsset($published, $platform, 'poster', 'published/poster.png', 'poster-bytes', 'poster.png');
-    $caption = cloneTestAsset($published, $platform, 'caption', 'published/id.vtt', 'caption-bytes', 'id.vtt');
+    $video = cloneTestAsset($published, $platform, 'video', 'published/video.mp4', 'video-bytes', 'pelatihan.exe', 'video/mp4');
+    $webm = cloneTestAsset($published, $platform, 'video', 'published/video.webm', 'webm-bytes', 'rekaman.mp4', 'video/webm');
+    $poster = cloneTestAsset($published, $platform, 'poster', 'published/poster.png', 'poster-bytes', 'poster.txt', 'image/png');
+    $caption = cloneTestAsset($published, $platform, 'caption', 'published/id.vtt', 'caption-bytes', 'subtitle.srt', 'text/vtt');
 
     DB::transaction(function () use ($published, $image, $video, $poster, $caption): void {
         $module = CourseModule::forceCreate([
@@ -248,9 +251,13 @@ test('published Course is deep cloned with independent curriculum and remapped p
         ->and($newItems)->toHaveCount(3)
         ->and($newItems->pluck('position')->all())->toBe([1, 2, 3])
         ->and($newItems->pluck('is_required')->all())->toBe([true, true, true])
-        ->and($newAssets)->toHaveCount(4)
-        ->and($newAssets->pluck('id')->intersect([$image->id, $video->id, $poster->id, $caption->id]))->toBeEmpty()
-        ->and($newAssets->pluck('storage_key')->intersect([$image->storage_key, $video->storage_key, $poster->storage_key, $caption->storage_key]))->toBeEmpty();
+        ->and($newAssets)->toHaveCount(5)
+        ->and($newAssets->pluck('id')->intersect([$image->id, $video->id, $webm->id, $poster->id, $caption->id]))->toBeEmpty()
+        ->and($newAssets->pluck('storage_key')->intersect([$image->storage_key, $video->storage_key, $webm->storage_key, $poster->storage_key, $caption->storage_key]))->toBeEmpty()
+        ->and($newAssets->where('mime_type', 'video/mp4')->first()->storage_key)->toEndWith('.mp4')
+        ->and($newAssets->where('mime_type', 'video/webm')->first()->storage_key)->toEndWith('.webm')
+        ->and($newAssets->firstWhere('kind', 'poster')->storage_key)->toEndWith('.png')
+        ->and($newAssets->firstWhere('kind', 'caption')->storage_key)->toEndWith('.vtt');
 
     $newImage = $newAssets->firstWhere('kind', 'image');
     expect($newArticle->content_html)->toContain('/course-media/'.$newImage->id)
@@ -262,12 +269,17 @@ test('published Course is deep cloned with independent curriculum and remapped p
         ->and($newQuiz->questions()->pluck('position')->all())->toBe([1])
         ->and($newPlacement->base_attempt_limit)->toBe(2);
 
-    foreach ([$image, $video, $poster, $caption] as $original) {
+    foreach ([$image, $video, $webm, $poster, $caption] as $original) {
         Storage::disk('private')->assertExists($original->storage_key);
     }
     foreach ($newAssets as $asset) {
         Storage::disk('private')->assertExists($asset->storage_key);
     }
+
+    $this->actingAs($platform)
+        ->get(route('course-media.show', $newAssets->where('mime_type', 'video/mp4')->first()))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'video/mp4');
 
     $this->assertDatabaseHas('audit_logs', [
         'actor_user_id' => $platform->id,
@@ -327,4 +339,48 @@ test('committed disposable draft version number is never reused', function () {
 
     expect($versionThree->version_number)->toBe(3)
         ->and($course->fresh()->next_version_number)->toBe(4);
+});
+
+test('course retirement freezes draft creation and authoring while rejecting repeat retirement', function () {
+    $platform = User::factory()->superAdmin()->create();
+    $draftService = app(CourseDraftService::class);
+    $authoringService = app(CourseAuthoringService::class);
+    $retirementService = app(CourseRetirementService::class);
+
+    $course = $draftService->createCourse($platform, 'Course Tutup');
+    $retired = $retirementService->retire($platform, $course, 'Digantikan kurikulum baru.');
+    $originalRetirement = [
+        'retired_at' => $retired->retired_at,
+        'retired_by' => $retired->retired_by,
+        'retirement_reason' => $retired->retirement_reason,
+    ];
+
+    expect($retired->retired_by)->toBe($platform->id)
+        ->and($retired->retirement_reason)->toBe('Digantikan kurikulum baru.')
+        ->and($retired->retired_at)->not->toBeNull();
+
+    expect(fn () => $retirementService->retire($platform, $course->fresh(), '   '))
+        ->toThrow(ValidationException::class, 'wajib diisi');
+
+    $this->assertDatabaseHas('audit_logs', [
+        'actor_user_id' => $platform->id,
+        'action' => 'course.retired',
+        'subject_id' => (string) $course->id,
+    ]);
+
+    expect(fn () => $draftService->getOrCreateDraft($platform, $course->fresh()))
+        ->toThrow(ValidationException::class, 'ditutup');
+
+    expect(fn () => $authoringService->updateOverview($platform, $course->fresh(), $course->currentDraftVersion->id, [
+        'title' => 'Judul baru',
+    ]))
+        ->toThrow(ValidationException::class, 'ditutup');
+
+    expect(fn () => $retirementService->retire($platform, $course->fresh(), 'Ulangi alasan'))
+        ->toThrow(ValidationException::class, 'sudah ditutup');
+
+    expect($course->fresh()->only(array_keys($originalRetirement)))
+        ->toMatchArray($originalRetirement)
+        ->and(DB::table('audit_logs')->where('action', 'course.retired')->where('subject_id', (string) $course->id)->count())
+        ->toBe(1);
 });

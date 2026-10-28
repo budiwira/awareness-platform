@@ -10,9 +10,11 @@ use App\Models\Quiz;
 use App\Models\QuizPlacement;
 use App\Models\QuizQuestion;
 use App\Models\User;
+use App\Models\VideoCaptionTrack;
 use App\Models\VideoContent;
 use App\Services\CourseDraftService;
 use App\Services\CourseReadinessService;
+use App\Services\CourseRetirementService;
 use App\Services\CurriculumOrderingService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,7 @@ use Illuminate\Validation\ValidationException;
 function curriculumServiceCourse(User $actor, string $code): array
 {
     $course = app(CourseDraftService::class)->createCourse($actor, 'Course '.$code);
+    attachCourseTestAwareness($course->currentDraftVersion);
 
     return [$course, $course->currentDraftVersion];
 }
@@ -89,6 +92,45 @@ test('module and Learning Item reorder assigns canonical positions and audits on
         ->and(DB::table('audit_logs')->where('action', 'course.learning_items_reordered')->count())->toBe(1);
 });
 
+test('retired Course rejects module reorder without changing stored positions', function () {
+    $platform = User::factory()->superAdmin()->create();
+    [$course, $version] = curriculumServiceCourse($platform, 'ordering-retired-modules');
+    $modules = collect([
+        curriculumServiceModule($version, 1),
+        curriculumServiceModule($version, 2),
+    ]);
+    app(CourseRetirementService::class)->retire($platform, $course, 'Course ditutup.');
+
+    expect(fn () => app(CurriculumOrderingService::class)->reorderModules(
+        $platform,
+        $version,
+        [$modules[1]->id, $modules[0]->id],
+    ))->toThrow(ValidationException::class);
+
+    expect($version->modules()->orderBy('id')->pluck('position')->all())->toBe([1, 2])
+        ->and($course->fresh()->currentDraftVersion->id)->toBe($version->id);
+});
+
+test('retired Course rejects Learning Item reorder without changing stored positions', function () {
+    $platform = User::factory()->superAdmin()->create();
+    [$course, $version] = curriculumServiceCourse($platform, 'ordering-retired-items');
+    $module = curriculumServiceModule($version, 1);
+    $items = collect([
+        curriculumServiceArticle($module, 1),
+        curriculumServiceArticle($module, 2),
+    ]);
+    app(CourseRetirementService::class)->retire($platform, $course, 'Course ditutup.');
+
+    expect(fn () => app(CurriculumOrderingService::class)->reorderLearningItems(
+        $platform,
+        $module,
+        [$items[1]->id, $items[0]->id],
+    ))->toThrow(ValidationException::class);
+
+    expect($module->learningItems()->orderBy('id')->pluck('position')->all())->toBe([1, 2])
+        ->and($course->fresh()->currentDraftVersion->id)->toBe($version->id);
+});
+
 test('reorder rejects duplicate missing foreign published and unauthorized requests', function () {
     $platform = User::factory()->superAdmin()->create();
     $tenantAdmin = User::factory()->create(['role' => UserRole::TenantAdmin]);
@@ -152,9 +194,9 @@ test('readiness reports missing modules empty modules and missing required items
         ->toContain('curriculum.required_item_missing');
 });
 
-test('required external Video blocks for unsupported telemetry while optional external Video only warns', function () {
+test('required external Video blocks only for unsupported telemetry while provider captions remain guidance', function (string $sourceType, string $externalId) {
     $platform = User::factory()->superAdmin()->create();
-    [, $requiredVersion] = curriculumServiceCourse($platform, 'required-external-video');
+    [, $requiredVersion] = curriculumServiceCourse($platform, 'required-external-'.$sourceType);
     $requiredModule = curriculumServiceModule($requiredVersion, 1);
     $requiredVideo = LearningItem::forceCreate([
         'course_module_id' => $requiredModule->id,
@@ -165,39 +207,75 @@ test('required external Video blocks for unsupported telemetry while optional ex
     ]);
     VideoContent::forceCreate([
         'learning_item_id' => $requiredVideo->id,
-        'source_type' => 'youtube',
-        'external_video_id' => 'abcDEF_123',
-        'duration_seconds' => 120,
-    ]);
-
-    [, $optionalVersion] = curriculumServiceCourse($platform, 'optional-external-video');
-    $optionalModule = curriculumServiceModule($optionalVersion, 1);
-    curriculumServiceArticle($optionalModule, 1, true);
-    $optionalVideo = LearningItem::forceCreate([
-        'course_module_id' => $optionalModule->id,
-        'type' => 'video',
-        'title' => 'Video opsional',
-        'position' => 2,
-        'is_required' => false,
-    ]);
-    VideoContent::forceCreate([
-        'learning_item_id' => $optionalVideo->id,
-        'source_type' => 'vimeo',
-        'external_video_id' => '123456789',
+        'source_type' => $sourceType,
+        'external_video_id' => $externalId,
         'duration_seconds' => 120,
     ]);
     DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
     DB::statement('SET CONSTRAINTS ALL DEFERRED');
 
-    $service = app(CourseReadinessService::class);
-    $requiredResult = $service->assess($platform, $requiredVersion);
-    $optionalResult = $service->assess($platform, $optionalVersion);
+    $result = app(CourseReadinessService::class)->assess($platform, $requiredVersion);
 
-    expect($requiredResult['ready'])->toBeFalse()
-        ->and(curriculumReadinessCodes($requiredResult, 'blocking_errors'))->toContain('video.required_telemetry_unsupported')
-        ->and(curriculumReadinessCodes($requiredResult, 'warnings'))->toContain('video.caption_missing')
-        ->and($optionalResult['ready'])->toBeTrue()
-        ->and(curriculumReadinessCodes($optionalResult, 'warnings'))->toContain('video.caption_missing');
+    expect($result['ready'])->toBeFalse()
+        ->and(curriculumReadinessCodes($result, 'blocking_errors'))->toContain('video.required_telemetry_unsupported')
+        ->not->toContain('video.caption_required')
+        ->and(curriculumReadinessCodes($result, 'warnings'))->toContain('video.external_caption_unverified');
+})->with([
+    'YouTube' => ['youtube', 'abcDEF_123'],
+    'Vimeo' => ['vimeo', '123456789'],
+]);
+
+test('private Video caption readiness blocks required items and only warns for optional items', function () {
+    Storage::fake('private');
+    $platform = User::factory()->superAdmin()->create();
+    [, $version] = curriculumServiceCourse($platform, 'private-caption-matrix');
+    $module = curriculumServiceModule($version, 1);
+    $makeVideo = function (int $position, bool $required) use ($version, $module, $platform): LearningItem {
+        $bytes = 'video-'.$position;
+        $key = 'course-media/'.$version->id.'/video-'.$position.'.mp4';
+        Storage::disk('private')->put($key, $bytes);
+        $asset = MediaAsset::forceCreate([
+            'course_version_id' => $version->id, 'kind' => 'video', 'storage_disk' => 'private',
+            'storage_key' => $key, 'mime_type' => 'video/mp4', 'byte_size' => strlen($bytes),
+            'sha256' => hash('sha256', $bytes), 'created_by' => $platform->id,
+        ]);
+        $item = LearningItem::forceCreate([
+            'course_module_id' => $module->id, 'type' => 'video', 'title' => 'Video '.$position,
+            'position' => $position, 'is_required' => $required,
+        ]);
+        VideoContent::forceCreate([
+            'learning_item_id' => $item->id, 'source_type' => 'private',
+            'media_asset_id' => $asset->id, 'duration_seconds' => 60,
+        ]);
+
+        return $item;
+    };
+    $required = $makeVideo(1, true);
+    $optional = $makeVideo(2, false);
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+    DB::statement('SET CONSTRAINTS ALL DEFERRED');
+
+    $blocked = app(CourseReadinessService::class)->assess($platform, $version);
+    expect(curriculumReadinessCodes($blocked, 'blocking_errors'))->toContain('video.caption_required')
+        ->and(curriculumReadinessCodes($blocked, 'warnings'))->toContain('video.caption_missing');
+
+    $captionBytes = "WEBVTT\n\n00:00.000 --> 00:02.000\nRespons aman.\n";
+    $captionKey = 'course-media/'.$version->id.'/caption-id.vtt';
+    Storage::disk('private')->put($captionKey, $captionBytes);
+    $captionAsset = MediaAsset::forceCreate([
+        'course_version_id' => $version->id, 'kind' => 'caption', 'storage_disk' => 'private',
+        'storage_key' => $captionKey, 'mime_type' => 'text/vtt', 'byte_size' => strlen($captionBytes),
+        'sha256' => hash('sha256', $captionBytes), 'created_by' => $platform->id,
+    ]);
+    VideoCaptionTrack::forceCreate([
+        'video_learning_item_id' => $required->id, 'language_code' => 'id', 'label' => 'Bahasa Indonesia',
+        'source_type' => 'uploaded', 'media_asset_id' => $captionAsset->id, 'is_default' => true,
+    ]);
+
+    $eligible = app(CourseReadinessService::class)->assess($platform, $version);
+    expect($eligible['ready'])->toBeTrue()
+        ->and(curriculumReadinessCodes($eligible, 'blocking_errors'))->not->toContain('video.caption_required')
+        ->and(curriculumReadinessCodes($eligible, 'warnings'))->toContain('video.caption_missing');
 });
 
 test('readiness detects missing physical Article and private Video media without exposing storage keys', function () {

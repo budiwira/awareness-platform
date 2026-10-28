@@ -8,4 +8,7 @@ return [
     'max_playback_rate' => 2.0,
     'timing_tolerance_ms' => 1500,
     'position_tolerance_ms' => 750,
+    'resume_rewind_seconds' => 5,
+    'resume_near_start_seconds' => 5,
+    'resume_near_end_seconds' => 10,
 ];

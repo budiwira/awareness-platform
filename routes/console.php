@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('media:prune-orphans')->weekly();
+Schedule::command('awareness-programs:reconcile')->everyMinute()->withoutOverlapping();

@@ -187,6 +187,11 @@ class CourseCompletionService
             'course_version_id' => $assignment->course_version_id,
         ]);
         $this->issueCertificateLocked($learner, $assignment);
+        $assignmentId = (int) $assignment->id;
+        DB::afterCommit(static function () use ($assignmentId, $learner): void {
+            app(LearningPathAssignmentService::class)->reconcileLinkedCourseAssignment($assignmentId, $learner);
+            app(CourseTargetedRemediationService::class)->reconcileLinkedCourseAssignment($assignmentId, $learner);
+        });
     }
 
     private function issueCertificateLocked(User $learner, CourseAssignment $assignment): CourseCertificate

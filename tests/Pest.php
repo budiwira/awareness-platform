@@ -1,10 +1,16 @@
 <?php
 
+use App\Models\AwarenessAudience;
+use App\Models\AwarenessTopic;
+use App\Models\CourseVersion;
+use App\Models\CourseVersionReference;
 use App\Models\Package;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TtxExercise;
 use App\Models\TtxPlaybook;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\RefreshDatabaseSafely;
 use Tests\TestCase;
 
@@ -52,6 +58,41 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+function attachCourseTestAwareness(CourseVersion $version, bool $withGovernance = true): void
+{
+    $topic = AwarenessTopic::query()->firstOrCreate(
+        ['code' => 'test-security-awareness'],
+        ['name' => 'Test Security Awareness', 'description' => 'Klasifikasi deterministik untuk test Course.', 'is_active' => true],
+    );
+    $audience = AwarenessAudience::query()->firstOrCreate(
+        ['code' => 'test-general-workforce'],
+        ['name' => 'Test General Workforce', 'description' => 'Audience deterministik untuk test Course.', 'is_active' => true],
+    );
+    $version->awarenessTopics()->syncWithoutDetaching([$topic->id]);
+    $version->awarenessAudiences()->syncWithoutDetaching([$audience->id]);
+    if ($withGovernance) {
+        $owner = User::query()->findOrFail($version->created_by);
+        attachCourseTestGovernance($version, $owner);
+    }
+}
+
+function attachCourseTestGovernance(CourseVersion $version, User $owner): void
+{
+    $version->forceFill([
+        'content_owner_id' => $owner->id,
+        'last_reviewed_on' => today()->subDay(),
+        'review_due_on' => today()->addYear(),
+    ])->save();
+    CourseVersionReference::query()->create([
+        'course_version_id' => $version->id,
+        'label' => 'Internal Information Security Policy',
+        'url' => null,
+        'position' => 1,
+    ]);
+    DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
+    DB::statement('SET CONSTRAINTS ALL DEFERRED');
 }
 
 function attachTtxTestPlaybook(TtxExercise $exercise): TtxExercise

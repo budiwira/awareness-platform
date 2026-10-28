@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Models\VideoCaptionTrack;
 use App\Models\VideoContent;
 use App\Support\Audit\Audit;
+use App\Support\CourseMediaRules;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -21,49 +23,63 @@ use RuntimeException;
 
 class CourseMediaService
 {
-    private const MAX_BYTES = [
-        'image' => 10 * 1024 * 1024,
-        'poster' => 10 * 1024 * 1024,
-        'video' => 500 * 1024 * 1024,
-        'caption' => 2 * 1024 * 1024,
-    ];
-
-    private const MIME_EXTENSIONS = [
-        'image' => ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'],
-        'poster' => ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'],
-        'video' => ['video/mp4' => 'mp4', 'video/webm' => 'webm'],
-        'caption' => ['text/vtt' => 'vtt', 'text/plain' => 'vtt'],
-    ];
-
     public function __construct(private readonly CourseAuthoringService $authoring) {}
 
     public function upload(User $actor, Course $course, int $versionId, string $kind, UploadedFile $file): MediaAsset
     {
         Gate::forUser($actor)->authorize('update', $course);
-        $version = $this->draftVersion($course, $versionId);
-        $detectedMime = $this->validateUpload($kind, $file);
-        $storedMime = $kind === 'caption' ? 'text/vtt' : $detectedMime;
-        $extension = self::MIME_EXTENSIONS[$kind][$detectedMime];
-        $filename = Str::uuid()->toString().'.'.$extension;
-        $directory = 'course-media/'.$version->id;
-        $storageKey = $directory.'/'.$filename;
-        $originalFilename = $this->safeOriginalFilename($file->getClientOriginalName());
-        $sha256 = hash_file('sha256', $file->getRealPath());
-        if ($sha256 === false) {
-            throw ValidationException::withMessages(['file' => 'File media tidak dapat diperiksa.']);
-        }
-
-        $stored = Storage::disk('private')->putFileAs($directory, $file, $filename);
-        if ($stored !== $storageKey) {
-            if (is_string($stored) && $stored !== '') {
-                Storage::disk('private')->delete($stored);
-            }
-
-            throw new RuntimeException('Course media could not be stored on the private disk.');
-        }
-
+        $storageKey = null;
         try {
-            return DB::transaction(function () use ($actor, $version, $kind, $storedMime, $file, $sha256, $originalFilename, $storageKey): MediaAsset {
+            return DB::transaction(function () use ($actor, $course, $versionId, $kind, $file, &$storageKey): MediaAsset {
+                $courseId = CourseVersion::query()->whereKey($versionId)->value('course_id');
+                if ($courseId === null) {
+                    throw (new ModelNotFoundException)->setModel(CourseVersion::class, [$versionId]);
+                }
+
+                app(CourseLifecycleLock::class)->lock((int) $courseId);
+
+                $lockedCourse = Course::query()->lockForUpdate()->findOrFail($courseId);
+                if ($lockedCourse->id !== $course->id) {
+                    throw (new ModelNotFoundException)->setModel(Course::class, [$course->id]);
+                }
+                if ($lockedCourse->retired_at !== null) {
+                    throw ValidationException::withMessages([
+                        'course_id' => 'Course telah ditutup dan tidak dapat diubah kembali.',
+                    ]);
+                }
+
+                $version = CourseVersion::query()
+                    ->whereKey($versionId)
+                    ->where('course_id', $lockedCourse->id)
+                    ->where('state', 'draft')
+                    ->whereKey($lockedCourse->current_draft_version_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $detectedMime = $this->validateUpload($kind, $file);
+                $storedMime = $kind === 'caption' ? 'text/vtt' : $detectedMime;
+                $extension = CourseMediaRules::extension($kind, $detectedMime);
+                if ($extension === null) {
+                    throw new RuntimeException('Course media extension could not be derived from trusted metadata.');
+                }
+                $filename = Str::uuid()->toString().'.'.$extension;
+                $directory = 'course-media/'.$version->id;
+                $storageKey = $directory.'/'.$filename;
+                $originalFilename = $this->safeOriginalFilename($file->getClientOriginalName());
+                $sha256 = hash_file('sha256', $file->getRealPath());
+                if ($sha256 === false) {
+                    throw ValidationException::withMessages(['file' => 'File media tidak dapat diperiksa.']);
+                }
+
+                $stored = Storage::disk('private')->putFileAs($directory, $file, $filename);
+                if ($stored !== $storageKey) {
+                    if (is_string($stored) && $stored !== '') {
+                        Storage::disk('private')->delete($stored);
+                    }
+
+                    throw new RuntimeException('Course media could not be stored on the private disk.');
+                }
+
                 $asset = MediaAsset::query()->forceCreate([
                     'course_version_id' => $version->id,
                     'kind' => $kind,
@@ -87,7 +103,9 @@ class CourseMediaService
                 return $asset;
             });
         } catch (\Throwable $exception) {
-            Storage::disk('private')->delete($storageKey);
+            if ($storageKey !== null) {
+                Storage::disk('private')->delete($storageKey);
+            }
 
             throw $exception;
         }
@@ -184,18 +202,6 @@ class CourseMediaService
         ];
     }
 
-    private function draftVersion(Course $course, int $versionId): CourseVersion
-    {
-        $lockedCourse = Course::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
-
-        return CourseVersion::query()
-            ->whereKey($versionId)
-            ->where('course_id', $lockedCourse->id)
-            ->where('state', 'draft')
-            ->whereKey($lockedCourse->current_draft_version_id)
-            ->firstOrFail();
-    }
-
     /** @return array{0: CourseVersion, 1: VideoContent} */
     private function draftVideo(User $actor, Course $course, int $versionId, int $moduleId, int $itemId): array
     {
@@ -249,18 +255,18 @@ class CourseMediaService
 
     private function validateUpload(string $kind, UploadedFile $file): string
     {
-        if (! array_key_exists($kind, self::MIME_EXTENSIONS)) {
+        if (! array_key_exists($kind, CourseMediaRules::MIME_EXTENSIONS)) {
             throw ValidationException::withMessages(['kind' => 'Jenis media Course tidak didukung.']);
         }
         if (! $file->isValid() || $file->getSize() <= 0) {
             throw ValidationException::withMessages(['file' => 'File media harus valid dan tidak kosong.']);
         }
-        if ($file->getSize() > self::MAX_BYTES[$kind]) {
+        if ($file->getSize() > CourseMediaRules::MAX_BYTES[$kind]) {
             throw ValidationException::withMessages(['file' => 'Ukuran file media melebihi batas untuk jenis ini.']);
         }
 
         $detectedMime = $this->detectMime($kind, $file->getRealPath());
-        if (! array_key_exists($detectedMime, self::MIME_EXTENSIONS[$kind])) {
+        if (! array_key_exists($detectedMime, CourseMediaRules::MIME_EXTENSIONS[$kind])) {
             throw ValidationException::withMessages(['file' => 'Isi file tidak cocok dengan format media yang diizinkan.']);
         }
 

@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\UserRole;
 use App\Models\ArticleContent;
+use App\Models\AwarenessAudience;
+use App\Models\AwarenessTopic;
 use App\Models\CourseCaseStudyContent;
 use App\Models\CourseCaseStudyOption;
 use App\Models\CourseCaseStudyScene;
@@ -42,6 +45,42 @@ class CourseReadinessService
         }
         if (trim((string) $version->title) === '') {
             $this->add($errors, 'version.title_required', 'Judul versi Course wajib diisi.', ['course_version_id' => $version->id]);
+        }
+
+        $owner = $version->contentOwner;
+        if ($owner === null) {
+            $this->add($errors, 'governance.owner_required', 'Pilih Content Owner sebelum Course dipublikasikan.', ['course_version_id' => $version->id]);
+        } elseif ($owner->role !== UserRole::SuperAdmin || $owner->tenant_id !== null || ! $owner->is_active || $owner->deleted_at !== null) {
+            $this->add($errors, 'governance.owner_ineligible', 'Pilih Content Owner aktif sebelum Course dipublikasikan.', ['course_version_id' => $version->id]);
+        }
+        if (! $version->governanceReferences()->exists()) {
+            $this->add($errors, 'governance.reference_required', 'Tambahkan minimal satu referensi konten sebelum Course dipublikasikan.', ['course_version_id' => $version->id]);
+        }
+        if ($version->last_reviewed_on === null) {
+            $this->add($errors, 'governance.last_reviewed_required', 'Tetapkan tanggal terakhir konten direview.', ['course_version_id' => $version->id]);
+        } elseif ($version->last_reviewed_on->isAfter(today())) {
+            $this->add($errors, 'governance.last_reviewed_future', 'Tanggal review terakhir tidak boleh berada di masa depan.', ['course_version_id' => $version->id]);
+        }
+        if ($version->review_due_on === null) {
+            $this->add($errors, 'governance.review_due_required', 'Tetapkan tanggal review berikutnya.', ['course_version_id' => $version->id]);
+        } elseif ($version->last_reviewed_on !== null && $version->review_due_on->lessThanOrEqualTo($version->last_reviewed_on)) {
+            $this->add($errors, 'governance.review_due_invalid', 'Tetapkan tanggal review berikutnya setelah tanggal review terakhir.', ['course_version_id' => $version->id]);
+        } elseif ($version->review_due_on->isBefore(today())) {
+            $this->add($errors, 'governance.review_due_expired', 'Tetapkan tanggal review berikutnya yang belum kedaluwarsa.', ['course_version_id' => $version->id]);
+        }
+
+        $topicIds = $version->awarenessTopics()->pluck('awareness_topics.id');
+        if ($topicIds->isEmpty()) {
+            $this->add($errors, 'awareness.topic_required', 'Tambahkan minimal satu Awareness Topic sebelum Course dipublikasikan.', ['course_version_id' => $version->id]);
+        } elseif (AwarenessTopic::query()->whereIn('id', $topicIds)->where('is_active', false)->exists()) {
+            $this->add($errors, 'awareness.topic_inactive', 'Hapus atau ganti Awareness Topic yang sudah tidak aktif sebelum Course dipublikasikan.', ['course_version_id' => $version->id]);
+        }
+
+        $audienceIds = $version->awarenessAudiences()->pluck('awareness_audiences.id');
+        if ($audienceIds->isEmpty()) {
+            $this->add($errors, 'awareness.audience_required', 'Tambahkan minimal satu Audience sebelum Course dipublikasikan.', ['course_version_id' => $version->id]);
+        } elseif (AwarenessAudience::query()->whereIn('id', $audienceIds)->where('is_active', false)->exists()) {
+            $this->add($errors, 'awareness.audience_inactive', 'Hapus atau ganti Audience yang sudah tidak aktif sebelum Course dipublikasikan.', ['course_version_id' => $version->id]);
         }
 
         $modules = $version->modules()->get();
@@ -224,9 +263,7 @@ class CourseReadinessService
         }
 
         $captions = VideoCaptionTrack::query()->where('video_learning_item_id', $item->id)->get();
-        if ($captions->isEmpty()) {
-            $this->add($warnings, 'video.caption_missing', 'Video belum memiliki caption.', ['learning_item_id' => $item->id]);
-        }
+        $validUploadedCaptions = 0;
         foreach ($captions as $caption) {
             $valid = match ($caption->source_type) {
                 'uploaded' => $caption->media_asset_id !== null
@@ -236,7 +273,29 @@ class CourseReadinessService
             };
             if (! $valid) {
                 $this->add($errors, 'video.caption_invalid', 'Referensi caption Video tidak valid.', ['learning_item_id' => $item->id, 'caption_track_id' => $caption->id]);
+            } elseif ($caption->source_type === 'uploaded') {
+                $validUploadedCaptions++;
             }
+        }
+
+        if ($video->source_type === 'private' && $validUploadedCaptions === 0) {
+            $target = $item->is_required ? $errors : $warnings;
+            $this->add(
+                $target,
+                $item->is_required ? 'video.caption_required' : 'video.caption_missing',
+                $item->is_required
+                    ? 'Video privat wajib memerlukan minimal satu caption WebVTT yang valid sebelum Course dipublikasikan.'
+                    : 'Video privat opsional belum memiliki caption WebVTT yang valid.',
+                ['learning_item_id' => $item->id],
+            );
+
+            if ($item->is_required) {
+                $errors = $target;
+            } else {
+                $warnings = $target;
+            }
+        } elseif ($video->source_type !== 'private' && $captions->isEmpty()) {
+            $this->add($warnings, 'video.external_caption_unverified', 'Pastikan caption tersedia di penyedia Video. SecurAware tidak dapat memverifikasi caption YouTube atau Vimeo.', ['learning_item_id' => $item->id]);
         }
     }
 

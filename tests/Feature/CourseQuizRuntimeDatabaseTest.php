@@ -179,9 +179,11 @@ test('runtime role isolates Course Quiz attempts by learner tenant and platform 
         $pdo->exec("UPDATE course_assignments SET status='needs_attention', updated_at=now() WHERE id={$assignmentId}");
 
         $setContext($admin);
-        foreach (['learning_items', 'course_modules', 'quiz_placements'] as $hiddenTable) {
-            expect((int) $pdo->query("SELECT count(*) FROM {$hiddenTable}")->fetchColumn())->toBe(0);
-        }
+        $visibleItemIds = array_map('intval', $pdo->query('SELECT id FROM learning_items ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+        $visibleModuleIds = array_map('intval', $pdo->query('SELECT id FROM course_modules ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+        expect($visibleItemIds)->toBe([$itemId, $articleItemId])
+            ->and($visibleModuleIds)->toBe([$moduleId])
+            ->and((int) $pdo->query('SELECT count(*) FROM quiz_placements')->fetchColumn())->toBe(0);
         $expectSqlState($grantSql($admin->id, $tenant->id, $articleItemId), ['23514']);
 
         $setContext($otherLearner);

@@ -19,6 +19,7 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CourseAssignmentService;
+use App\Services\CourseRetirementService;
 use App\Services\CourseSequentialAccessService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +124,24 @@ test('learner starts and resumes one stable shuffled Course Quiz attempt with se
     $this->actingAs($fixture['learner'])->postJson(route('user.courses.items.quiz.start', [$fixture['assignment'], $fixture['item']->id]), [
         'attempt_number' => 99, 'score' => 100, 'passed' => true,
     ])->assertUnprocessable();
+});
+
+test('existing learner can start and submit a Course Quiz after retirement', function () {
+    $fixture = courseQuizRuntimeFixture();
+    app(CourseRetirementService::class)->retire($fixture['platform'], $fixture['course'], 'Quiz tetap tersedia bagi learner terdaftar.');
+
+    $attempt = startCourseQuiz($this, $fixture);
+    $result = $this->actingAs($fixture['learner'])->postJson(
+        route('user.courses.items.quiz.submit', [$fixture['assignment'], $fixture['item']->id, $attempt]),
+        ['answers' => courseQuizAnswers($attempt, $fixture['questions'], true)],
+    )->assertOk()->json();
+
+    expect($result['passed'])->toBeTrue()
+        ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Completed)
+        ->and(QuizAttempt::where('course_assignment_id', $fixture['assignment']->id)->count())->toBe(1)
+        ->and(CourseItemCompletion::where('course_assignment_id', $fixture['assignment']->id)
+            ->where('learning_item_id', $fixture['item']->id)->count())->toBe(1)
+        ->and($fixture['quiz']->fresh()->exists)->toBeTrue();
 });
 
 test('learner Quiz page projection exposes runtime state without answer keys', function () {
@@ -270,7 +289,7 @@ test('Tenant Admin Needs Attention page is own-tenant allowlisted and contains n
             ->has('assignments', 1)
             ->where('assignments.0.assignment_id', $fixture['assignment']->id)
             ->where('assignments.0.learning_item_id', $fixture['item']->id)
-            ->where('assignments.0.quiz_title', 'Quiz wajib')
+            ->where('assignments.0.quiz_title', 'Quiz Kontekstual')
             ->where('assignments.0.attempts_used', 1)
             ->where('assignments.0.attempt_limit', 1));
     expect($response->getContent())->not->toContain('correct_index')

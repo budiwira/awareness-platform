@@ -113,6 +113,41 @@ test('playback sessions require private Video pinned ancestry and monotonic sequ
     ]));
 });
 
+test('playback sessions permit exactly one credit authority per assignment Video', function () {
+    $fixture = videoRuntimeDatabaseFixture();
+    $first = CourseVideoPlaybackSession::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'course_assignment_id' => $fixture['assignment']->id,
+        'learning_item_id' => $fixture['item']->id,
+        'is_credit_authoritative' => true,
+        'expires_at' => now()->addMinutes(5),
+    ]);
+
+    videoRuntimeDatabaseRejects(fn () => CourseVideoPlaybackSession::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'course_assignment_id' => $fixture['assignment']->id,
+        'learning_item_id' => $fixture['item']->id,
+        'is_credit_authoritative' => true,
+        'expires_at' => now()->addMinutes(5),
+    ]));
+
+    $first->forceFill(['is_credit_authoritative' => false])->save();
+    $second = CourseVideoPlaybackSession::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'course_assignment_id' => $fixture['assignment']->id,
+        'learning_item_id' => $fixture['item']->id,
+        'is_credit_authoritative' => true,
+        'expires_at' => now()->addMinutes(5),
+    ]);
+
+    expect($second->is_credit_authoritative)->toBeTrue()
+        ->and(CourseVideoPlaybackSession::query()
+            ->where('course_assignment_id', $fixture['assignment']->id)
+            ->where('learning_item_id', $fixture['item']->id)
+            ->where('is_credit_authoritative', true)
+            ->count())->toBe(1);
+});
+
 test('video runtime tables expose learner-only RLS commands and no delete path', function () {
     foreach (['course_video_progress', 'course_video_playback_sessions'] as $table) {
         $relation = DB::selectOne('SELECT relrowsecurity FROM pg_class WHERE oid = ?::regclass', [$table]);

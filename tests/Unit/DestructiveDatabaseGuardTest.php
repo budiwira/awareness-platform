@@ -15,10 +15,7 @@ uses(TestCase::class);
 
 function databaseGuard(): DestructiveDatabaseGuard
 {
-    return new DestructiveDatabaseGuard(
-        Mockery::mock(Application::class),
-        Mockery::mock(DatabaseManager::class),
-    );
+    return app(DestructiveDatabaseGuard::class);
 }
 
 function databaseIdentities(string $environment, ?string $runtime, ?string $owner): array
@@ -30,7 +27,7 @@ function databaseIdentities(string $environment, ?string $runtime, ?string $owne
     ];
 }
 
-it('allows the exact testing and e2e disposable targets', function (string $environment, string $database) {
+it('allows only the exact configured disposable targets', function (string $environment, string $database) {
     $approved = databaseGuard()->assertApproved($database, databaseIdentities($environment, $database, $database));
 
     expect($approved)->toMatchArray([
@@ -41,6 +38,7 @@ it('allows the exact testing and e2e disposable targets', function (string $envi
     ]);
 })->with([
     'testing' => ['testing', 'awareness_testing'],
+    'isolated Course testing database' => ['testing', 'awareness_course_testing'],
     'e2e' => ['e2e', 'awareness_e2e'],
 ]);
 
@@ -52,15 +50,16 @@ it('denies every unsafe or mismatched destructive target', function (string $env
     'development is never disposable' => ['local', 'awareness_dev', 'awareness_dev', 'awareness_dev'],
     'test runtime with dev owner' => ['testing', 'awareness_testing', 'awareness_testing', 'awareness_dev'],
     'dev runtime with test owner' => ['testing', 'awareness_testing', 'awareness_dev', 'awareness_testing'],
+    'course test refuses shared test database' => ['testing', 'awareness_course_testing', 'awareness_testing', 'awareness_testing'],
+    'course test refuses development database' => ['testing', 'awareness_course_testing', 'awareness_dev', 'awareness_course_testing'],
+    'course test refuses framework default database' => ['testing', 'awareness_course_testing', 'laravel', 'laravel'],
     'unknown database' => ['testing', 'unknown_database', 'unknown_database', 'unknown_database'],
     'empty runtime database' => ['testing', 'awareness_testing', null, 'awareness_testing'],
     'empty owner database' => ['testing', 'awareness_testing', 'awareness_testing', null],
 ]);
 
 it('rejects an unapproved connection before resolving any database identity', function () {
-    $manager = Mockery::mock(DatabaseManager::class);
-    $manager->shouldNotReceive('connection');
-    $guard = new DestructiveDatabaseGuard(Mockery::mock(Application::class), $manager);
+    $guard = new DestructiveDatabaseGuard(app(), app(DatabaseManager::class));
     $event = new CommandStarting(
         'migrate:fresh',
         new ArrayInput(['--database' => 'sqlite']),
@@ -72,18 +71,20 @@ it('rejects an unapproved connection before resolving any database identity', fu
 });
 
 it('checks server-reported identities before allowing a direct destructive artisan command', function () {
-    $application = Mockery::mock(Application::class);
-    $application->shouldReceive('environment')->once()->andReturn('testing');
-    $manager = Mockery::mock(DatabaseManager::class);
+    $application = $this->createMock(Application::class);
+    $application->expects($this->once())->method('environment')->willReturn('testing');
+    $manager = $this->createMock(DatabaseManager::class);
 
+    $connections = [];
     foreach (['pgsql' => 'awareness_app', 'pgsql_owner' => 'awareness_owner'] as $name => $user) {
-        $connection = Mockery::mock(Connection::class);
-        $connection->shouldReceive('selectOne')->once()->andReturn((object) [
-            'database' => 'awareness_testing',
+        $connection = $this->createMock(Connection::class);
+        $connection->expects($this->once())->method('selectOne')->willReturn((object) [
+            'database' => 'awareness_course_testing',
             'username' => $user,
         ]);
-        $manager->shouldReceive('connection')->once()->with($name)->andReturn($connection);
+        $connections[] = [$name, $connection];
     }
+    $manager->expects($this->exactly(2))->method('connection')->willReturnMap($connections);
 
     $output = new BufferedOutput;
     $event = new CommandStarting(
@@ -96,8 +97,8 @@ it('checks server-reported identities before allowing a direct destructive artis
 
     expect($output->fetch())
         ->toContain('DB SAFETY CHECK')
-        ->toContain('Runtime DB: awareness_testing')
-        ->toContain('Owner DB: awareness_testing');
+        ->toContain('Runtime DB: awareness_course_testing')
+        ->toContain('Owner DB: awareness_course_testing');
 });
 
 it('refuses a top-level destructive artisan command before Laravel command execution', function () {

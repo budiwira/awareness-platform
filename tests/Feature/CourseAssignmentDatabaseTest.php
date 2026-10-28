@@ -77,20 +77,26 @@ test('course assignment database invariants pin identity and allow only legal li
     assignmentDatabaseRejects(fn () => $assignment->forceFill(['status' => 'cancelled', 'completed_at' => null, 'cancelled_at' => now(), 'cancelled_by' => $fixture['admin']->id, 'cancellation_reason' => 'Tidak sah'])->save());
 });
 
-test('one non-cancelled assignment is enforced and cancelled assignment permits a fresh pin', function () {
+test('one open assignment is enforced while completed and cancelled history permit a fresh pin', function () {
     $fixture = assignmentDatabaseFixture();
     $first = databaseAssignment($fixture);
 
     assignmentDatabaseRejects(fn () => databaseAssignment($fixture));
 
-    $first->forceFill([
+    $first->forceFill(['status' => 'in_progress', 'started_at' => now()])->save();
+    $first->forceFill(['status' => 'completed', 'completed_at' => now()])->save();
+    $second = databaseAssignment($fixture);
+    expect($second->id)->not->toBe($first->id);
+    assignmentDatabaseRejects(fn () => databaseAssignment($fixture));
+
+    $second->forceFill([
         'status' => 'cancelled',
         'cancelled_at' => now(),
         'cancelled_by' => $fixture['admin']->id,
         'cancellation_reason' => 'Dialihkan ke program lain.',
     ])->save();
 
-    expect(databaseAssignment($fixture)->id)->not->toBe($first->id);
+    expect(databaseAssignment($fixture)->id)->not->toBe($second->id);
 });
 
 test('course item completion belongs to the pinned version and remains unique and immutable', function () {

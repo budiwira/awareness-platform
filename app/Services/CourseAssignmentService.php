@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AwarenessProgramCompletionPolicy;
 use App\Enums\CourseAssignmentStatus;
 use App\Models\Course;
 use App\Models\CourseAssignment;
@@ -21,6 +22,15 @@ class CourseAssignmentService
 
         try {
             return DB::transaction(function () use ($actor, $learnerId, $courseId): CourseAssignment {
+                app(CourseLifecycleLock::class)->lock($courseId);
+
+                $course = Course::query()->whereKey($courseId)->first();
+                if (! $course || $course->retired_at !== null) {
+                    throw ValidationException::withMessages(['course_id' => 'Course tidak tersedia untuk penugasan.']);
+                }
+
+                $this->assertTenantCourseEligible((string) $actor->tenant_id, $course);
+
                 $learner = User::query()
                     ->whereKey($learnerId)
                     ->where('tenant_id', $actor->tenant_id)
@@ -33,28 +43,6 @@ class CourseAssignmentService
 
                 if (! $learner->isUser() || ! $learner->is_active || $learner->trashed()) {
                     throw ValidationException::withMessages(['learner_id' => 'Learner harus aktif dan memiliki peran learner.']);
-                }
-
-                $course = Course::query()->whereKey($courseId)->first();
-                if (! $course || $course->retired_at !== null) {
-                    throw ValidationException::withMessages(['course_id' => 'Course tidak tersedia untuk penugasan.']);
-                }
-
-                $subscription = Subscription::query()
-                    ->where('tenant_id', $actor->tenant_id)
-                    ->where('status', 'active')
-                    ->where(fn ($query) => $query->whereNull('started_at')->orWhere('started_at', '<=', now()))
-                    ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
-                    ->latest('started_at')
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $subscription) {
-                    throw ValidationException::withMessages(['course_id' => 'Organisasi tidak memiliki Subscription aktif.']);
-                }
-
-                if (! DB::table('package_course')->where('package_id', $subscription->package_id)->where('course_id', $course->id)->exists()) {
-                    throw ValidationException::withMessages(['course_id' => 'Course tidak termasuk dalam Package organisasi Anda.']);
                 }
 
                 $version = CourseVersion::query()
@@ -71,10 +59,10 @@ class CourseAssignmentService
                     ->where('tenant_id', $actor->tenant_id)
                     ->where('learner_id', $learner->id)
                     ->where('course_id', $course->id)
-                    ->where('status', '<>', CourseAssignmentStatus::Cancelled->value)
+                    ->whereIn('status', CourseAssignmentStatus::openValues())
                     ->lockForUpdate()
                     ->exists()) {
-                    throw ValidationException::withMessages(['course_id' => 'Course sudah pernah ditugaskan dan belum dibatalkan.']);
+                    throw ValidationException::withMessages(['course_id' => 'Learner masih memiliki penugasan aktif untuk Course ini.']);
                 }
 
                 $assignment = CourseAssignment::forceCreate([
@@ -96,12 +84,149 @@ class CourseAssignmentService
                 return $assignment;
             }, 3);
         } catch (QueryException $exception) {
-            if (str_contains($exception->getMessage(), 'course_assignments_one_non_cancelled')) {
-                throw ValidationException::withMessages(['course_id' => 'Course sudah pernah ditugaskan dan belum dibatalkan.']);
+            if (str_contains($exception->getMessage(), 'course_assignments_one_open')) {
+                throw ValidationException::withMessages(['course_id' => 'Learner masih memiliki penugasan aktif untuk Course ini.']);
             }
 
             throw $exception;
         }
+    }
+
+    /** @return array{outcome: 'created'|'reused'|'blocked', blocked_reason: ?string, assignment: ?CourseAssignment} */
+    public function resolvePinnedForProgram(
+        string $tenantId,
+        int $learnerId,
+        int $courseId,
+        int $courseVersionId,
+        int $assignedById,
+        AwarenessProgramCompletionPolicy $completionPolicy = AwarenessProgramCompletionPolicy::AcceptExistingCompletion,
+    ): array {
+        return $this->resolvePinned($tenantId, $learnerId, $courseId, $courseVersionId, $assignedById, $completionPolicy);
+    }
+
+    /** @return array{outcome: 'created'|'reused'|'blocked', blocked_reason: ?string, assignment: ?CourseAssignment} */
+    public function resolvePinned(
+        string $tenantId,
+        int $learnerId,
+        int $courseId,
+        int $courseVersionId,
+        int $assignedById,
+        AwarenessProgramCompletionPolicy $completionPolicy = AwarenessProgramCompletionPolicy::AcceptExistingCompletion,
+    ): array {
+        app(CourseLifecycleLock::class)->lock($courseId);
+        $course = Course::query()->whereKey($courseId)->first();
+        if (! $course || $course->retired_at !== null) {
+            throw ValidationException::withMessages(['course_id' => 'Course tidak tersedia untuk penugasan.']);
+        }
+        $this->assertTenantCourseEligible($tenantId, $course);
+        $version = CourseVersion::query()->whereKey($courseVersionId)->where('course_id', $courseId)->where('state', 'published')->first();
+        if (! $version) {
+            throw ValidationException::withMessages(['course_id' => 'Versi Course yang dipilih tidak valid atau tidak lagi terbit.']);
+        }
+
+        $learner = User::withTrashed()->whereKey($learnerId)->where('tenant_id', $tenantId)->lockForUpdate()->first();
+        if (! $learner || ! $learner->isUser() || ! $learner->is_active || $learner->trashed()) {
+            return ['outcome' => 'blocked', 'blocked_reason' => 'learner_inactive', 'assignment' => null];
+        }
+
+        if ($completionPolicy === AwarenessProgramCompletionPolicy::AcceptExistingCompletion) {
+            $completed = CourseAssignment::query()
+                ->where('tenant_id', $tenantId)
+                ->where('learner_id', $learnerId)
+                ->where('course_id', $courseId)
+                ->where('course_version_id', $courseVersionId)
+                ->where('status', CourseAssignmentStatus::Completed)
+                ->orderByDesc('completed_at')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($completed) {
+                return ['outcome' => 'reused', 'blocked_reason' => null, 'assignment' => $completed];
+            }
+        }
+
+        $open = CourseAssignment::query()
+            ->where('tenant_id', $tenantId)
+            ->where('learner_id', $learnerId)
+            ->where('course_id', $courseId)
+            ->whereIn('status', CourseAssignmentStatus::openValues())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->first();
+        if ($open) {
+            return $open->course_version_id === $courseVersionId
+                ? ['outcome' => 'reused', 'blocked_reason' => null, 'assignment' => $open]
+                : ['outcome' => 'blocked', 'blocked_reason' => 'version_conflict', 'assignment' => null];
+        }
+
+        try {
+            $assignment = CourseAssignment::forceCreate([
+                'tenant_id' => $tenantId, 'learner_id' => $learnerId, 'course_id' => $courseId,
+                'course_version_id' => $courseVersionId, 'assigned_by' => $assignedById,
+                'status' => CourseAssignmentStatus::Assigned, 'assigned_at' => now(),
+            ]);
+        } catch (QueryException $exception) {
+            if (! str_contains($exception->getMessage(), 'course_assignments_one_open')) {
+                throw $exception;
+            }
+            $existing = CourseAssignment::query()->where('tenant_id', $tenantId)->where('learner_id', $learnerId)
+                ->where('course_id', $courseId)->whereIn('status', CourseAssignmentStatus::openValues())->lockForUpdate()->firstOrFail();
+
+            return $existing->course_version_id === $courseVersionId
+                ? ['outcome' => 'reused', 'blocked_reason' => null, 'assignment' => $existing]
+                : ['outcome' => 'blocked', 'blocked_reason' => 'version_conflict', 'assignment' => null];
+        }
+
+        return ['outcome' => 'created', 'blocked_reason' => null, 'assignment' => $assignment];
+    }
+
+    public function assertTenantCourseEligible(string $tenantId, Course $course): void
+    {
+        if ($course->retired_at !== null) {
+            throw ValidationException::withMessages(['course_id' => 'Course tidak tersedia untuk penugasan.']);
+        }
+        $subscription = Subscription::query()->where('tenant_id', $tenantId)->where('status', 'active')
+            ->where(fn ($query) => $query->whereNull('started_at')->orWhere('started_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+            ->latest('started_at')->lockForUpdate()->first();
+        if (! $subscription) {
+            throw ValidationException::withMessages(['course_id' => 'Organisasi tidak memiliki Subscription aktif.']);
+        }
+        if (! DB::table('package_course')->where('package_id', $subscription->package_id)->where('course_id', $course->id)->exists()) {
+            throw ValidationException::withMessages(['course_id' => 'Course tidak termasuk dalam Package organisasi Anda.']);
+        }
+    }
+
+    public function resolutionExpectation(
+        string $tenantId,
+        int $learnerId,
+        int $courseId,
+        int $courseVersionId,
+        AwarenessProgramCompletionPolicy $completionPolicy,
+    ): string {
+        if ($completionPolicy === AwarenessProgramCompletionPolicy::AcceptExistingCompletion
+            && CourseAssignment::query()->where([
+                'tenant_id' => $tenantId,
+                'learner_id' => $learnerId,
+                'course_id' => $courseId,
+                'course_version_id' => $courseVersionId,
+                'status' => CourseAssignmentStatus::Completed,
+            ])->exists()) {
+            return 'reuse_completed';
+        }
+
+        $open = CourseAssignment::query()->where([
+            'tenant_id' => $tenantId,
+            'learner_id' => $learnerId,
+            'course_id' => $courseId,
+        ])->whereIn('status', CourseAssignmentStatus::openValues())->first();
+
+        if ($open) {
+            return (int) $open->course_version_id === $courseVersionId ? 'reuse_open' : 'version_conflict';
+        }
+
+        return 'create';
     }
 
     public function cancel(User $actor, CourseAssignment $assignment, string $reason): CourseAssignment

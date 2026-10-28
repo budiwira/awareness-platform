@@ -32,7 +32,15 @@ class CourseAuthoringService
         Gate::forUser($actor)->authorize('update', $course);
 
         return DB::transaction(function () use ($actor, $course, $versionId, $attributes): CourseVersion {
+            app(CourseLifecycleLock::class)->lock((int) $course->id);
+
             $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
+            if ($lockedCourse->retired_at !== null) {
+                throw ValidationException::withMessages([
+                    'course_id' => 'Course telah ditutup dan tidak dapat diubah kembali.',
+                ]);
+            }
+
             $version = $this->currentDraft($actor, $lockedCourse, $versionId, true);
 
             $version->fill($attributes);
@@ -50,17 +58,25 @@ class CourseAuthoringService
     public function currentDraft(User $actor, Course $course, ?int $expectedVersionId = null, bool $lock = false): CourseVersion
     {
         Gate::forUser($actor)->authorize('update', $course);
+        app(CourseLifecycleLock::class)->lock((int) $course->id);
 
-        if ($course->current_draft_version_id === null
-            || ($expectedVersionId !== null && $course->current_draft_version_id !== $expectedVersionId)) {
+        $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
+        if ($lockedCourse->retired_at !== null) {
+            throw ValidationException::withMessages([
+                'course_id' => 'Course telah ditutup dan tidak dapat diubah kembali.',
+            ]);
+        }
+
+        if ($lockedCourse->current_draft_version_id === null
+            || ($expectedVersionId !== null && $lockedCourse->current_draft_version_id !== $expectedVersionId)) {
             throw ValidationException::withMessages([
                 'version_id' => 'Versi Course bukan draf aktif saat ini.',
             ]);
         }
 
         $query = CourseVersion::query()
-            ->whereKey($course->current_draft_version_id)
-            ->where('course_id', $course->id)
+            ->whereKey($lockedCourse->current_draft_version_id)
+            ->where('course_id', $lockedCourse->id)
             ->where('state', 'draft');
 
         if ($lock) {
@@ -83,7 +99,15 @@ class CourseAuthoringService
     public function createModule(User $actor, Course $course, array $attributes): CourseModule
     {
         return DB::transaction(function () use ($actor, $course, $attributes): CourseModule {
+            app(CourseLifecycleLock::class)->lock((int) $course->id);
+
             $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
+            if ($lockedCourse->retired_at !== null) {
+                throw ValidationException::withMessages([
+                    'course_id' => 'Course telah ditutup dan tidak dapat diubah kembali.',
+                ]);
+            }
+
             $version = $this->currentDraft($actor, $lockedCourse, null, true);
             $position = ((int) CourseModule::query()->where('course_version_id', $version->id)->max('position')) + 1;
             $module = CourseModule::query()->forceCreate([

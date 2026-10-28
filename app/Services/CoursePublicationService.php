@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class CoursePublicationService
@@ -23,7 +24,15 @@ class CoursePublicationService
         Gate::forUser($actor)->authorize('publish', $version);
 
         return DB::transaction(function () use ($actor, $course, $version): CourseVersion {
+            app(CourseLifecycleLock::class)->lock((int) $course->id);
+
             $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
+            if ($lockedCourse->retired_at !== null) {
+                throw ValidationException::withMessages([
+                    'course_id' => 'Course sudah ditutup dan tidak dapat diterbitkan.',
+                ]);
+            }
+
             $lockedVersion = CourseVersion::query()->lockForUpdate()->findOrFail($version->id);
 
             if ($lockedVersion->course_id !== $lockedCourse->id) {
@@ -78,7 +87,8 @@ class CoursePublicationService
         DB::statement(<<<'SQL'
             LOCK TABLE course_modules, learning_items, article_contents, media_assets,
                 video_contents, video_caption_tracks, quizzes, quiz_questions, quiz_placements,
-                course_case_study_contents, course_case_study_scenes, course_case_study_options
+                course_case_study_contents, course_case_study_scenes, course_case_study_options,
+                course_version_references
             IN SHARE MODE
         SQL);
 
@@ -107,5 +117,6 @@ class CoursePublicationService
         DB::table('course_case_study_contents')->whereIn('learning_item_id', $itemIds)->orderBy('learning_item_id')->lockForUpdate()->get();
         $sceneIds = DB::table('course_case_study_scenes')->whereIn('learning_item_id', $itemIds)->orderBy('id')->lockForUpdate()->pluck('id');
         DB::table('course_case_study_options')->whereIn('scene_id', $sceneIds)->orderBy('id')->lockForUpdate()->get();
+        DB::table('course_version_references')->where('course_version_id', $version->id)->orderBy('id')->lockForUpdate()->get();
     }
 }

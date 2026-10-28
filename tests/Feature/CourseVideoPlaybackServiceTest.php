@@ -97,6 +97,7 @@ test('creating a private Video playback session is read-only until contiguous pl
     $session = $service->createSession($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
 
     expect($session->id)->toBeUuid()
+        ->and($session->is_credit_authoritative)->toBeTrue()
         ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Assigned)
         ->and($fixture['assignment']->videoProgress()->exists())->toBeFalse()
         ->and($session->expires_at->isFuture())->toBeTrue()
@@ -110,6 +111,39 @@ test('creating a private Video playback session is read-only until contiguous pl
     expect($credited)->toMatchArray(['accepted' => true, 'credited' => true, 'covered_duration_ms' => 10000, 'coverage_percent' => 10.0, 'completed' => false])
         ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::InProgress)
         ->and($fixture['assignment']->fresh()->started_at)->not->toBeNull();
+});
+
+test('a new Video session atomically takes over progress credit without blocking stale playback', function () {
+    $fixture = videoPlaybackFixture();
+    $service = app(CourseVideoPlaybackService::class);
+    $first = $service->createSession($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
+    $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $first->id, playbackEvent(1, 0, 0, 0));
+
+    $second = $service->createSession($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
+    expect($first->fresh()->is_credit_authoritative)->toBeFalse()
+        ->and($second->fresh()->is_credit_authoritative)->toBeTrue()
+        ->and($fixture['assignment']->videoPlaybackSessions()->where('is_credit_authoritative', true)->count())->toBe(1);
+
+    $this->travel(10)->seconds();
+    $stale = $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $first->id, playbackEvent(2, 0, 10, 10000));
+    expect($stale)->toMatchArray([
+        'accepted' => true,
+        'credited' => false,
+        'covered_duration_ms' => 0,
+        'coverage_percent' => 0.0,
+        'completed' => false,
+    ])->and($first->fresh()->last_position_ms)->toBe(10000);
+
+    $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $second->id, playbackEvent(1, 20, 20, 0, 'seeking'));
+    $this->travel(10)->seconds();
+    $authoritative = $service->recordEvent($fixture['learner'], $fixture['assignment'], $fixture['item']->id, $second->id, playbackEvent(2, 20, 30, 10000));
+    expect($authoritative)->toMatchArray([
+        'accepted' => true,
+        'credited' => true,
+        'covered_duration_ms' => 10000,
+        'coverage_percent' => 10.0,
+        'completed' => false,
+    ]);
 });
 
 test('single-pass unique coverage completes a private Video and reuses Course completion reconciliation', function () {

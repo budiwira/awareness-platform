@@ -17,6 +17,7 @@ class CourseVideoPlaybackSession extends Model
     protected $guarded = ['id', 'tenant_id', 'course_assignment_id', 'learning_item_id'];
 
     protected $casts = [
+        'is_credit_authoritative' => 'boolean',
         'last_sequence' => 'integer',
         'last_position_ms' => 'integer',
         'last_client_elapsed_ms' => 'integer',

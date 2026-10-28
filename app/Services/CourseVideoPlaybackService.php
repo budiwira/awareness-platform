@@ -28,10 +28,17 @@ class CourseVideoPlaybackService
             $video = $this->assertPrivateVideoAccessible($learner, $locked, $itemId, true);
             abort_if($video->duration_seconds <= 0, 422, 'Durasi Video tidak valid.');
 
+            CourseVideoPlaybackSession::query()
+                ->where('course_assignment_id', $locked->id)
+                ->where('learning_item_id', $itemId)
+                ->where('is_credit_authoritative', true)
+                ->update(['is_credit_authoritative' => false]);
+
             return CourseVideoPlaybackSession::query()->forceCreate([
                 'tenant_id' => $locked->tenant_id,
                 'course_assignment_id' => $locked->id,
                 'learning_item_id' => $itemId,
+                'is_credit_authoritative' => true,
                 'last_sequence' => 0,
                 'expires_at' => $this->databaseNow()->addSeconds((int) config('course_video.session_idle_seconds')),
             ]);
@@ -90,6 +97,10 @@ class CourseVideoPlaybackService
                 'last_server_received_at' => $now,
                 'expires_at' => $now->copy()->addSeconds((int) config('course_video.session_idle_seconds')),
             ])->save();
+
+            if (! $session->is_credit_authoritative) {
+                return $this->projection($progress, $durationMs, true, false);
+            }
 
             if (! $credited) {
                 return $this->projection($progress, $durationMs, true, false);

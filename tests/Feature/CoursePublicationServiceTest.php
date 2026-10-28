@@ -16,6 +16,7 @@ function publicationReadyCourse(User $actor, string $code, bool $withWarning = f
 {
     $course = app(CourseDraftService::class)->createCourse($actor, 'Course Siap Terbit '.$code);
     $version = $course->currentDraftVersion;
+    attachCourseTestAwareness($version);
     $module = CourseModule::forceCreate([
         'course_version_id' => $version->id,
         'title' => 'Modul Utama',

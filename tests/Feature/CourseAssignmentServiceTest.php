@@ -11,6 +11,7 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CourseAssignmentService;
+use App\Services\CourseRetirementService;
 use App\Services\TenantEntitlement;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -84,6 +85,35 @@ test('later Course publication never moves an existing assignment pin', function
     expect($assignment->fresh()->course_version_id)->toBe($fixture['version']->id);
 });
 
+test('Tenant Admin assignment history reads its pinned Version after entitlement removal and Course retirement', function () {
+    $fixture = assignmentServiceFixture();
+    $assignment = app(CourseAssignmentService::class)->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id);
+    $next = CourseVersion::forceCreate([
+        'course_id' => $fixture['course']->id, 'version_number' => 2, 'state' => 'published',
+        'title' => 'Course Aman V2', 'learning_objectives' => [], 'created_by' => $fixture['platform']->id,
+        'published_by' => $fixture['platform']->id, 'published_at' => now(),
+    ]);
+    $fixture['course']->forceFill(['current_published_version_id' => $next->id])->save();
+    $fixture['package']->courses()->detach($fixture['course']->id);
+    app(CourseRetirementService::class)->retire($fixture['platform'], $fixture['course'], 'Course ditutup.');
+
+    $this->actingAs($fixture['admin'])
+        ->get(route('tenant.course-assignments.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('assignments.0.id', $assignment->id)
+            ->where('assignments.0.course_title', $fixture['version']->title)
+            ->where('assignments.0.version_number', 1));
+
+    $this->actingAs($fixture['admin'])
+        ->get(route('tenant.course-assignments.show', $assignment))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('assignment.id', $assignment->id)
+            ->where('assignment.course_title', $fixture['version']->title)
+            ->where('assignment.version_number', 1));
+});
+
 test('assignment rejects foreign inactive and wrong-role learners', function (string $scenario) {
     $fixture = assignmentServiceFixture();
     $learner = match ($scenario) {
@@ -125,7 +155,7 @@ test('wrong actors cannot create or cancel Course assignments', function () {
     expect(fn () => app(CourseAssignmentService::class)->cancel($fixture['learner'], $assignment, 'Tidak berwenang'))->toThrow(HttpException::class);
 });
 
-test('duplicate and completed assignments cannot be reassigned while cancelled can be assigned fresh', function () {
+test('open assignment blocks reassignment while completed and cancelled history allow fresh assignment', function () {
     $fixture = assignmentServiceFixture();
     $service = app(CourseAssignmentService::class);
     $first = $service->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id);
@@ -139,6 +169,10 @@ test('duplicate and completed assignments cannot be reassigned while cancelled c
 
     $fresh->forceFill(['status' => 'in_progress', 'started_at' => now()])->save();
     $fresh->forceFill(['status' => 'completed', 'completed_at' => now()])->save();
+    $recurrent = $service->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id);
+    expect($recurrent->id)->not->toBe($fresh->id)
+        ->and($recurrent->status)->toBe(CourseAssignmentStatus::Assigned)
+        ->and($recurrent->completions()->count())->toBe(0);
     expectCourseAssignmentValidation(fn () => $service->create($fixture['admin'], $fixture['learner']->id, $fixture['course']->id), 'course_id');
 });
 

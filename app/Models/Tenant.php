@@ -43,6 +43,12 @@ class Tenant extends Model
         return $this->hasMany(Subscription::class);
     }
 
+    /** @return HasMany<OrganizationalUnit, $this> */
+    public function organizationalUnits(): HasMany
+    {
+        return $this->hasMany(OrganizationalUnit::class);
+    }
+
     public function currentSubscription(): ?Subscription
     {
         $now = now();

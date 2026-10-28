@@ -157,3 +157,34 @@ test('new entitlement requires any published Course version and permits a newer 
     expect($service->grant($platform, $package, $course->fresh()))->toBeTrue()
         ->and($service->grant($platform, $package, $course->fresh()))->toBeFalse();
 });
+
+test('retired Course cannot be newly added to Package while historical package relations stay intact', function () {
+    $platform = User::factory()->superAdmin()->create();
+    [$course, $draft] = curriculumDraft($platform);
+    $package = courseEntitlementPackage();
+    $service = app(CourseEntitlementService::class);
+
+    publishEntitlementCourse($platform, $draft);
+    $course->forceFill([
+        'retired_at' => now(),
+        'retired_by' => $platform->id,
+        'retirement_reason' => 'Digantikan kurikulum baru.',
+    ])->save();
+
+    expect(fn () => $service->grant($platform, $package, $course->fresh()))
+        ->toThrow(ValidationException::class, 'ditutup');
+
+    $this->assertDatabaseMissing('package_course', [
+        'package_id' => $package->id,
+        'course_id' => $course->id,
+    ]);
+
+    DB::table('package_course')->insert([
+        'package_id' => $package->id,
+        'course_id' => $course->id,
+        'created_by' => $platform->id,
+        'created_at' => now(),
+    ]);
+
+    expect(DB::table('package_course')->where('package_id', $package->id)->where('course_id', $course->id)->count())->toBe(1);
+});

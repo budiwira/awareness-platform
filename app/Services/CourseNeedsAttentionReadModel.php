@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Enums\CourseAssignmentStatus;
 use App\Enums\UserRole;
 use App\Models\CourseAssignment;
-use App\Models\QuizAttempt;
+use App\Models\CourseTargetedRemediation;
 use App\Models\User;
 
 class CourseNeedsAttentionReadModel
 {
+    public function __construct(private readonly CourseQuizExhaustionEvidence $exhaustion) {}
+
     /** @return array<int, array<string, mixed>> */
     public function list(User $actor): array
     {
@@ -22,31 +24,40 @@ class CourseNeedsAttentionReadModel
             ->latest('updated_at')
             ->get()
             ->map(function (CourseAssignment $assignment): ?array {
-                $blockedAttempt = QuizAttempt::query()
-                    ->where('course_assignment_id', $assignment->id)
-                    ->whereIn('status', ['submitted', 'expired'])
-                    ->latest('id')
-                    ->first();
-                if ($blockedAttempt === null || $blockedAttempt->learning_item_id === null) {
+                $evidence = $this->exhaustion->latestForAssignment($assignment);
+                if ($evidence === null) {
                     return null;
                 }
-                $used = QuizAttempt::query()
-                    ->where('course_assignment_id', $assignment->id)
-                    ->where('learning_item_id', $blockedAttempt->learning_item_id)
-                    ->whereIn('status', ['submitted', 'expired'])
-                    ->count();
+
+                $remediation = CourseTargetedRemediation::query()
+                    ->where('source_course_assignment_id', $assignment->id)
+                    ->where('source_learning_item_id', $evidence['item']->id)
+                    ->where('status', '!=', 'cancelled')
+                    ->first();
+                $isRemediationTarget = CourseTargetedRemediation::query()
+                    ->where('target_course_assignment_id', $assignment->id)->exists();
 
                 return [
                     'assignment_id' => $assignment->id,
-                    'learning_item_id' => $blockedAttempt->learning_item_id,
+                    'learning_item_id' => $evidence['item']->id,
                     'learner' => ['id' => $assignment->learner_id, 'name' => $assignment->learner->name],
                     'course_title' => $assignment->courseVersion->title,
+                    'source_course_id' => $assignment->course_id,
                     'version_number' => $assignment->courseVersion->version_number,
-                    'quiz_title' => 'Quiz wajib',
-                    'attempts_used' => $used,
-                    'attempt_limit' => $used,
+                    'quiz_title' => $evidence['item']->title,
+                    'attempts_used' => $evidence['attempts_used'],
+                    'attempt_limit' => $evidence['attempt_limit'],
                     'status' => $assignment->status->value,
-                    'needs_attention_at' => $assignment->updated_at?->toIso8601String(),
+                    'needs_attention_at' => $evidence['needs_attention_at'],
+                    'extra_attempt' => [
+                        'granted' => $evidence['grant_count'] > 0,
+                        'label' => $evidence['grant_count'] > 0 ? 'Tambahan percobaan diberikan' : 'Belum ada tambahan percobaan',
+                    ],
+                    'remediation_eligible' => ! $isRemediationTarget,
+                    'remediation' => $remediation ? [
+                        'status' => $remediation->status->value,
+                        'url' => route('tenant.targeted-remediations.show', $remediation),
+                    ] : null,
                 ];
             })
             ->filter()

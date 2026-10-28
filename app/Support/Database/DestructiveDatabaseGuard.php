@@ -62,15 +62,21 @@ class DestructiveDatabaseGuard
         $runtime = trim($identities['runtime']['database']);
         $owner = trim($identities['owner']['database']);
         $approvedTargets = config('database_safety.approved_targets', []);
-        $environmentTarget = is_array($approvedTargets) ? ($approvedTargets[$environment] ?? null) : null;
-        $expected = trim((string) ($expected ?? $environmentTarget));
+        $environmentTargets = is_array($approvedTargets) ? ($approvedTargets[$environment] ?? null) : null;
+        $environmentTargets = is_string($environmentTargets)
+            ? [$environmentTargets]
+            : (is_array($environmentTargets) ? $environmentTargets : []);
+        $environmentTargets = array_values(array_filter(
+            $environmentTargets,
+            fn (mixed $target): bool => is_string($target) && trim($target) !== '',
+        ));
+        $expected = trim((string) ($expected ?? (count($environmentTargets) === 1 ? $environmentTargets[0] : $runtime)));
 
         $failure = match (true) {
             $environment === '' => 'Laravel environment is empty.',
-            ! is_string($environmentTarget) || $environmentTarget === '' => "Environment [{$environment}] is not approved for destructive database operations.",
+            $environmentTargets === [] => "Environment [{$environment}] is not approved for destructive database operations.",
             $expected === '' => 'Expected disposable database is empty.',
-            $expected !== $environmentTarget => "Expected database [{$expected}] is not approved for environment [{$environment}].",
-            ! in_array($expected, array_values($approvedTargets), true) => "Database [{$expected}] is not in the disposable allowlist.",
+            ! in_array($expected, $environmentTargets, true) => "Expected database [{$expected}] is not approved for environment [{$environment}].",
             $runtime === '' => 'Resolved runtime database is empty.',
             $owner === '' => 'Resolved owner database is empty.',
             $runtime !== $expected => "Runtime database [{$runtime}] does not match expected [{$expected}].",
