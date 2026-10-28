@@ -20,6 +20,7 @@ function authoredCaseStudyDraft(): array
 {
     $actor = User::factory()->superAdmin()->create();
     $course = app(CourseDraftService::class)->createCourse($actor, 'Course Keputusan Insiden');
+    attachCourseTestAwareness($course->currentDraftVersion);
     $module = app(CourseAuthoringService::class)->createModule($actor, $course, ['title' => 'Keputusan']);
     $item = app(CourseAuthoringService::class)->createLearningItem($actor, $course, $module->id, [
         'type' => 'case_study',

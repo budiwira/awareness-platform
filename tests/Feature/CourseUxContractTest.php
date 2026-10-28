@@ -107,11 +107,12 @@ test('Learner Course UX uses required-only progress and preserves entitlement re
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('User/Courses/Index')
-            ->has('assignments', 1)
-            ->where('assignments.0.progress.required_completed', 1)
-            ->where('assignments.0.progress.required_total', 2)
-            ->where('assignments.0.progress.percentage', 50)
-            ->where('assignments.0.runtime_available', true));
+            ->has('current_learning', 1)
+            ->has('completed_history', 0)
+            ->where('current_learning.0.progress.required_completed', 1)
+            ->where('current_learning.0.progress.required_total', 2)
+            ->where('current_learning.0.progress.percentage', 50)
+            ->where('current_learning.0.runtime_available', true));
     $this->actingAs($fixture['learner'])->get(route('user.courses.show', $fixture['assignment']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -125,14 +126,14 @@ test('Cancelled Course is history-only and expired subscription pauses rather th
     $fixture['subscription']->update(['ends_at' => now()]);
 
     $this->actingAs($fixture['learner'])->get(route('user.courses.index'))
-        ->assertInertia(fn (Assert $page) => $page->has('assignments', 1)->where('assignments.0.runtime_available', false));
+        ->assertInertia(fn (Assert $page) => $page->has('current_learning', 1)->where('current_learning.0.runtime_available', false));
     $this->actingAs($fixture['learner'])->get(route('user.courses.show', $fixture['assignment']))->assertForbidden();
     expect($fixture['assignment']->completions()->count())->toBe(1);
 
     $fixture['subscription']->update(['ends_at' => now()->addDay()]);
     app(CourseAssignmentService::class)->cancel($fixture['admin'], $fixture['assignment']->fresh(), 'Program organisasi berubah.');
     $this->actingAs($fixture['learner'])->get(route('user.courses.index'))
-        ->assertInertia(fn (Assert $page) => $page->has('assignments', 0));
+        ->assertInertia(fn (Assert $page) => $page->has('current_learning', 0)->has('completed_history', 0));
     $this->actingAs($fixture['admin'])->get(route('tenant.course-assignments.show', $fixture['assignment']))
         ->assertInertia(fn (Assert $page) => $page
             ->where('assignment.status', 'cancelled')

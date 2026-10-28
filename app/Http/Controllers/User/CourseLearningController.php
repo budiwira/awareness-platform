@@ -60,7 +60,7 @@ class CourseLearningController extends Controller
     {
         return Inertia::render('Courses/Certificate', [
             'certificate' => $this->readModel->certificate($request->user(), $courseAssignment),
-            'back_url' => route('user.certificates.index'),
+            'back_url' => route('user.courses.index'),
         ]);
     }
 
