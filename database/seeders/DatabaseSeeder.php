@@ -11,6 +11,12 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            $this->call(PackageSeeder::class);
+
+            return;
+        }
+
         $acme = Tenant::create(['name' => 'Acme Corporation', 'slug' => 'acme', 'status' => 'active']);
         $beta = Tenant::create(['name' => 'Beta Nusantara', 'slug' => 'beta', 'status' => 'active']);
 

@@ -13,6 +13,10 @@ class DemoAccessSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            throw new \LogicException('DemoAccessSeeder hanya boleh dijalankan pada environment local atau testing.');
+        }
+
         $tenant = Tenant::on('pgsql_seeder')->firstOrCreate(
             ['slug' => 'pt-demo'],
             ['name' => 'PT Demo Nusantara']

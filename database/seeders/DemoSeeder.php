@@ -26,6 +26,10 @@ class DemoSeeder extends Seeder
 {
     public function run(): void
     {
+        if (! app()->environment(['local', 'testing'])) {
+            throw new \LogicException('DemoSeeder hanya boleh dijalankan pada environment local atau testing.');
+        }
+
         // Seeder bertindak sebagai platform agar lolos RLS
         DB::statement("SELECT set_config('app.role', 'super_admin', false)");
 
