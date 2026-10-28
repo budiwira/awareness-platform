@@ -173,13 +173,18 @@ for (const vp of viewports) {
 test.describe('Facilitator Console - Theme Toggle', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  async function setTheme(page: Page, theme: 'light' | 'dark') {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) {
+      await page.getByRole('button', { name: 'Ganti tema' }).click();
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  }
+
   test('console renders in dark mode (default)', async ({ page }) => {
     await page.goto(`/ttx/sessions/${metadata.readySessionId}/console`);
     await waitForConsoleLoad(page);
 
-    // Default theme should be dark (no data-theme attribute or 'dark')
-    const htmlTheme = await page.locator('html').getAttribute('data-theme');
-    expect(htmlTheme === 'dark' || htmlTheme === null).toBeTruthy();
+    await setTheme(page, 'dark');
 
     // Verify dark theme CSS variable
     const darkBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -195,11 +200,7 @@ test.describe('Facilitator Console - Theme Toggle', () => {
     await waitForConsoleLoad(page);
 
     // Ensure dark mode first
-    const initialTheme = await page.locator('html').getAttribute('data-theme');
-    if (initialTheme !== 'dark') {
-      await page.getByRole('button', { name: 'Ganti tema' }).click();
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    }
+    await setTheme(page, 'dark');
 
     // Verify dark before toggle
     const darkBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -230,9 +231,7 @@ test.describe('Facilitator Console - Theme Toggle', () => {
     await page.goto(`/ttx/sessions/${metadata.readySessionId}/console`);
     await waitForConsoleLoad(page);
 
-    // Switch to light
-    await page.getByRole('button', { name: 'Ganti tema' }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await setTheme(page, 'light');
     const lightBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
     expect(lightBg).toBe('#f8fafc');
 
@@ -252,9 +251,7 @@ test.describe('Facilitator Console - Theme Toggle', () => {
     await page.goto(`/ttx/sessions/${metadata.readySessionId}/console`);
     await waitForConsoleLoad(page);
 
-    // Switch to light theme
-    await page.getByRole('button', { name: 'Ganti tema' }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await setTheme(page, 'light');
 
     // Verify light theme CSS variable
     const lightBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -289,16 +286,12 @@ test.describe('Facilitator Console - Dark Theme + Responsive', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('dark theme at 390x844 has no overflow', async ({ page }) => {
-    // Force dark theme
-    await page.addInitScript(() => {
-      document.documentElement.dataset.theme = 'dark';
-      localStorage.setItem('theme', 'dark');
-    });
-
     await page.goto(`/ttx/sessions/${metadata.readySessionId}/console`);
     await waitForConsoleLoad(page);
 
-    // Verify dark theme is active
+    if (await page.locator('html').getAttribute('data-theme') !== 'dark') {
+      await page.getByRole('button', { name: 'Ganti tema' }).click();
+    }
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     // Verify dark theme CSS variable

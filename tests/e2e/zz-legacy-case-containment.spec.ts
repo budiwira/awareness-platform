@@ -16,7 +16,13 @@ async function login(page: Page, email: string) {
 async function assertResponsiveThemesAndAxe(page: Page) {
   for (const theme of ['light', 'dark'] as const) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) {
-      await page.getByRole('button', { name: 'Ganti tema' }).click();
+      const directThemeToggle = page.getByRole('button', { name: 'Ganti tema' });
+      if (await directThemeToggle.count()) {
+        await directThemeToggle.click();
+      } else {
+        await page.getByRole('button', { name: 'Buka menu akun' }).click();
+        await page.getByRole('menuitem', { name: /Gunakan tema/ }).dispatchEvent('click');
+      }
     }
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     for (const width of [390, 768, 1440]) {

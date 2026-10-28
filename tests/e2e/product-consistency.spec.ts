@@ -27,7 +27,13 @@ async function verifyThemesAndWidths(page: Page) {
 
   for (const theme of ['light', 'dark']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) {
-      await page.getByRole('button', { name: 'Ganti tema' }).click();
+      const directThemeToggle = page.getByRole('button', { name: 'Ganti tema' });
+      if (await directThemeToggle.count()) {
+        await directThemeToggle.click();
+      } else {
+        await page.getByRole('button', { name: 'Buka menu akun' }).click();
+        await page.getByRole('menuitem', { name: /Gunakan tema/ }).dispatchEvent('click');
+      }
     }
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     for (const width of [390, 768, 1440]) {
@@ -115,16 +121,18 @@ test('Course-first journey preserves explicit legacy compatibility', async ({ pa
   await dialog.getByLabel('Learner aktif').selectOption({ label: 'E2E Participant — participant@e2e.local' });
   await dialog.getByLabel('Course yang tersedia').selectOption({ label: 'Course Keamanan E2E — v1' });
   await dialog.getByRole('button', { name: 'Tugaskan Course', exact: true }).click();
-  await expect(dialog.locator('#assign-course-error')).toContainText('Course sudah pernah ditugaskan dan belum dibatalkan.');
+  await expect(dialog.locator('#assign-course-error')).toContainText('Learner masih memiliki penugasan aktif untuk Course ini.');
   await expect(dialog).toBeVisible();
 
   await login(page, 'participant@e2e.local');
   await page.goto('/me/dashboard');
   await verifyThemesAndWidths(page);
   await page.goto('/me/courses');
-  const learnerNav = page.locator('aside').first();
-  await expect(learnerNav.getByRole('link', { name: 'Course Saya', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Buka menu navigasi' }).click();
+  const learnerNav = page.getByRole('dialog', { name: 'SecurAware' });
+  await expect(learnerNav.getByRole('link', { name: 'Pembelajaran Saya', exact: true })).toBeVisible();
   await expect(learnerNav.getByRole('link', { name: 'Training Legacy', exact: true })).toBeVisible();
+  await learnerNav.getByRole('button', { name: 'Tutup menu navigasi' }).click();
   await expect(page.locator('article').filter({ hasText: 'Course Keamanan E2E' })).toBeVisible();
   await verifyThemesAndWidths(page);
 

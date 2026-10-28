@@ -45,7 +45,7 @@ test('platform users supports search, tenant filtering, themes, and responsive r
     }
   }
 
-  const tenant = page.getByLabel('Tenant');
+  const tenant = page.getByLabel('Tenant', { exact: true });
   const tenantValue = await tenant.locator('option:not([value=""])').first().getAttribute('value');
   await tenant.selectOption(tenantValue!);
   await expect(page.getByText(/dari .* pengguna ditampilkan/)).toBeVisible();
@@ -101,7 +101,7 @@ test('platform users renders empty and no-result states', async ({ page }) => {
   await page.unroute('**/platform/users');
 
   await page.goto('/platform/users');
-  const tenant = page.getByLabel('Tenant');
+  const tenant = page.getByLabel('Tenant', { exact: true });
   await tenant.selectOption(await tenant.locator('option:not([value=""])').first().getAttribute('value') ?? '');
   await page.getByLabel('Cari pengguna').fill('Super Admin');
   await page.getByRole('button', { name: 'Cari', exact: true }).click();

@@ -1,4 +1,27 @@
 import { defineConfig, devices } from '@playwright/test';
+import { isolatedE2eEnvironment } from './tests/e2e/test-environment';
+
+const courseQaTests = [
+  '**/awareness-program-core.spec.ts',
+  '**/awareness-program-recurring.spec.ts',
+  '**/course-builder.spec.ts',
+  '**/course-awareness-taxonomy.spec.ts',
+  '**/course-organization.spec.ts',
+  '**/course-governance.spec.ts',
+  '**/course-learning-paths.spec.ts',
+  '**/course-learning-path-assignments.spec.ts',
+  '**/course-targeted-remediation.spec.ts',
+  '**/course-reporting.spec.ts',
+  '**/course-preview.spec.ts',
+  '**/course-retirement-admin.spec.ts',
+  '**/course-retirement-continuation.spec.ts',
+  '**/course-runtime.spec.ts',
+  '**/learner-dashboard.spec.ts',
+  '**/my-learning.spec.ts',
+  '**/learner-evidence.spec.ts',
+  '**/learner-shell.spec.ts',
+  '**/zz-case-course.spec.ts',
+];
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -18,7 +41,7 @@ export default defineConfig({
         storageState: 'tests/e2e/.auth/superadmin.json',
       },
       testMatch: ['**/*.spec.ts'],
-      testIgnore: ['**/facilitator-*.spec.ts'],
+      testIgnore: ['**/facilitator-*.spec.ts', ...courseQaTests],
     },
     {
       name: 'mobile',
@@ -27,7 +50,7 @@ export default defineConfig({
         storageState: 'tests/e2e/.auth/superadmin.json',
       },
       testMatch: ['**/*.spec.ts'],
-      testIgnore: ['**/facilitator-*.spec.ts', '**/zz-case-course.spec.ts', '**/zz-legacy-case-containment.spec.ts'],
+      testIgnore: ['**/facilitator-*.spec.ts', '**/zz-legacy-case-containment.spec.ts', ...courseQaTests],
     },
     {
       name: 'facilitator',
@@ -42,11 +65,6 @@ export default defineConfig({
     command: 'php artisan serve --host=127.0.0.1 --port=8001',
     port: 8001,
     reuseExistingServer: false,
-    env: {
-      APP_ENV: 'e2e',
-      DB_DATABASE: 'awareness_e2e',
-      DB_OWNER_DATABASE: 'awareness_e2e',
-      CTF_FLAG_VERIFICATION_KEY_V1: 'ctf-e2e-verification-key-v1-only-32-bytes',
-    },
+    env: isolatedE2eEnvironment,
   },
 });

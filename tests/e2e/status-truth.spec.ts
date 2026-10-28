@@ -49,7 +49,13 @@ async function verifyResponsiveThemes(page: Page) {
 
   for (const theme of ['light', 'dark']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) {
-      await page.getByRole('button', { name: 'Ganti tema' }).click();
+      const directThemeToggle = page.getByRole('button', { name: 'Ganti tema' });
+      if (await directThemeToggle.count()) {
+        await directThemeToggle.click();
+      } else {
+        await page.getByRole('button', { name: 'Buka menu akun' }).click();
+        await page.getByRole('menuitem', { name: /Gunakan tema/ }).dispatchEvent('click');
+      }
     }
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
@@ -129,25 +135,41 @@ test('Learner Course assignments preserve the same explicit semantic states', as
   test.setTimeout(240_000);
   await login(page, 'participant@e2e.local');
 
-  const statuses = ['assigned', 'in_progress', 'needs_attention', 'completed', 'cancelled'];
-  await mockInertiaNavigation(page, '/me/dashboard', '/me/courses', 'Course Saya', props => {
-    props.assignments = statuses.map((status, index) => ({
+  const activeStatuses = ['assigned', 'in_progress', 'needs_attention'];
+  await mockInertiaNavigation(page, '/me/dashboard', '/me/courses', 'Pembelajaran Saya', props => {
+    props.current_learning = activeStatuses.map((status, index) => ({
       id: 99300 + index,
       title: `Course ${status}`,
       version_number: 1,
       status,
       assigned_at: '2026-10-13T00:00:00Z',
       progress: { percentage: 0, required_completed: 0, required_total: 1, optional_completed: 0, optional_total: 0 },
-      runtime_available: false,
+      contexts: [],
+      runtime_available: true,
       certificate_available: false,
     }));
+    props.completed_history = [{
+      id: 99303,
+      title: 'Course completed',
+      version_number: 1,
+      status: 'completed',
+      completed_at: '2026-10-14T00:00:00Z',
+      progress: { percentage: 100, required_completed: 1, required_total: 1, optional_completed: 0, optional_total: 0 },
+      contexts: [],
+      runtime_available: true,
+      certificate_available: false,
+    }];
+    props.active_paths = [];
+    props.completed_paths = [];
+    props.active_remediations = [];
+    props.completed_remediations = [];
     props.error = null;
   });
 
-  await expectSemanticBadge(page, 'Ditugaskan', 'draft');
+  await expectSemanticBadge(page, 'Siap dimulai', 'draft');
   await expectSemanticBadge(page, 'Sedang dipelajari', 'active');
   await expectSemanticBadge(page, 'Perlu perhatian', 'warning');
+  await page.getByRole('tab', { name: /Selesai/ }).click();
   await expectSemanticBadge(page, 'Selesai', 'completed');
-  await expectSemanticBadge(page, 'Dibatalkan', 'danger');
   await verifyResponsiveThemes(page);
 });

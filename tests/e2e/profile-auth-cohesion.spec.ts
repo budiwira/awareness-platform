@@ -81,7 +81,7 @@ test('profile uses the role-aware shell for platform, tenant, and learner actors
   const actors = [
     { email: 'superadmin@platform.local', role: 'Platform Admin', nav: 'Tenants' },
     { email: 'admin@acme.local', role: 'Tenant Admin', nav: 'Pengguna' },
-    { email: 'budi@acme.local', role: 'Learner', nav: 'Course Saya' },
+    { email: 'budi@acme.local', role: 'Learner', nav: 'Pembelajaran Saya' },
   ];
 
   for (const actor of actors) {
@@ -91,7 +91,9 @@ test('profile uses the role-aware shell for platform, tenant, and learner actors
     await page.goto('/profile');
     await expect(page.getByRole('heading', { name: 'Profil', exact: true })).toBeVisible();
     await expect(page.getByRole('main').getByText(actor.role, { exact: true })).toBeVisible();
+    if (actor.role === 'Learner') await page.getByRole('button', { name: 'Buka menu navigasi' }).click();
     await expect(page.getByRole('link', { name: actor.nav, exact: true })).toBeVisible();
+    if (actor.role === 'Learner') await page.getByRole('button', { name: 'Tutup menu navigasi' }).click();
     await expect(page.getByRole('button', { name: 'Simpan perubahan' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await expectNoSeriousAxe(page);
@@ -147,13 +149,21 @@ test('profile update and valid password update keep their existing endpoints', a
   await page.getByLabel('Kata sandi saat ini').fill('password');
   await page.getByLabel('Kata sandi baru', { exact: true }).fill(temporaryPassword);
   await page.getByLabel('Konfirmasi kata sandi baru').fill(temporaryPassword);
+  const firstPasswordUpdate = page.waitForResponse(response =>
+    ['PUT', 'PATCH'].includes(response.request().method()) && new URL(response.url()).pathname === '/password',
+  );
   await page.getByRole('button', { name: 'Perbarui kata sandi' }).click();
+  expect([302, 303]).toContain((await firstPasswordUpdate).status());
   await expect(page.getByText('Kata sandi diperbarui.')).toBeVisible();
 
   await page.getByLabel('Kata sandi saat ini').fill(temporaryPassword);
   await page.getByLabel('Kata sandi baru', { exact: true }).fill('password');
   await page.getByLabel('Konfirmasi kata sandi baru').fill('password');
+  const restorePassword = page.waitForResponse(response =>
+    ['PUT', 'PATCH'].includes(response.request().method()) && new URL(response.url()).pathname === '/password',
+  );
   await page.getByRole('button', { name: 'Perbarui kata sandi' }).click();
+  expect([302, 303]).toContain((await restorePassword).status());
   await expect(page.getByText('Kata sandi diperbarui.')).toBeVisible();
 });
 
@@ -164,6 +174,10 @@ test('password confirmation rejects invalid credentials and accepts the valid pa
   await page.getByRole('button', { name: 'Konfirmasi dan lanjutkan' }).click();
   await expect(page.locator('#confirm-password-error')).not.toBeEmpty();
   await page.getByLabel('Kata sandi', { exact: true }).fill('password');
+  const validConfirmation = page.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/confirm-password',
+  );
   await page.getByRole('button', { name: 'Konfirmasi dan lanjutkan' }).click();
+  expect((await validConfirmation).status()).toBe(302);
   await expect(page).not.toHaveURL(/confirm-password/);
 });

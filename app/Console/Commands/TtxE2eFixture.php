@@ -73,11 +73,49 @@ class TtxE2eFixture extends Command
         $this->info(Artisan::output());
 
         // ── BASE SEEDERS ──────────────────────────────────────────
-        // DatabaseSeeder creates acme/beta tenants, superadmin@platform.local, admin/user users.
-        // This ensures existing E2E specs (which expect these users) continue to work.
+        // DatabaseSeeder intentionally creates reference data only in e2e. Browser
+        // identities are provisioned explicitly below so seed safety remains closed.
         $this->info('Seeding base data...');
         Artisan::call('db:seed', ['--force' => true]);
         $this->info(Artisan::output());
+
+        User::create([
+            'name' => 'Super Admin',
+            'email' => 'superadmin@platform.local',
+            'password' => 'password',
+            'role' => UserRole::SuperAdmin,
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $compatibilityTenant = Tenant::create([
+            'name' => 'Acme Corporation',
+            'slug' => 'acme',
+            'status' => 'active',
+        ]);
+        $compatibilityTenant->forceFill(['onboarding_completed_at' => now()])->save();
+        Subscription::create([
+            'tenant_id' => $compatibilityTenant->id,
+            'package_id' => Package::where('slug', 'pro')->sole()->id,
+            'kind' => 'standard',
+            'status' => 'active',
+            'started_at' => now(),
+        ]);
+        User::create([
+            'name' => 'Admin Acme',
+            'email' => 'admin@acme.local',
+            'password' => 'password',
+            'role' => UserRole::TenantAdmin,
+            'tenant_id' => $compatibilityTenant->id,
+            'is_active' => true,
+        ]);
+        User::create([
+            'name' => 'Budi Santoso',
+            'email' => 'budi@acme.local',
+            'password' => 'password',
+            'role' => UserRole::User,
+            'tenant_id' => $compatibilityTenant->id,
+            'is_active' => true,
+        ]);
 
         $trialPackage = Package::where('slug', 'trial')->sole();
         foreach ([

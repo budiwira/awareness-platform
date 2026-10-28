@@ -21,6 +21,13 @@ async function expectQuality(page: Page) {
   expect(axe.violations.filter(v => ['serious', 'critical'].includes(v.impact ?? ''))).toEqual([]);
 }
 
+async function setTheme(page: Page, theme: 'light' | 'dark') {
+  if (await page.locator('html').getAttribute('data-theme') !== theme) {
+    await page.getByRole('button', { name: 'Ganti tema' }).click();
+  }
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+}
+
 test('mandatory onboarding is responsive, keyboard accessible, and completes once', async ({ page }, testInfo) => {
   const consoleErrors: string[] = [];
   const serverErrors: string[] = [];
@@ -63,8 +70,7 @@ test('active near-expiry Trial dashboard and pending request adapt without refre
     await expectQuality(page);
   }
 
-  await page.getByRole('button', { name: 'Ganti tema' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await setTheme(page, 'light');
   await page.setViewportSize(viewports[0]);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 

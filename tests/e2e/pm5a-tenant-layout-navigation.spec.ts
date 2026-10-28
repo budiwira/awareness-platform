@@ -5,6 +5,17 @@ async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
+async function setTheme(page: Page, theme: 'light' | 'dark') {
+  if (await page.locator('html').getAttribute('data-theme') === theme) return;
+  const directToggle = page.getByRole('button', { name: 'Ganti tema' });
+  if (await directToggle.count()) {
+    await directToggle.click();
+    return;
+  }
+  await page.getByRole('button', { name: 'Buka menu akun' }).click();
+  await page.getByRole('menuitem', { name: theme === 'dark' ? 'Gunakan tema gelap' : 'Gunakan tema terang' }).click();
+}
+
 async function layoutForRole(page: Page, role: string) {
   await page.unrouteAll({ behavior: 'wait' });
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -27,7 +38,7 @@ test('mobile drawer traps focus, closes with Escape, and restores focus', async 
   await page.goto('/platform/dashboard');
 
   const trigger = page.getByRole('button', { name: 'Buka menu navigasi' });
-  await expect(trigger).toHaveAttribute('aria-controls', 'mobile-navigation');
+  await expect(trigger).toHaveAttribute('aria-controls', 'navigation-drawer');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await trigger.click();
 
@@ -86,7 +97,7 @@ test('AppLayout remains responsive and accessible for every role', async ({ page
   const roles = [
     { role: 'super_admin', labels: ['Dashboard', 'Platform Users', 'Reports', 'Courses', 'CTF', 'Tabletop Scenarios'] },
     { role: 'tenant_admin', labels: ['Pengguna', 'Penugasan Course', 'Laporan', 'Langganan', 'Training Legacy'] },
-    { role: 'user', labels: ['Dashboard', 'Course Saya', 'Skor Saya', 'Training Legacy'] },
+    { role: 'user', labels: ['Dashboard', 'Pembelajaran Saya', 'Skor Saya', 'Training Legacy'] },
   ];
 
   for (const role of roles) {
@@ -94,7 +105,7 @@ test('AppLayout remains responsive and accessible for every role', async ({ page
     await page.setViewportSize({ width: 1440, height: 900 });
 
     for (const theme of ['light', 'dark']) {
-      if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();
+      await setTheme(page, theme as 'light' | 'dark');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       for (const width of [1440, 768, 390]) {
         await page.setViewportSize({ width, height: 900 });

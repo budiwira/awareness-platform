@@ -3,6 +3,7 @@ import { execSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { isolatedE2eEnvironment } from './test-environment';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -10,13 +11,11 @@ const __dirname = dirname(__filename);
 const E2E_BASE_URL = 'http://127.0.0.1:8001';
 const E2E_ENV = {
   ...process.env,
-  APP_ENV: 'e2e',
-  DB_DATABASE: 'awareness_e2e',
-  DB_OWNER_DATABASE: 'awareness_e2e',
-  CTF_FLAG_VERIFICATION_KEY_V1: 'ctf-e2e-verification-key-v1-only-32-bytes',
+  ...isolatedE2eEnvironment,
 };
 
 async function globalSetup(config: FullConfig) {
+  Object.assign(process.env, isolatedE2eEnvironment);
   // ── 1. VERIFY SAFETY GUARD (non-destructive) ──────────────────
   // Prove the command refuses wrong environments without touching the DB.
   console.log('[global-setup] Verifying safety guard (wrong env → refuse) …');
@@ -59,6 +58,27 @@ async function globalSetup(config: FullConfig) {
     throw new Error('Fixture metadata missing required session IDs after repeatability run.');
   }
   console.log(`[global-setup] Repeatability verified. Ready=${metadata.readySessionId} Conflict=${metadata.conflictSessionId} Dirty=${metadata.dirtySessionId}`);
+
+  // Legacy browser specs still exercise the compatibility Module/Quiz surfaces.
+  // Seed their deterministic data only under the allowed testing environment,
+  // while retaining the disposable awareness_e2e database identity.
+  console.log('[global-setup] Provisioning testing-only legacy compatibility data twice for repeatability...');
+  const compatibilityEnv = {
+    ...E2E_ENV,
+    APP_ENV: 'testing',
+    DB_USERNAME: E2E_ENV.DB_OWNER_USERNAME,
+    DB_PASSWORD: E2E_ENV.DB_OWNER_PASSWORD,
+  };
+  execSync('php artisan db:seed --class=Database\\Seeders\\DemoSeeder --force', {
+    env: compatibilityEnv,
+    stdio: 'inherit',
+    timeout: 60_000,
+  });
+  execSync('php artisan db:seed --class=Database\\Seeders\\DemoSeeder --force', {
+    env: compatibilityEnv,
+    stdio: 'inherit',
+    timeout: 60_000,
+  });
 
   console.log('[global-setup] Provisioning Course journey fixtures twice for repeatability…');
   for (const unsafeEnv of [

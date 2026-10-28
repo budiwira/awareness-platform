@@ -188,16 +188,18 @@ test('Tenant Admin and Learner retain their navigation without Platform leakage'
   test.skip(isMobile, 'Role regression is covered once with explicit responsive coverage elsewhere.');
 
   for (const actor of [
-    { email: 'admin@e2e.local', path: '/tenant/dashboard', expected: ['Pengguna', 'Penugasan Course', 'Laporan', 'Langganan'] },
-    { email: 'participant@e2e.local', path: '/me/dashboard', expected: ['Course Saya', 'Skor Saya', 'Badge', 'Leaderboard'] },
+    { email: 'admin@e2e.local', path: '/tenant/dashboard', learner: false, expected: ['Pengguna', 'Penugasan Course', 'Laporan', 'Langganan'] },
+    { email: 'participant@e2e.local', path: '/me/dashboard', learner: true, expected: ['Pembelajaran Saya', 'Skor Saya', 'Badge', 'Leaderboard'] },
   ]) {
     await login(page, actor.email);
     await page.goto(actor.path);
-    const sidebar = desktopSidebar(page);
-    for (const label of actor.expected) await expect(sidebar.getByRole('link', { name: label, exact: true })).toBeVisible();
-    await expect(sidebar.getByRole('button', { name: 'Content', exact: true })).toHaveCount(0);
-    await expect(sidebar.getByRole('link', { name: 'Platform Users', exact: true })).toHaveCount(0);
-    await expect(sidebar.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
-    await expect(sidebar.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
+    if (actor.learner) await page.getByRole('button', { name: 'Buka menu navigasi' }).click();
+    const navigation = actor.learner ? page.getByRole('dialog', { name: 'SecurAware' }) : desktopSidebar(page);
+    for (const label of actor.expected) await expect(navigation.getByRole('link', { name: label, exact: true })).toBeVisible();
+    await expect(navigation.getByRole('button', { name: 'Content', exact: true })).toHaveCount(0);
+    await expect(navigation.getByRole('link', { name: 'Platform Users', exact: true })).toHaveCount(0);
+    await expect(navigation.getByRole('link', { name: 'Training Modules', exact: true })).toHaveCount(0);
+    await expect(navigation.getByRole('link', { name: 'Quizzes', exact: true })).toHaveCount(0);
+    if (actor.learner) await navigation.getByRole('button', { name: 'Tutup menu navigasi' }).click();
   }
 });
