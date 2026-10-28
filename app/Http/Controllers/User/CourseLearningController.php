@@ -8,7 +8,9 @@ use App\Http\Requests\User\StoreCourseVideoEventRequest;
 use App\Models\CourseAssignment;
 use App\Services\CourseCompletionService;
 use App\Services\CourseLearnerReadModel;
+use App\Services\CourseTargetedRemediationReadModel;
 use App\Services\CourseVideoPlaybackService;
+use App\Services\LearningPathAssignmentReadModel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,8 +27,7 @@ class CourseLearningController extends Controller
 
     public function index(Request $request): Response
     {
-        return Inertia::render('User/Courses/Index', [
-            'assignments' => $this->readModel->assignments($request->user()),
+        return Inertia::render('User/Courses/Index', $this->readModel->assignments($request->user()) + app(LearningPathAssignmentReadModel::class)->learnerIndex($request->user()) + app(CourseTargetedRemediationReadModel::class)->learnerIndex($request->user()) + [
             'error' => null,
         ]);
     }
@@ -59,7 +60,7 @@ class CourseLearningController extends Controller
     {
         return Inertia::render('Courses/Certificate', [
             'certificate' => $this->readModel->certificate($request->user(), $courseAssignment),
-            'back_url' => route('user.courses.show', $courseAssignment),
+            'back_url' => route('user.certificates.index'),
         ]);
     }
 

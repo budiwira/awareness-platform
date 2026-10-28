@@ -11,6 +11,7 @@ use App\Services\CourseAssignmentReadModel;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseNeedsAttentionReadModel;
 use App\Services\CourseQuizAttemptGrantService;
+use App\Services\CourseTargetedRemediationReadModel;
 use App\Services\ExpiredTrialAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,6 +55,7 @@ class CourseAssignmentController extends Controller
     {
         return Inertia::render('Tenant/CourseAssignments/NeedsAttention', [
             'assignments' => $this->needsAttention->list($request->user()),
+            'target_courses' => app(CourseTargetedRemediationReadModel::class)->targetOptions($request->user()),
         ]);
     }
 

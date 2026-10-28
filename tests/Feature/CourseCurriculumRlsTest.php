@@ -20,9 +20,9 @@ function curriculumAppPdo(): PDO
     );
 }
 
-test('curriculum RLS adds learner reads only for the implemented Course runtime tables', function () {
+test('curriculum RLS adds only narrow learner and historical assignment reads', function () {
     $expected = [
-        'learning_items' => ['learning_items_assigned_learner_select', 'learning_items_platform_authoring'],
+        'learning_items' => ['learning_items_assigned_learner_select', 'learning_items_assigned_tenant_admin_select', 'learning_items_platform_authoring'],
         'article_contents' => ['article_contents_assigned_learner_select', 'article_contents_platform_authoring'],
         'media_assets' => ['media_assets_assigned_learner_select', 'media_assets_platform_authoring'],
         'video_contents' => ['video_contents_assigned_learner_select', 'video_contents_platform_authoring'],

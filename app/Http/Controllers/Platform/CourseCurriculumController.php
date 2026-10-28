@@ -99,8 +99,7 @@ class CourseCurriculumController extends Controller
 
     public function reorderModules(ReorderCourseModulesRequest $request, Course $course): RedirectResponse
     {
-        $version = $this->authoring->currentDraft($request->user(), $course);
-        $this->ordering->reorderModules($request->user(), $version, $request->validated('module_ids'));
+        $this->ordering->reorderModulesForCourse($request->user(), $course, $request->validated('module_ids'));
 
         return $this->back('Urutan modul berhasil diperbarui.');
     }
@@ -220,8 +219,12 @@ class CourseCurriculumController extends Controller
 
     public function reorderItems(ReorderLearningItemsRequest $request, Course $course, int $module): RedirectResponse
     {
-        [, $resolvedModule] = $this->authoring->draftModule($request->user(), $course, $module);
-        $this->ordering->reorderLearningItems($request->user(), $resolvedModule, $request->validated('learning_item_ids'));
+        $this->ordering->reorderLearningItemsForCourse(
+            $request->user(),
+            $course,
+            $module,
+            $request->validated('learning_item_ids'),
+        );
 
         return $this->back('Urutan Learning Item berhasil diperbarui.');
     }

@@ -5,15 +5,19 @@ namespace App\Http\Controllers\Platform;
 use App\Exceptions\CoursePublicationBlocked;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Platform\Course\PublishCourseRequest;
+use App\Http\Requests\Platform\Course\RetireCourseRequest;
 use App\Http\Requests\Platform\Course\StoreCourseRequest;
+use App\Http\Requests\Platform\Course\UpdateCourseAwarenessRequest;
 use App\Http\Requests\Platform\Course\UpdateCourseDraftRequest;
 use App\Models\Course;
 use App\Models\CourseVersion;
+use App\Services\AwarenessTaxonomyService;
 use App\Services\CourseAuthoringReadModel;
 use App\Services\CourseAuthoringService;
 use App\Services\CourseDraftService;
 use App\Services\CoursePublicationService;
 use App\Services\CourseReadinessService;
+use App\Services\CourseRetirementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,6 +33,8 @@ class CourseController extends Controller
         private readonly CourseAuthoringReadModel $readModels,
         private readonly CourseReadinessService $readiness,
         private readonly CoursePublicationService $publication,
+        private readonly CourseRetirementService $retirement,
+        private readonly AwarenessTaxonomyService $taxonomy,
     ) {}
 
     public function index(Request $request): Response
@@ -117,6 +123,34 @@ class CourseController extends Controller
         ]);
     }
 
+    public function awareness(Request $request, Course $course): Response
+    {
+        Gate::forUser($request->user())->authorize('view', $course);
+        $course->load(['currentDraftVersion', 'currentPublishedVersion']);
+        $version = $course->currentDraftVersion ?? $course->currentPublishedVersion;
+        abort_unless($version instanceof CourseVersion, 404);
+
+        return Inertia::render('Platform/Courses/Awareness', [
+            'course' => $this->readModels->overview($request->user(), $course),
+            'taxonomy' => $this->taxonomy->choices($request->user(), $course, $version),
+            'editable' => $course->currentDraftVersion?->id === $version->id && $course->retired_at === null,
+        ]);
+    }
+
+    public function updateAwareness(UpdateCourseAwarenessRequest $request, Course $course): RedirectResponse
+    {
+        $validated = $request->validated();
+        $this->taxonomy->syncVersion(
+            $request->user(),
+            $course,
+            (int) $validated['version_id'],
+            $validated['topic_ids'],
+            $validated['audience_ids'],
+        );
+
+        return back()->with('success', 'Audience dan Awareness Topics berhasil diperbarui.');
+    }
+
     public function publish(PublishCourseRequest $request, Course $course): RedirectResponse
     {
         $version = CourseVersion::query()
@@ -138,5 +172,13 @@ class CourseController extends Controller
 
         return redirect()->route('platform.courses.show', $course)
             ->with('success', "Course versi {$published->version_number} berhasil diterbitkan.");
+    }
+
+    public function retire(RetireCourseRequest $request, Course $course): RedirectResponse
+    {
+        $this->retirement->retire($request->user(), $course, (string) $request->validated('reason'));
+
+        return redirect()->route('platform.courses.show', $course)
+            ->with('success', 'Course berhasil ditutup.');
     }
 }

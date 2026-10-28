@@ -14,9 +14,11 @@ use App\Models\VideoContent;
 use App\Services\CourseAuthoringService;
 use App\Services\CourseDraftService;
 use App\Services\CoursePublicationService;
+use App\Services\CourseRetirementService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use Mockery as MockeryFacade;
 
 function courseHttpDraft(User $actor, string $code = 'http-course'): Course
 {
@@ -51,6 +53,7 @@ function courseHttpArticle(User $actor, Course $course, CourseModule $module, st
 function courseHttpReady(User $actor, string $code): array
 {
     $course = courseHttpDraft($actor, $code);
+    attachCourseTestAwareness($course->currentDraftVersion);
     $module = courseHttpModule($actor, $course);
     $item = courseHttpArticle($actor, $course, $module);
     DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
@@ -212,6 +215,56 @@ test('module reorder accepts exact membership and rejects duplicate missing and 
     $this->actingAs($platform)->put(route('platform.courses.modules.reorder', $course), [
         'module_ids' => [$first->id, $foreign->id],
     ])->assertSessionHasErrors('module_ids');
+});
+
+test('curriculum reorder resolves authoritative parents inside the ordering transaction', function () {
+    $platform = User::factory()->superAdmin()->create();
+    $course = courseHttpDraft($platform, 'ordering-boundary-http');
+    $firstModule = courseHttpModule($platform, $course, 'Satu');
+    $secondModule = courseHttpModule($platform, $course, 'Dua');
+    $firstItem = courseHttpArticle($platform, $course, $firstModule, 'Artikel Satu');
+    $secondItem = courseHttpArticle($platform, $course, $firstModule, 'Artikel Dua');
+
+    $authoring = MockeryFacade::mock(CourseAuthoringService::class)->makePartial();
+    $authoring->shouldNotReceive('currentDraft');
+    $authoring->shouldNotReceive('draftModule');
+    $this->app->instance(CourseAuthoringService::class, $authoring);
+
+    $this->actingAs($platform)->put(route('platform.courses.modules.reorder', $course), [
+        'module_ids' => [$secondModule->id, $firstModule->id],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $this->actingAs($platform)->put(route('platform.courses.items.reorder', [$course, $firstModule->id]), [
+        'learning_item_ids' => [$secondItem->id, $firstItem->id],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($course->fresh()->currentDraftVersion->modules()->pluck('id')->all())
+        ->toBe([$secondModule->id, $firstModule->id])
+        ->and($firstModule->learningItems()->pluck('id')->all())
+        ->toBe([$secondItem->id, $firstItem->id]);
+});
+
+test('retired Course rejects curriculum reorder over HTTP without changing positions', function () {
+    $platform = User::factory()->superAdmin()->create();
+    $course = courseHttpDraft($platform, 'ordering-retired-http');
+    $firstModule = courseHttpModule($platform, $course, 'Satu');
+    $secondModule = courseHttpModule($platform, $course, 'Dua');
+    $firstItem = courseHttpArticle($platform, $course, $firstModule, 'Artikel Satu');
+    $secondItem = courseHttpArticle($platform, $course, $firstModule, 'Artikel Dua');
+    app(CourseRetirementService::class)->retire($platform, $course, 'Course ditutup.');
+
+    $this->actingAs($platform)->put(route('platform.courses.modules.reorder', $course), [
+        'module_ids' => [$secondModule->id, $firstModule->id],
+    ])->assertRedirect()->assertSessionHasErrors('course_id');
+
+    $this->actingAs($platform)->put(route('platform.courses.items.reorder', [$course, $firstModule->id]), [
+        'learning_item_ids' => [$secondItem->id, $firstItem->id],
+    ])->assertRedirect()->assertSessionHasErrors('course_id');
+
+    expect($course->fresh()->currentDraftVersion->modules()->pluck('id')->all())
+        ->toBe([$firstModule->id, $secondModule->id])
+        ->and($firstModule->learningItems()->pluck('id')->all())
+        ->toBe([$firstItem->id, $secondItem->id]);
 });
 
 test('article authoring is atomic sanitized version-scoped reorderable and deletable', function () {
@@ -548,6 +601,7 @@ test('published Course rejects Module Article Video Quiz Question and reorder mu
     $question = app(CourseAuthoringService::class)->createQuestion($platform, $course, $module->id, $quizItem->id, [
         'question' => 'Pertanyaan', 'options' => ['A', 'B'], 'correct_index' => 0,
     ]);
+    attachCourseTestAwareness($course->fresh()->currentDraftVersion);
     DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
     DB::statement('SET CONSTRAINTS ALL DEFERRED');
     app(CoursePublicationService::class)->publish($platform, $course, $course->fresh()->currentDraftVersion);

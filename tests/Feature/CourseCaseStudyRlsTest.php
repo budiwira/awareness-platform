@@ -4,6 +4,7 @@ use App\Enums\UserRole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
+use Tests\Support\CourseTestDatabaseIdentity;
 
 function courseCaseStudyAppPdo(): PDO
 {
@@ -297,12 +298,24 @@ test('two genuinely concurrent Case Study submissions converge on one canonical 
                 PHP_BINARY,
                 base_path('tests/Support/course-case-study-concurrency-worker.php'),
                 (string) $fixture['learnerId'],
+                (string) $fixture['tenantId'],
                 (string) $fixture['assignmentId'],
                 (string) $fixture['runtimeItemId'],
                 $decisions,
                 $readyPaths[$index],
                 "{$prefix}-{$worker}",
-            ], base_path(), timeout: 20);
+            ], base_path(), timeout: 20, env: [
+                'APP_ENV' => 'testing',
+                'DB_CONNECTION' => 'pgsql',
+                'DB_DATABASE' => config('database.connections.pgsql.database'),
+                'DB_OWNER_DATABASE' => config('database.connections.pgsql_owner.database'),
+                'DB_URL' => '',
+                'COURSE_TEST_DATABASE' => CourseTestDatabaseIdentity::DATABASE,
+                'DB_USERNAME' => getenv('DB_APP_USERNAME'),
+                'DB_PASSWORD' => getenv('DB_APP_PASSWORD'),
+                'DB_OWNER_USERNAME' => config('database.connections.pgsql_owner.username'),
+                'DB_OWNER_PASSWORD' => config('database.connections.pgsql_owner.password'),
+            ]);
             $process->start();
             $processes[] = $process;
         }
@@ -318,7 +331,10 @@ test('two genuinely concurrent Case Study submissions converge on one canonical 
 
         $blocked = 0;
         do {
-            $query = $observer->prepare("SELECT count(*) FROM pg_stat_activity WHERE application_name LIKE ? AND state = 'active' AND wait_event_type = 'Lock'");
+            $query = $observer->prepare('SELECT count(DISTINCT activity.pid)
+                FROM pg_locks locks
+                JOIN pg_stat_activity activity ON activity.pid = locks.pid
+                WHERE activity.application_name LIKE ? AND NOT locks.granted');
             $query->execute(["{$prefix}-%"]);
             $blocked = (int) $query->fetchColumn();
             if ($blocked === 2) {
@@ -326,7 +342,12 @@ test('two genuinely concurrent Case Study submissions converge on one canonical 
             }
             usleep(20_000);
         } while (microtime(true) < $deadline);
-        expect($blocked)->toBe(2);
+        expect($blocked)->toBe(2, json_encode(array_map(fn (Process $process): array => [
+            'running' => $process->isRunning(),
+            'exit_code' => $process->getExitCode(),
+            'stdout' => $process->getOutput(),
+            'stderr' => $process->getErrorOutput(),
+        ], $processes), JSON_THROW_ON_ERROR));
         $locker->commit();
 
         $results = [];

@@ -33,6 +33,11 @@ class CoursePolicy
         return $this->isPlatformAuthor($user);
     }
 
+    public function retire(User $user, Course $course): bool
+    {
+        return $this->isPlatformAuthor($user);
+    }
+
     private function isPlatformAuthor(User $user): bool
     {
         return $user->is_active
