@@ -80,7 +80,13 @@ test('Tenant Admin reviews and assigns one targeted remediation without exposing
   await continueLearning.click();
   await expect(page.getByText('Penguatan Remediasi G3', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Praktik Penguatan Aman' })).toBeVisible();
-  await page.getByRole('button', { name: 'Tandai sebagai selesai' }).click();
+  const completeRemediation = page.getByRole('button', { name: 'Tandai sebagai selesai' });
+  const remediationCompletionResponse = page.waitForResponse(response =>
+    response.request().method() === 'POST'
+    && /\/me\/courses\/\d+\/items\/\d+\/complete$/.test(new URL(response.url()).pathname),
+  );
+  await completeRemediation.click();
+  expect([302, 303]).toContain((await remediationCompletionResponse).status());
   await page.goto('/me/courses');
   await page.getByRole('tab', { name: /Selesai/ }).click();
   await expect(page.getByRole('heading', { name: 'Additional Learning' })).toBeVisible();

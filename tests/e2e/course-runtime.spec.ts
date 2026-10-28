@@ -83,7 +83,14 @@ test('learner Video exposes accessible states, playback speed and stable retry a
   await login(page, 'course-existing@e2e.local');
   await page.goto(`/me/courses/${fixture.existingAssignmentId}/items/${fixture.articleItemId}`);
   const completeArticle = page.getByRole('button', { name: 'Tandai sebagai selesai' });
-  if (await completeArticle.isVisible()) await completeArticle.click();
+  if (await completeArticle.isVisible()) {
+    const completionResponse = page.waitForResponse(response =>
+      response.request().method() === 'POST'
+      && response.url().endsWith(`/me/courses/${fixture.existingAssignmentId}/items/${fixture.articleItemId}/complete`),
+    );
+    await completeArticle.click();
+    expect([302, 303]).toContain((await completionResponse).status());
+  }
 
   let mediaAttempts = 0;
   await page.route('**/course-media/*', async route => {
@@ -200,8 +207,16 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await setTheme(page, 'dark');
   await page.screenshot({ path: testInfo.outputPath('imp6-article-dark-1440.png'), fullPage: true });
   await setTheme(page, 'light');
-  await page.getByRole('button', { name: 'Tandai sebagai selesai' }).click();
-  await page.getByRole('link', { name: 'Lanjutkan belajar' }).click();
+  const completeJourneyArticle = page.getByRole('button', { name: 'Tandai sebagai selesai' });
+  const journeyCompletionResponse = page.waitForResponse(response =>
+    response.request().method() === 'POST'
+    && new RegExp(`/me/courses/${assignmentId}/items/\\d+/complete$`).test(new URL(response.url()).pathname),
+  );
+  await completeJourneyArticle.click();
+  expect([302, 303]).toContain((await journeyCompletionResponse).status());
+  const continueAfterArticle = page.getByRole('link', { name: 'Lanjutkan belajar' });
+  await expect(continueAfterArticle).toBeVisible();
+  await continueAfterArticle.click();
   await expect(page.getByRole('heading', { name: 'Respons Aman' })).toBeVisible();
   const player = page.getByLabel('Video: Respons Aman');
   await expect(player).toHaveAttribute('preload', 'metadata');
@@ -302,7 +317,12 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await expect(grantTrigger).toBeFocused();
   await grantTrigger.click();
   await grant.getByLabel('Alasan pemberian attempt').fill('Learner telah menyelesaikan remediasi terarah.');
+  const grantResponse = page.waitForResponse(response =>
+    response.request().method() === 'POST'
+    && new RegExp(`/tenant/course-assignments/${assignmentId}/items/${fixture.runtimeJourneyQuizItemId}/quiz-attempt-grants$`).test(new URL(response.url()).pathname),
+  );
   await grant.getByRole('button', { name: 'Konfirmasi +1 attempt' }).click();
+  expect([302, 303]).toContain((await grantResponse).status());
   await expect(page.getByRole('row').filter({ hasText: fixture.runtimeJourneyLearnerName })).toHaveCount(0);
 
   await login(page, fixture.runtimeJourneyLearnerEmail);
@@ -374,8 +394,16 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   const freshAssignmentId = Number(freshUrl?.match(/courses\/(\d+)/)?.[1]);
   expect(freshAssignmentId).toBeGreaterThan(assignmentId);
   await freshStart.click();
-  await page.getByRole('button', { name: 'Tandai sebagai selesai' }).click();
-  await page.getByRole('link', { name: 'Lanjutkan belajar' }).click();
+  const completeFreshArticle = page.getByRole('button', { name: 'Tandai sebagai selesai' });
+  const freshCompletionResponse = page.waitForResponse(response =>
+    response.request().method() === 'POST'
+    && new RegExp(`/me/courses/${freshAssignmentId}/items/\\d+/complete$`).test(new URL(response.url()).pathname),
+  );
+  await completeFreshArticle.click();
+  expect([302, 303]).toContain((await freshCompletionResponse).status());
+  const continueFreshLearning = page.getByRole('link', { name: 'Lanjutkan belajar' });
+  await expect(continueFreshLearning).toBeVisible();
+  await continueFreshLearning.click();
   const freshPlayer = page.getByLabel('Video: Respons Aman');
   await expect.poll(() => freshPlayer.evaluate((element: HTMLVideoElement) => element.currentTime)).toBe(0);
   await expect(page.getByText('0.00%')).toBeVisible();

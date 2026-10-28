@@ -123,7 +123,13 @@ test('existing learner continues a retired Course to one certificate', async ({ 
   await expect(page.getByRole('heading', { name: 'Langkah Terakhir', exact: true })).toBeVisible();
   await assertQuality(page);
   await page.screenshot({ path: `${artifacts}/05-learner-final-required-item.png`, fullPage: true });
-  await page.getByRole('button', { name: 'Tandai sebagai selesai' }).click();
+  const completeArticle = page.getByRole('button', { name: 'Tandai sebagai selesai' });
+  const completionResponse = page.waitForResponse(response =>
+    response.request().method() === 'POST'
+    && response.url().endsWith(`/me/courses/${fixture.retirementAssignmentId}/items/${fixture.retirementItemId}/complete`),
+  );
+  await completeArticle.click();
+  expect([302, 303]).toContain((await completionResponse).status());
 
   await page.goto(`/me/courses/${fixture.retirementAssignmentId}`);
   await expect(page.getByRole('heading', { name: 'Selamat, Learner Retirement QA' })).toBeVisible();

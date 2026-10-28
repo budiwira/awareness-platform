@@ -249,7 +249,7 @@ test('Case Study completion unlocks the next required item from server state', a
   await confirmSubmit.focus();
   await page.keyboard.press('Enter');
   await expect(confirmation.getByRole('button', { name: 'Mengirim keputusan…' })).toBeDisabled();
-  expect(submissionRequests).toBe(1);
+  await expect.poll(() => submissionRequests).toBe(1);
   await page.keyboard.press('Escape');
   await expect(confirmation).toBeVisible();
   releaseSubmission?.();
