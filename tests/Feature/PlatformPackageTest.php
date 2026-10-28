@@ -33,6 +33,7 @@ test('Package management projects published Course entitlements while preserving
     $super = User::factory()->superAdmin()->create();
     [$course, $version, $module] = curriculumDraft($super, 'package-course-ui');
     $course->forceFill(['current_draft_version_id' => $version->id])->save();
+    attachCourseTestAwareness($version);
     curriculumArticle($module);
     app(CoursePublicationService::class)->publish($super, $course, $version);
     $legacyModule = TrainingModule::create([

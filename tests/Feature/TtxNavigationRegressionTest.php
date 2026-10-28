@@ -10,7 +10,7 @@ test('tenant tabletop navigation exposes the approved discovery journey', functi
     expect($layout)
         ->toContain("label: 'Tabletop Scenarios', route: 'platform.ttx.scenarios.index'")
         ->toContain("{ label: 'Tabletop', route: 'tenant.ttx.sessions.index', activePrefix: '/tenant/ttx'")
-        ->toContain("{ label: 'Tabletop — My Exercises', route: 'user.ttx.index'")
+        ->toContain("{ label: 'Tabletop', route: 'user.ttx.index'")
         ->not->toContain("label: 'Katalog Skenario', route: 'tenant.ttx.scenarios.index'");
 
     expect($tabletopNav)
