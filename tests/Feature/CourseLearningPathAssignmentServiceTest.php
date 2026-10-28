@@ -15,6 +15,9 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LearningPathAssignmentService;
 use App\Services\LearningPathService;
+use App\Services\Reporting\Course\CourseReportRange;
+use App\Services\Reporting\Course\PathPerformanceReadModel;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -61,6 +64,101 @@ test('Path assignment atomically snapshots metadata order requirements exact ver
         ->and($assignment->courseSnapshots->pluck('course_version_id')->all())->toBe($fixture['courses']->pluck('current_published_version_id')->all())
         ->and($assignment->courseSnapshots->every(fn ($row) => $row->course_assignment_id !== null))->toBeTrue()
         ->and(AuditLog::where('action', 'learning_path_assignment.created')->where('subject_id', (string) $assignment->id)->count())->toBe(1);
+});
+
+test('Path reporting uses immutable cohorts cutoff evidence required rows and blocked children', function () {
+    $fixture = pathAssignmentFixture();
+    $owner = DB::connection();
+    $serverNow = CarbonImmutable::parse($owner->scalar('SELECT CURRENT_TIMESTAMP'));
+    $learners = collect([
+        $fixture['learner'],
+        User::factory()->create(['tenant_id' => $fixture['tenant']->id, 'name' => 'Bima Path']),
+        User::factory()->create(['tenant_id' => $fixture['tenant']->id, 'name' => 'Citra Path']),
+    ]);
+    $states = ['active', 'completed', 'cancelled'];
+
+    foreach ($learners as $index => $learner) {
+        $status = $states[$index];
+        $pathAssignmentId = $owner->table('learning_path_assignments')->insertGetId([
+            'tenant_id' => $fixture['tenant']->id,
+            'learner_id' => $learner->id,
+            'learning_path_id' => $fixture['catalogue']->id,
+            'path_code_snapshot' => $fixture['catalogue']->code,
+            'path_name_snapshot' => 'Path Snapshot Historis',
+            'path_description_snapshot' => 'Snapshot tidak mengikuti katalog.',
+            'completion_policy' => 'accept_existing_completion',
+            'status' => $status,
+            'assigned_by' => $fixture['admin']->id,
+            'assigned_at' => $serverNow,
+            'completed_at' => $status === 'completed' ? $serverNow->addHour() : null,
+            'cancelled_at' => $status === 'cancelled' ? $serverNow->addHour() : null,
+            'cancelled_by' => $status === 'cancelled' ? $fixture['admin']->id : null,
+            'cancellation_reason' => $status === 'cancelled' ? 'Tidak lagi diperlukan.' : null,
+            'created_at' => $serverNow,
+            'updated_at' => $serverNow,
+        ]);
+
+        foreach ($fixture['courses'] as $courseIndex => $course) {
+            $required = $courseIndex === 0;
+            $childStatus = $required && $status === 'completed'
+                ? 'completed'
+                : ($required && $status === 'active' ? 'needs_attention' : 'assigned');
+            $courseAssignmentId = $owner->table('course_assignments')->insertGetId([
+                'tenant_id' => $fixture['tenant']->id,
+                'learner_id' => $learner->id,
+                'course_id' => $course->id,
+                'course_version_id' => $course->current_published_version_id,
+                'assigned_by' => $fixture['admin']->id,
+                'status' => $childStatus,
+                'assigned_at' => $serverNow,
+                'started_at' => in_array($childStatus, ['completed', 'needs_attention'], true) ? $serverNow : null,
+                'completed_at' => $childStatus === 'completed' ? $serverNow->addMinutes(30) : null,
+                'created_at' => $serverNow,
+                'updated_at' => $serverNow,
+            ]);
+            $owner->table('learning_path_assignment_courses')->insert([
+                'learning_path_assignment_id' => $pathAssignmentId,
+                'tenant_id' => $fixture['tenant']->id,
+                'learner_id' => $learner->id,
+                'course_id' => $course->id,
+                'course_version_id' => $course->current_published_version_id,
+                'position' => $courseIndex + 1,
+                'is_required' => $required,
+                'course_assignment_id' => $courseAssignmentId,
+                'created_at' => $serverNow,
+                'updated_at' => $serverNow,
+            ]);
+        }
+    }
+
+    $owner->table('learning_paths')->where('id', $fixture['catalogue']->id)->update([
+        'name' => 'Nama Katalog Saat Ini',
+        'updated_at' => $serverNow->addHours(2),
+    ]);
+    DB::statement("SELECT set_config('app.tenant_id', ?, false), set_config('app.user_id', ?, false), set_config('app.role', 'tenant_admin', false)", [$fixture['tenant']->id, $fixture['admin']->id]);
+
+    $range = new CourseReportRange(
+        $serverNow->subDay(),
+        $serverNow->addDay(),
+        $serverNow->addDays(2),
+        $serverNow->addDays(2),
+    );
+    $report = app(PathPerformanceReadModel::class)->forTenant($fixture['tenant']->id, $range, $fixture['catalogue']->id);
+    $row = $report['paths']['data'][0];
+
+    expect($row)->toMatchArray([
+        'name_snapshot' => 'Path Snapshot Historis',
+        'issued' => 3,
+        'active' => 1,
+        'completed' => 1,
+        'cancelled' => 1,
+        'blocked_active' => 1,
+    ])->and($row['completion'])->toBe(['numerator' => 1, 'denominator' => 2, 'percentage' => 50.0])
+        ->and($row['required_progress'])->toBe(['numerator' => 1, 'denominator' => 2, 'percentage' => 50.0])
+        ->and($report['detail']['assignments']['data'])->toHaveCount(3)
+        ->and($report['detail']['assignments']['data'][0]['courses'])->toHaveCount(2)
+        ->and($report['detail']['assignments']['data'][0]['courses'][0])->toHaveKeys(['position', 'required', 'title', 'version_number', 'assignment_status'])
+        ->and($report['definitions']['optional_rows'])->toBe('excluded_from_required_progress');
 });
 
 test('catalogue edits and later publication never rewrite an immutable Path assignment snapshot', function () {
