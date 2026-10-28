@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseCompletionService;
+use App\Services\CourseRetirementService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -51,7 +52,7 @@ function courseCertificateFixture(): array
     $package->courses()->attach($course->id, ['created_by' => $platform->id, 'created_at' => now()]);
     $assignment = app(CourseAssignmentService::class)->create($admin, $learner->id, $course->id);
 
-    return compact('tenant', 'platform', 'admin', 'learner', 'course', 'version', 'item', 'assignment');
+    return compact('tenant', 'platform', 'admin', 'learner', 'package', 'course', 'version', 'item', 'assignment');
 }
 
 test('authoritative Course completion issues one immutable snapshot certificate and audit', function () {
@@ -77,6 +78,26 @@ test('authoritative Course completion issues one immutable snapshot certificate 
         ->and(AuditLog::where('action', 'course.certificate_issued')->where('subject_id', (string) $certificate->id)->count())->toBe(1)
         ->and($certificate->fresh()->learner_name_snapshot)->toBe('Learner Sertifikat')
         ->and($certificate->fresh()->course_title_snapshot)->toBe('Course Kesadaran Aman');
+});
+
+test('certificate issues once when an existing learner completes a retired Course', function () {
+    $fixture = courseCertificateFixture();
+    app(CourseRetirementService::class)->retire($fixture['platform'], $fixture['course'], 'Materi digantikan.');
+
+    $completion = app(CourseCompletionService::class);
+    $completion->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['item']->id);
+    $certificate = CourseCertificate::where('course_assignment_id', $fixture['assignment']->id)->firstOrFail();
+    $completion->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['item']->id);
+
+    expect($fixture['assignment']->fresh()->status->value)->toBe('completed')
+        ->and(CourseCertificate::where('course_assignment_id', $fixture['assignment']->id)->count())->toBe(1)
+        ->and(Str::isUuid($certificate->verification_code))->toBeTrue()
+        ->and($certificate->learner_id)->toBe($fixture['learner']->id)
+        ->and($certificate->course_id)->toBe($fixture['course']->id)
+        ->and($certificate->course_version_id)->toBe($fixture['version']->id)
+        ->and($fixture['course']->packages()->whereKey($fixture['package']->id)->exists())->toBeTrue()
+        ->and($fixture['version']->fresh()->exists)->toBeTrue()
+        ->and($fixture['item']->fresh()->articleContent->exists)->toBeTrue();
 });
 
 test('certificate database requires completed matching assignment and forbids mutation', function () {

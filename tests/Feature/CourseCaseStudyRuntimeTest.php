@@ -24,6 +24,7 @@ use App\Services\CourseCaseStudySubmissionService;
 use App\Services\CourseCompletionService;
 use App\Services\CourseDraftService;
 use App\Services\CourseLearnerReadModel;
+use App\Services\CourseRetirementService;
 use App\Services\CourseSequentialAccessService;
 use App\Support\Scoring\AwarenessScore;
 use Illuminate\Database\QueryException;
@@ -111,6 +112,25 @@ function caseRuntimeDecisions(array $fixture, string $first = 'best', string $se
         ['scene_id' => $fixture['sceneTwo']->id, 'selected_option_id' => $fixture['options'][$fixture['sceneTwo']->id][$second]->id],
     ];
 }
+
+test('existing learner can submit Course Case Study after retirement', function () {
+    $fixture = courseCaseRuntimeFixture();
+    app(CourseRetirementService::class)->retire($fixture['platform'], $fixture['course'], 'Case Study tetap tersedia bagi learner terdaftar.');
+
+    $response = $this->actingAs($fixture['learner'])->postJson(
+        route('user.courses.items.case-study.submit', [$fixture['assignment'], $fixture['item']->id]),
+        ['decisions' => caseRuntimeDecisions($fixture)],
+    )->assertOk()->json();
+
+    expect($response)->toHaveKeys(['score', 'state', 'submission_id'])
+        ->and($response['state'])->toBe('completed')
+        ->and(CourseCaseStudySubmission::where('course_assignment_id', $fixture['assignment']->id)->count())->toBe(1)
+        ->and(CourseCaseStudyDecision::whereHas('submission', fn ($query) => $query->where('course_assignment_id', $fixture['assignment']->id))->count())->toBe(2)
+        ->and(CourseItemCompletion::where('course_assignment_id', $fixture['assignment']->id)->count())->toBe(1)
+        ->and($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Completed)
+        ->and($fixture['content']->fresh()->exists)->toBeTrue()
+        ->and($fixture['course']->fresh()->retired_at)->not->toBeNull();
+});
 
 test('pre-submit learner HTTP projection allowlists content and keeps answer metadata secret', function () {
     $fixture = courseCaseRuntimeFixture();

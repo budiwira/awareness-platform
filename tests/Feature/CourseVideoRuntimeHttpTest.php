@@ -7,6 +7,8 @@ use App\Models\Course;
 use App\Models\CourseAssignment;
 use App\Models\CourseModule;
 use App\Models\CourseVersion;
+use App\Models\CourseVideoPlaybackSession;
+use App\Models\CourseVideoProgress;
 use App\Models\LearningItem;
 use App\Models\MediaAsset;
 use App\Models\Package;
@@ -18,6 +20,7 @@ use App\Models\User;
 use App\Models\VideoCaptionTrack;
 use App\Models\VideoContent;
 use App\Services\CourseAssignmentService;
+use App\Services\CourseRetirementService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
@@ -110,7 +113,7 @@ function videoRuntimeHttpFixture(bool $locked = false, string $sourceType = 'pri
         'assigned_by' => $admin->id, 'status' => CourseAssignmentStatus::Assigned, 'assigned_at' => now(),
     ]);
 
-    return compact('tenant', 'admin', 'learner', 'package', 'subscription', 'assignment', 'item', 'blocker', 'quizItem', 'videoAsset', 'posterAsset', 'captionAsset', 'unrelatedAsset', 'videoBytes');
+    return compact('tenant', 'platform', 'admin', 'learner', 'package', 'subscription', 'course', 'version', 'assignment', 'item', 'blocker', 'quizItem', 'videoAsset', 'posterAsset', 'captionAsset', 'unrelatedAsset', 'videoBytes');
 }
 
 test('private Video learner projection is allowlisted and exposes resumable progress without storage internals', function () {
@@ -123,9 +126,106 @@ test('private Video learner projection is allowlisted and exposes resumable prog
         ->where('runtime.requested_item.video.source_type', 'private')
         ->where('runtime.requested_item.video.duration_seconds', 100)
         ->where('runtime.requested_item.video.progress.coverage_percent', 0)
+        ->where('runtime.requested_item.video.resume_position_seconds', 0)
         ->where('runtime.requested_item.video.telemetry_enabled', true)
         ->where('runtime.requested_item.video.captions.0.language_code', 'id'));
     expect($response->getContent())->not->toContain('storage_key', 'storage_disk', 'sha256', $fixture['videoAsset']->storage_key);
+});
+
+test('Video resume deterministically uses the latest server receipt with rewind', function () {
+    $fixture = videoRuntimeHttpFixture();
+    $base = now()->subMinute();
+    foreach ([
+        ['id' => '10000000-0000-4000-8000-000000000001', 'position' => 80000, 'received' => $base->copy()->addSeconds(20)],
+        ['id' => '10000000-0000-4000-8000-000000000002', 'position' => 42000, 'received' => $base->copy()->addSeconds(30)],
+        ['id' => '10000000-0000-4000-8000-000000000003', 'position' => 44000, 'received' => $base->copy()->addSeconds(30)],
+    ] as $session) {
+        CourseVideoPlaybackSession::forceCreate([
+            'id' => $session['id'],
+            'tenant_id' => $fixture['tenant']->id,
+            'course_assignment_id' => $fixture['assignment']->id,
+            'learning_item_id' => $fixture['item']->id,
+            'last_position_ms' => $session['position'],
+            'last_server_received_at' => $session['received'],
+            'expires_at' => now()->addMinutes(5),
+        ]);
+    }
+
+    $this->actingAs($fixture['learner'])
+        ->get(route('user.courses.items.show', [$fixture['assignment'], $fixture['item']->id]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('runtime.requested_item.video.resume_position_seconds', 39));
+});
+
+test('Video resume returns zero near the start near the end and after completion', function (int $positionMs, bool $completed) {
+    $fixture = videoRuntimeHttpFixture();
+    CourseVideoPlaybackSession::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'course_assignment_id' => $fixture['assignment']->id,
+        'learning_item_id' => $fixture['item']->id,
+        'last_position_ms' => $positionMs,
+        'last_server_received_at' => now(),
+        'expires_at' => now()->addMinutes(5),
+    ]);
+    if ($completed) {
+        CourseVideoProgress::forceCreate([
+            'tenant_id' => $fixture['tenant']->id,
+            'course_assignment_id' => $fixture['assignment']->id,
+            'learning_item_id' => $fixture['item']->id,
+            'watched_ranges' => [[0, 90000]],
+            'covered_duration_ms' => 90000,
+            'completed_at' => now(),
+        ]);
+    }
+
+    $this->actingAs($fixture['learner'])
+        ->get(route('user.courses.items.show', [$fixture['assignment'], $fixture['item']->id]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('runtime.requested_item.video.resume_position_seconds', 0));
+})->with([
+    'near start' => [5000, false],
+    'near end' => [90000, false],
+    'completed Video' => [50000, true],
+]);
+
+test('fresh recurring assignment never inherits historical Video resume evidence', function () {
+    $fixture = videoRuntimeHttpFixture();
+    CourseVideoPlaybackSession::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'course_assignment_id' => $fixture['assignment']->id,
+        'learning_item_id' => $fixture['item']->id,
+        'last_position_ms' => 42000,
+        'last_server_received_at' => now(),
+        'expires_at' => now()->addMinutes(5),
+    ]);
+    $fixture['assignment']->forceFill([
+        'status' => CourseAssignmentStatus::InProgress,
+        'started_at' => now()->subHour(),
+    ])->save();
+    $fixture['assignment']->forceFill([
+        'status' => CourseAssignmentStatus::Completed,
+        'completed_at' => now(),
+    ])->save();
+    $fixture['package']->courses()->attach($fixture['course']->id, [
+        'created_by' => $fixture['platform']->id,
+        'created_at' => now(),
+    ]);
+    $fresh = app(CourseAssignmentService::class)->create(
+        $fixture['admin'],
+        $fixture['learner']->id,
+        $fixture['course']->id,
+    );
+
+    $this->actingAs($fixture['learner'])
+        ->get(route('user.courses.items.show', [$fresh, $fixture['item']->id]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('runtime.requested_item.video.resume_position_seconds', 0));
+
+    expect($fixture['assignment']->videoPlaybackSessions()->value('last_position_ms'))->toBe(42000)
+        ->and($fresh->videoPlaybackSessions()->count())->toBe(0);
 });
 
 test('Video session and event endpoints reject authority fields and accept only server-derived progress', function () {
@@ -192,6 +292,31 @@ test('private Video media supports authorized GET HEAD and byte ranges without e
         ->assertOk()->assertHeader('Content-Length', (string) strlen($fixture['videoBytes']));
     $this->withHeader('Range', 'bytes=999-1000')->get($url)
         ->assertStatus(416)->assertHeader('Content-Range', 'bytes */'.strlen($fixture['videoBytes']));
+});
+
+test('existing learner retains private Video access and playback after retirement', function () {
+    $fixture = videoRuntimeHttpFixture();
+    app(CourseRetirementService::class)->retire($fixture['platform'], $fixture['course'], 'Video tetap tersedia bagi learner terdaftar.');
+
+    $this->actingAs($fixture['learner'])
+        ->get(route('course-media.show', $fixture['videoAsset']))
+        ->assertOk();
+    $session = $this->postJson(route('user.courses.items.video.session', [$fixture['assignment'], $fixture['item']->id]))
+        ->assertCreated()
+        ->json('session_id');
+    $this->postJson(route('user.courses.items.video.events', [$fixture['assignment'], $fixture['item']->id]), [
+        'session_id' => $session,
+        'sequence' => 1,
+        'from_seconds' => 0,
+        'to_seconds' => 0,
+        'client_elapsed_ms' => 0,
+        'player_state' => 'playing',
+    ])->assertOk()->assertJsonPath('accepted', true);
+
+    expect($fixture['assignment']->fresh()->videoPlaybackSessions()->count())->toBe(1)
+        ->and($fixture['videoAsset']->fresh()->exists)->toBeTrue()
+        ->and($fixture['version']->fresh()->mediaAssets()->count())->toBe(4)
+        ->and($fixture['course']->fresh()->retired_at)->not->toBeNull();
 });
 
 test('poster and WebVTT require exact accessible Video ancestry while unrelated same-version media is denied', function () {

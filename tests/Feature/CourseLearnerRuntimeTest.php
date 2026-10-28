@@ -18,6 +18,7 @@ use App\Models\VideoContent;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseCompletionService;
 use App\Services\CourseLearnerReadModel;
+use App\Services\CourseRetirementService;
 use App\Services\CourseRuntimeMediaAccess;
 use App\Services\CourseSequentialAccessService;
 use Inertia\Testing\AssertableInertia;
@@ -135,6 +136,41 @@ test('sequential access derives required gates optional access and revisits from
     expect($complete['continue_item'])->toBeNull()
         ->and($complete['complete'])->toBeTrue()
         ->and($complete['items']->last()['accessible'])->toBeTrue();
+});
+
+test('retirement preserves an assigned learner Course runtime and completion', function () {
+    $fixture = learnerRuntimeFixture();
+    app(CourseRetirementService::class)->retire($fixture['platform'], $fixture['course'], 'Kurikulum lama.');
+
+    $this->actingAs($fixture['learner'])
+        ->get(route('user.courses.show', $fixture['assignment']))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('User/Courses/Show'));
+    $this->actingAs($fixture['admin'])
+        ->get(route('tenant.course-assignments.show', $fixture['assignment']))
+        ->assertOk();
+
+    $continue = app(CourseSequentialAccessService::class)->state($fixture['assignment']->fresh());
+    expect($continue['continue_item']->id)->toBe($fixture['items']['required_one']->id);
+    $this->actingAs($fixture['learner'])
+        ->get(route('user.courses.items.show', [$fixture['assignment'], $fixture['items']['required_one']->id]))
+        ->assertOk();
+
+    $completion = app(CourseCompletionService::class);
+    $completion->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['items']['required_one']->id);
+    expect(app(CourseSequentialAccessService::class)->state($fixture['assignment']->fresh())['continue_item']->id)
+        ->toBe($fixture['items']['required_two']->id);
+    $completion->completeArticle($fixture['learner'], $fixture['assignment']->fresh(), $fixture['items']['required_two']->id);
+
+    expect($fixture['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::Completed)
+        ->and($fixture['course']->fresh()->retired_at)->not->toBeNull()
+        ->and($fixture['version']->fresh()->exists)->toBeTrue()
+        ->and($fixture['module']->fresh()->exists)->toBeTrue()
+        ->and(ArticleContent::whereIn('learning_item_id', [
+            $fixture['items']['required_one']->id,
+            $fixture['items']['required_two']->id,
+        ])->count())->toBe(2);
 });
 
 test('learner projection is allowlisted sanitised and excludes authoring and storage fields', function () {

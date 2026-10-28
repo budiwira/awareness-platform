@@ -154,7 +154,8 @@ test('Platform Admin completes Article Video Quiz and Preview completion with ze
 
     $videoView = $this->postJson(route('platform.courses.preview.view', $base), ['preview_state' => $token, 'item_id' => $fixture['video']->id])->assertOk();
     $token = $videoView->json('preview_state');
-    expect($videoView->json('runtime.requested_item.video.media_url'))->toContain('/course-media/'.$fixture['videoAsset']->id);
+    expect($videoView->json('runtime.requested_item.video.media_url'))->toContain('/course-media/'.$fixture['videoAsset']->id)
+        ->and($videoView->json('runtime.requested_item.video'))->not->toHaveKey('resume_position_seconds');
     $session = $this->postJson(route('platform.courses.preview.video.session', [...$base, $fixture['video']->id]), ['preview_state' => $token])->assertCreated();
     $token = $session->json('preview_state');
     $eventRoute = route('platform.courses.preview.video.events', [...$base, $fixture['video']->id]);
