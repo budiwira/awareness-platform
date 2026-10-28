@@ -199,7 +199,7 @@ test('course performance preserves recurring pinned and retired historical evide
         ])
         ->and($drilldown['course'])->toBe(['id' => $fixture['course']->id, 'title' => 'Kesadaran Phishing'])
         ->and($drilldown['assignments']['total'])->toBe(2)
-        ->and($drilldown['assignments']['data'][0]['version'])->toBe('Kesadaran Phishing Â· v1');
+        ->and($drilldown['assignments']['data'][0]['version'])->toBe('Kesadaran Phishing · v1');
 });
 
 test('Course drilldown keeps operational rows paginated', function () {
@@ -225,4 +225,50 @@ test('Course drilldown keeps operational rows paginated', function () {
         ->and($drilldown['assignments']['per_page'])->toBe(15)
         ->and($drilldown['assignments']['last_page'])->toBe(2)
         ->and($drilldown['assignments']['data'])->toHaveCount(15);
+});
+
+test('Course report endpoint validates range and denies learner and platform roles', function () {
+    $fixture = courseReportingOverviewFixture();
+
+    $this->actingAs($fixture['admin'])
+        ->get(route('tenant.reports', ['from' => '2026-02-01', 'to' => '2026-01-01']))
+        ->assertSessionHasErrors('from');
+
+    $this->actingAs($fixture['admin'])
+        ->get(route('tenant.reports', ['from' => '2024-01-01', 'to' => '2026-01-01']))
+        ->assertSessionHasErrors('to');
+
+    $this->actingAs($fixture['learners'][0])->get(route('tenant.reports'))->assertForbidden();
+    $this->actingAs($fixture['platform'])->get(route('tenant.reports'))->assertForbidden();
+});
+
+test('Course report rejects a foreign tenant Course filter without leaking data', function () {
+    $fixture = courseReportingOverviewFixture();
+    $foreignAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $fixture['foreignTenant']->id]);
+    $foreignLearner = User::factory()->create(['tenant_id' => $fixture['foreignTenant']->id]);
+    $foreignCourse = Course::forceCreate(['code' => 'foreign-report-'.uniqid(), 'created_by' => $fixture['platform']->id]);
+    $foreignVersion = CourseVersion::forceCreate([
+        'course_id' => $foreignCourse->id,
+        'version_number' => 1,
+        'state' => 'published',
+        'title' => 'Foreign Course',
+        'learning_objectives' => [],
+        'created_by' => $fixture['platform']->id,
+        'published_by' => $fixture['platform']->id,
+        'published_at' => now(),
+    ]);
+    $foreignCourse->forceFill(['current_published_version_id' => $foreignVersion->id])->save();
+    CourseAssignment::forceCreate([
+        'tenant_id' => $fixture['foreignTenant']->id,
+        'learner_id' => $foreignLearner->id,
+        'course_id' => $foreignCourse->id,
+        'course_version_id' => $foreignVersion->id,
+        'assigned_by' => $foreignAdmin->id,
+        'status' => 'assigned',
+        'assigned_at' => now(),
+    ]);
+
+    $this->actingAs($fixture['admin'])
+        ->get(route('tenant.reports', ['course' => $foreignCourse->id]))
+        ->assertNotFound();
 });

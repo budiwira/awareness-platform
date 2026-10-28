@@ -167,7 +167,7 @@ final class CoursePerformanceReadModel
                 'id' => (int) $values['id'],
                 'learner' => (string) $values['learner_name'],
                 'email' => (string) $values['email'],
-                'version' => sprintf('%s Â· v%d', $values['version_title'], $values['version_number']),
+                'version' => sprintf('%s · v%d', $values['version_title'], $values['version_number']),
                 'assigned_at' => (string) $values['assigned_at'],
                 'started_at' => isset($values['started_at']) ? (string) $values['started_at'] : null,
                 'completed_at' => isset($values['completed_at']) ? (string) $values['completed_at'] : null,

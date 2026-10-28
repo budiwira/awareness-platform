@@ -127,6 +127,7 @@ const menus = computed(() => {
             ]},
             { section: 'Content', collapsible: true, icon: 'content', items: [
                 { label: 'Courses', route: 'platform.courses.index', icon: 'courses' },
+                { label: 'Learning Paths', route: 'platform.learning-paths.index', icon: 'paths' },
                 { label: 'CTF', route: 'platform.ctf.index', icon: 'ctf' },
                 { label: 'Tabletop Scenarios', route: 'platform.ttx.scenarios.index', icon: 'tabletop' },
             ]},
@@ -138,6 +139,7 @@ const menus = computed(() => {
             { section: 'Organisasi', items: [
                 { label: 'Dashboard', route: 'tenant.dashboard' },
                 { label: 'Pengguna', route: 'tenant.users.index' },
+                { label: 'Organisasi', route: 'tenant.organization.index' },
                 { label: 'Penugasan Course', route: 'tenant.course-assignments.index' },
                 { label: 'Course Perlu Perhatian', route: 'tenant.course-assignments.needs-attention' },
             ]},

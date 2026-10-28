@@ -18,7 +18,7 @@ const props = defineProps({ course: Object, curriculum: Object, readiness: { typ
 const toast = useToast();
 const cloneData = (value) => JSON.parse(JSON.stringify(value ?? []));
 const modules = ref(cloneData(props.curriculum.modules));
-const editable = computed(() => Boolean(props.course.draft));
+const editable = computed(() => Boolean(props.course.draft) && !props.course.retired_at);
 const itemCount = computed(() => modules.value.reduce((total, module) => total + module.items.length, 0));
 const moduleOpen = ref(false);
 const moduleEditing = ref(null);
@@ -94,7 +94,7 @@ const summary = (item) => {
     <Head title="Curriculum Course" />
     <AppLayout title="Course Builder">
         <CourseBuilderShell :course="course" active="curriculum">
-            <BaseAlert v-if="!editable" variant="info" title="Published curriculum is immutable">Kurikulum Published v{{ course.published?.version_number }} ditampilkan read-only. Buat draft dari Overview untuk mengedit.</BaseAlert>
+            <BaseAlert v-if="!editable && !course.retired_at" variant="info" title="Published curriculum is immutable">Kurikulum Published v{{ course.published?.version_number }} ditampilkan read-only. Buat draft dari Overview untuk mengedit.</BaseAlert>
             <BaseAlert v-if="reorderError" variant="danger">{{ reorderError }}</BaseAlert>
             <section class="card flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7" aria-labelledby="curriculum-heading"><div><h2 id="curriculum-heading" class="font-display text-2xl t-ink">Course Curriculum</h2><p class="mt-1 text-sm t-muted">{{ modules.length }} modul · {{ itemCount }} Learning Item</p></div><BaseButton v-if="editable" class="w-full sm:w-auto" @click="openModule()">Add Module</BaseButton></section>
             <div v-if="modules.length" class="space-y-5">

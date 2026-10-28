@@ -436,3 +436,38 @@ test('topic reporting keeps recurring pinned and retired cycles while excluding 
         ->and($phishing['assignment_cycles'])->toBe(4)
         ->and($version->id)->not->toBe($course->fresh()->current_published_version_id);
 });
+
+test('Tenant Admin receives the integrated F2 report payload through the runtime route', function () {
+    $fixture = courseProgramReportFixture();
+    $response = $this->actingAs($fixture['admin'])->get(route('tenant.reports', [
+        'from' => $fixture['serverNow']->subDay()->toDateString(),
+        'to' => $fixture['serverNow']->addDay()->toDateString(),
+        'view' => 'organization',
+        'program' => $fixture['programId'],
+        'organization_mode' => 'historical',
+        'unit' => $fixture['financeId'],
+        'topic' => 'security-basics',
+    ]));
+
+    $response->assertOk()->assertInertia(fn ($page) => $page
+        ->component('Tenant/Reports/Index')
+        ->where('report.filters.view', 'organization')
+        ->where('report.program_performance.programs.data.0.expected_cells', 6)
+        ->where('report.organizational_units.units.data.0.unit_name_snapshot', 'Finance')
+        ->where('report.topic_performance.topics.data.0.code', 'security-basics')
+        ->has('report.topic_performance.detail.assignments.data', 3)
+    );
+});
+
+test('F2 report route rejects wrong role invalid filters and foreign identifiers', function () {
+    $fixture = courseProgramReportFixture();
+    $learner = $fixture['learners'][0];
+
+    $this->actingAs($learner)->get(route('tenant.reports'))->assertForbidden();
+    $this->actingAs($fixture['admin'])->get(route('tenant.reports', ['organization_mode' => 'blended']))
+        ->assertSessionHasErrors('organization_mode');
+    $this->actingAs($fixture['admin'])->get(route('tenant.reports', ['program' => 999999]))
+        ->assertNotFound();
+    $this->actingAs($fixture['admin'])->get(route('tenant.reports', ['topic' => 'FOREIGN']))
+        ->assertSessionHasErrors('topic');
+});

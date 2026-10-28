@@ -55,7 +55,7 @@ function createDraft(course) { router.post(route('platform.courses.draft.store',
         <main class="fade-in space-y-6">
             <header class="card flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
                 <div><p class="text-sm font-semibold uppercase tracking-wide t-muted">Content</p><h2 class="font-display mt-2 text-3xl t-ink">Courses</h2><p class="mt-2 max-w-2xl text-sm t-muted">Bangun kurikulum terstruktur dan terbitkan versi yang siap digunakan organisasi.</p></div>
-                <BaseButton class="w-full sm:w-auto" @click="createOpen = true">Create Course</BaseButton>
+                <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row"><Link :href="route('platform.course-taxonomy.index')" class="btn btn-secondary w-full sm:w-auto">Kelola Taxonomy</Link><BaseButton class="w-full sm:w-auto" @click="createOpen = true">Create Course</BaseButton></div>
             </header>
             <form class="card grid gap-4 p-4 md:grid-cols-[1fr_220px_auto] md:items-end" @submit.prevent="visit()">
                 <BaseInput id="course-search" v-model="search" label="Cari Course" placeholder="Judul atau kode Course" />

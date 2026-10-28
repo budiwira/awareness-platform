@@ -63,7 +63,7 @@ const assign = () => {
                     <h1 class="font-display mt-2 text-2xl font-semibold t-ink">Penugasan Course</h1>
                     <p class="mt-3 max-w-2xl text-sm leading-6 t-muted">Kelola Course terbit yang diberikan kepada learner tanpa mencampurnya dengan penugasan Training legacy.</p>
                 </div>
-                <button type="button" class="btn btn-primary min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" @click="openAssign">Tugaskan Course</button>
+                <div class="flex flex-col gap-2 sm:flex-row"><Link :href="route('tenant.learning-path-assignments.index')" class="btn btn-secondary min-h-[44px] justify-center focus-visible:outline-none focus-visible:ring-2">Kelola Learning Path</Link><button type="button" class="btn btn-primary min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2" @click="openAssign">Tugaskan Course</button></div>
             </div>
         </section>
 

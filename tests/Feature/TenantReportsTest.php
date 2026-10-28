@@ -14,7 +14,7 @@ beforeEach(function () {
     DB::statement("SELECT set_config('app.role', 'super_admin', false)");
 });
 
-test('tenant reports index shows summary and user list', function () {
+test('tenant reports index shows Course V2 reporting payload', function () {
     $proPlan = Package::firstOrCreate(['slug' => 'pro'], [
         'name' => 'Pro',
         'price_monthly' => 1500,
@@ -59,11 +59,21 @@ test('tenant reports index shows summary and user list', function () {
     $response->assertOk();
     $response->assertInertia(fn ($page) => $page
         ->component('Tenant/Reports/Index')
-        ->has('summary')
-        ->has('trend')
-        ->has('risk_tiers')
-        ->has('users')
-        ->where('can_export', true) // Pro Package default
+        ->has('report.as_of')
+        ->has('report.date_range')
+        ->has('report.overview')
+        ->has('report.trend')
+        ->has('report.course_performance')
+        ->has('report.drilldown')
+        ->has('report.program_performance')
+        ->has('report.organizational_units')
+        ->has('report.topic_performance')
+        ->has('report.path_performance')
+        ->has('report.remediation_performance')
+        ->has('report.needs_attention_report')
+        ->missing('summary')
+        ->missing('risk_tiers')
+        ->missing('users')
     );
 });
 
@@ -93,8 +103,8 @@ test('tenant reports CSV export works for Pro Package', function () {
 
     $response->assertOk();
     $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
-    expect($response->getContent())->toContain('user_name,email,awareness_score');
-    expect($response->getContent())->toContain('Test User,test@example.com');
+    expect($response->getContent())->toContain('Learner,Email,Course');
+    expect($response->getContent())->not->toContain('Test User,test@example.com');
 });
 
 test('tenant reports CSV export shows locked page for Starter Package', function () {
@@ -157,7 +167,7 @@ test('tenant admin can view user detail from own tenant', function () {
     );
 });
 
-test('tenant reports include phishing data in user list', function () {
+test('tenant Course reports do not mix legacy phishing risk semantics', function () {
     $tenant = Tenant::factory()->create();
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $user = User::factory()->create(['tenant_id' => $tenant->id]);
@@ -186,7 +196,9 @@ test('tenant reports include phishing data in user list', function () {
     $response->assertOk();
     $response->assertInertia(fn ($page) => $page
         ->component('Tenant/Reports/Index')
-        ->has('users')
+        ->has('report.overview')
+        ->missing('risk_tiers')
+        ->missing('users')
     );
 });
 
@@ -219,5 +231,5 @@ test('CSV export does not include sensitive fields', function () {
 
     $csv = $response->getContent();
     expect($csv)->not->toContain('secret123');
-    expect($csv)->toContain('user_name,email,awareness_score');
+    expect($csv)->toContain('Learner,Email,Course');
 });

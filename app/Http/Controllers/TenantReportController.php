@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Tenant\CourseReportExportRequest;
+use App\Http\Requests\Tenant\CourseReportRequest;
 use App\Models\User;
 use App\Services\ExpiredTrialAccess;
+use App\Services\Reporting\Course\CourseReportingReadModel;
+use App\Services\Reporting\Course\SecureCsvExporter;
 use App\Services\Reporting\TenantReportService;
 use App\Services\TenantEntitlement;
+use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -13,30 +18,21 @@ class TenantReportController extends Controller
 {
     public function __construct(
         private TenantReportService $reportService,
-        private TenantEntitlement $entitlement
+        private TenantEntitlement $entitlement,
+        private CourseReportingReadModel $courseReporting,
+        private SecureCsvExporter $csvExporter,
     ) {}
 
-    public function index(Request $request)
+    public function index(CourseReportRequest $request)
     {
         $tenant = $request->user()->tenant;
 
-        $summary = $this->reportService->getExecutiveSummary($tenant->id);
-        $trend = $this->reportService->getTrendData($tenant->id);
-        $riskTiers = $this->reportService->getRiskTierBreakdown($tenant->id);
-        $users = $this->reportService->getUserRiskList($tenant->id);
-
-        $canExport = $this->entitlement->hasFeature($tenant, 'reports_export');
-
         return Inertia::render('Tenant/Reports/Index', [
-            'summary' => $summary,
-            'trend' => $trend,
-            'risk_tiers' => $riskTiers,
-            'users' => $users,
-            'can_export' => $canExport,
+            'report' => $this->courseReporting->forTenant($tenant->id, $request->reportFilters()),
         ]);
     }
 
-    public function export(Request $request)
+    public function export(CourseReportExportRequest $request)
     {
         $tenant = $request->user()->tenant;
 
@@ -53,17 +49,21 @@ class TenantReportController extends Controller
             ]);
         }
 
-        $csv = $this->reportService->exportCsv($tenant->id);
-
-        $filename = sprintf(
-            'awareness-report-%s-%s.csv',
-            $tenant->slug,
-            now()->format('Y-m-d')
+        $export = $this->csvExporter->export(
+            $tenant->id,
+            $request->reportType(),
+            $request->reportFilters(),
         );
+        Audit::logAs($request->user(), 'course.reporting_csv_exported', null, [
+            'report_type' => $request->reportType(),
+            'filters' => $export['normalized_filters'],
+            'row_count' => $export['row_count'],
+        ]);
 
-        return response($csv)
-            ->header('Content-Type', 'text/csv')
-            ->header('Content-Disposition', "attachment; filename=\"{$filename}\"");
+        return response($export['content'])
+            ->header('Content-Type', 'text/csv; charset=UTF-8')
+            ->header('Content-Disposition', 'attachment; filename="'.$export['filename'].'"')
+            ->header('X-Content-Type-Options', 'nosniff');
     }
 
     public function showUser(Request $request, User $user)

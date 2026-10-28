@@ -4,7 +4,6 @@ namespace App\Services\Reporting\Course;
 
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\Route;
 
 final class RemediationPerformanceReadModel
 {
@@ -120,9 +119,7 @@ final class RemediationPerformanceReadModel
                 'assignment_status' => (string) $row->target_assignment_status,
                 'blocked' => (string) $row->status === 'active' && (string) $row->target_assignment_status === 'cancelled',
             ],
-            'detail_url' => Route::has('tenant.targeted-remediations.show')
-                ? route('tenant.targeted-remediations.show', $row->id)
-                : null,
+            'detail_url' => route('tenant.targeted-remediations.show', $row->id),
         ])->all();
 
         /** @var array<string, mixed> $page */

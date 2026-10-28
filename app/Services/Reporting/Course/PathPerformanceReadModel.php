@@ -4,7 +4,6 @@ namespace App\Services\Reporting\Course;
 
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class PathPerformanceReadModel
@@ -143,9 +142,7 @@ final class PathPerformanceReadModel
                 'cancelled_at' => $row->cancelled_at === null ? null : (string) $row->cancelled_at,
                 'required_progress' => $this->metric($requiredCompleted, $requiredTotal),
                 'blocked' => (int) $row->blocked_required > 0,
-                'detail_url' => Route::has('tenant.learning-path-assignments.show')
-                    ? route('tenant.learning-path-assignments.show', $row->id)
-                    : null,
+                'detail_url' => route('tenant.learning-path-assignments.show', $row->id),
                 'courses' => collect($courses->get($row->id, collect()))->map(fn (object $course): array => [
                     'position' => (int) $course->position,
                     'required' => (bool) $course->is_required,

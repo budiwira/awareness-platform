@@ -52,7 +52,8 @@ test('tenant admin can export csv report', function () {
     $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
 
     $content = $response->getContent();
-    expect($content)->toContain('Budi Export');
+    expect($content)->toContain('Learner,Email,Course')
+        ->not->toContain('Budi Export');
 });
 
 test('regular user cannot export report', function () {
@@ -80,7 +81,9 @@ test('tenant admin reports only include own tenant data', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Tenant/Reports/Index')
-            ->has('summary')
-            ->has('users')
+            ->has('report.overview')
+            ->has('report.course_performance')
+            ->missing('summary')
+            ->missing('users')
         );
 });
