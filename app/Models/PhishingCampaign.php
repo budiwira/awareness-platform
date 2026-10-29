@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $body_template
  * @property string $status
  * @property int $created_by
+ * @property int|null $remediation_course_id
  * @property array|null $email_snapshot
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -37,6 +38,7 @@ class PhishingCampaign extends Model
         'body_template',
         'status',
         'created_by',
+        'remediation_course_id',
         'email_snapshot',
     ];
 
@@ -57,5 +59,10 @@ class PhishingCampaign extends Model
     public function targets(): HasMany
     {
         return $this->hasMany(PhishingTarget::class, 'campaign_id');
+    }
+
+    public function remediationCourse(): BelongsTo
+    {
+        return $this->belongsTo(Course::class, 'remediation_course_id');
     }
 }

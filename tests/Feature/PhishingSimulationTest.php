@@ -1,6 +1,8 @@
 <?php
 
 use App\Mail\PhishingSimMail;
+use App\Models\Course;
+use App\Models\CourseVersion;
 use App\Models\Package;
 use App\Models\PhishingCampaign;
 use App\Models\PhishingTarget;
@@ -14,6 +16,20 @@ beforeEach(function () {
     DB::statement("SELECT set_config('app.role', 'super_admin', false)");
     Mail::fake();
 });
+
+function simulationRemediationCourse(Package $package): Course
+{
+    $platform = User::factory()->superAdmin()->create();
+    $course = Course::forceCreate(['code' => 'phishing-simulation-'.uniqid(), 'created_by' => $platform->id]);
+    $version = CourseVersion::forceCreate([
+        'course_id' => $course->id, 'version_number' => 1, 'state' => 'published', 'title' => 'Course Phishing',
+        'learning_objectives' => [], 'created_by' => $platform->id, 'published_by' => $platform->id, 'published_at' => now(),
+    ]);
+    $course->forceFill(['current_published_version_id' => $version->id])->save();
+    $package->courses()->attach($course->id, ['created_by' => $platform->id, 'created_at' => now()]);
+
+    return $course;
+}
 
 test('tenant without phishing feature gets 403 on index', function () {
     $tenant = Tenant::factory()->create();
@@ -97,12 +113,14 @@ test('admin can create campaign with targets', function () {
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $user1 = User::factory()->create(['tenant_id' => $tenant->id]);
     $user2 = User::factory()->create(['tenant_id' => $tenant->id]);
+    $course = simulationRemediationCourse($pro);
 
     $response = $this->actingAs($admin)->post(route('tenant.phishing.store'), [
         'title' => 'Test Campaign',
         'sender_name' => 'IT Support',
         'subject' => 'Urgent: Verify Account',
         'body_template' => 'Click here: {{link}}',
+        'remediation_course_id' => $course->id,
         'target_user_ids' => [$user1->id, $user2->id],
     ]);
 
@@ -112,12 +130,43 @@ test('admin can create campaign with targets', function () {
     expect($campaign)->not->toBeNull();
     expect($campaign->tenant_id)->toBe($tenant->id);
     expect($campaign->status)->toBe('draft');
+    expect($campaign->remediation_course_id)->toBe($course->id);
     expect($campaign->targets)->toHaveCount(2);
 
     $tokens = $campaign->targets->pluck('token');
     expect($tokens->unique())->toHaveCount(2);
     expect($tokens->first())->toHaveLength(64);
 });
+
+test('campaign creation rejects foreign learner and unentitled remediation Course', function (string $attack) {
+    $tenant = Tenant::factory()->create();
+    $foreignTenant = Tenant::factory()->create();
+    $package = Package::create([
+        'name' => 'Phishing Isolated '.uniqid(), 'slug' => 'phishing-isolated-'.uniqid(), 'price_monthly' => 100,
+        'max_users' => 100, 'features' => ['phishing'], 'includes_all_modules' => false, 'is_active' => true,
+    ]);
+    Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $package->id, 'status' => 'active', 'started_at' => now()]);
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $foreignLearner = User::factory()->create(['tenant_id' => $foreignTenant->id]);
+    $entitledCourse = simulationRemediationCourse($package);
+    $unentitledPackage = Package::create([
+        'name' => 'Foreign Course '.uniqid(), 'slug' => 'foreign-course-'.uniqid(), 'price_monthly' => 100,
+        'max_users' => 100, 'features' => ['training'], 'includes_all_modules' => false, 'is_active' => true,
+    ]);
+    $unentitledCourse = simulationRemediationCourse($unentitledPackage);
+
+    $payload = [
+        'title' => 'Crafted Campaign', 'sender_name' => 'IT', 'subject' => 'Test', 'body_template' => '{{link}}',
+        'target_user_ids' => [$attack === 'foreign learner' ? $foreignLearner->id : $learner->id],
+        'remediation_course_id' => $attack === 'unentitled course' ? $unentitledCourse->id : $entitledCourse->id,
+        'remediation_course_version_id' => 999999,
+    ];
+
+    $response = $this->actingAs($admin)->post(route('tenant.phishing.store'), $payload);
+    $response->assertSessionHasErrors($attack === 'foreign learner' ? 'target_user_ids.0' : 'remediation_course_id');
+    expect(PhishingCampaign::query()->where('tenant_id', $tenant->id)->count())->toBe(0);
+})->with(['foreign learner', 'unentitled course']);
 
 test('campaign enforces RLS tenant isolation', function () {
     $tenant1 = Tenant::factory()->create();
@@ -191,6 +240,7 @@ test('send campaign creates email snapshot and sends mail', function () {
 
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $user = User::factory()->create(['tenant_id' => $tenant->id]);
+    $course = simulationRemediationCourse($pro);
 
     DB::statement("SELECT set_config('app.role', 'super_admin', false)");
     $campaign = PhishingCampaign::create([
@@ -201,6 +251,7 @@ test('send campaign creates email snapshot and sends mail', function () {
         'body_template' => 'Please verify: {{link}}',
         'status' => 'draft',
         'created_by' => $admin->id,
+        'remediation_course_id' => $course->id,
     ]);
 
     PhishingTarget::create([

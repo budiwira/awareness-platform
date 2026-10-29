@@ -91,6 +91,7 @@ const formatDate = (iso) => {
 
       <div class="card p-6 space-y-4">
         <h2 class="text-lg font-semibold t-ink">Preview Email</h2>
+        <p class="text-sm t-muted">Course remediasi: <span class="font-medium t-ink">{{ campaign.remediation_course ?? 'Belum dikonfigurasi' }}</span></p>
         <div class="space-y-3 p-4 rounded-lg bg-surface-elevated">
           <div class="text-sm">
             <span class="t-muted">Dari:</span> 

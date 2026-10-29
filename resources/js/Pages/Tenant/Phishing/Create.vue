@@ -5,10 +5,12 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import BaseButton from '@/Components/BaseButton.vue';
 import BaseInput from '@/Components/BaseInput.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
+import BaseSelect from '@/Components/BaseSelect.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 
 const props = defineProps({
   users: Array,
+  remediation_courses: Array,
 });
 
 const form = useForm({
@@ -16,6 +18,7 @@ const form = useForm({
   sender_name: '',
   subject: '',
   body_template: '',
+  remediation_course_id: '',
   target_user_ids: [],
 });
 
@@ -44,6 +47,11 @@ const submit = () => {
         <BaseInput v-model="form.sender_name" label="Nama Pengirim" placeholder="Contoh: IT Support" required :error="form.errors.sender_name" :disabled="form.processing" />
         <BaseInput v-model="form.subject" label="Subjek Email" placeholder="Contoh: URGENT: Verifikasi Akun Anda" required :error="form.errors.subject" :disabled="form.processing" />
         <BaseTextarea v-model="form.body_template" label="Isi Email" :rows="8" placeholder="Tulis isi simulasi dan sertakan {{link}}" hint="Gunakan {{link}} sebagai placeholder untuk tautan phishing." required :error="form.errors.body_template" :disabled="form.processing" />
+        <BaseSelect v-model="form.remediation_course_id" label="Course remediasi" required :error="form.errors.remediation_course_id" :disabled="form.processing">
+          <option value="" disabled>Pilih Course untuk learner yang mengklik</option>
+          <option v-for="course in remediation_courses" :key="course.id" :value="course.id">{{ course.title }} — v{{ course.version_number }}</option>
+        </BaseSelect>
+        <p v-if="remediation_courses.length === 0" class="text-sm t-muted" role="status">Belum ada Course terbit yang termasuk dalam Package organisasi.</p>
       </div>
 
       <div class="card p-6 space-y-4">
@@ -89,7 +97,7 @@ const submit = () => {
       </div>
 
       <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
-        <BaseButton type="submit" :loading="form.processing" :disabled="form.target_user_ids.length === 0">{{ form.processing ? 'Menyimpan...' : 'Simpan sebagai Draft' }}</BaseButton>
+        <BaseButton type="submit" :loading="form.processing" :disabled="form.target_user_ids.length === 0 || !form.remediation_course_id">{{ form.processing ? 'Menyimpan...' : 'Simpan sebagai Draft' }}</BaseButton>
         <Link :href="route('tenant.phishing.index')" class="btn btn-ghost" :aria-disabled="form.processing" @click="form.processing && $event.preventDefault()">Batal</Link>
       </div>
     </form>
