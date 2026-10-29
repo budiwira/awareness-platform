@@ -116,6 +116,7 @@ class PublicLandingTest extends TestCase
         $this->assertStringNotContainsString('class="socials"', $landing);
         $this->assertStringContainsString('Platform Admin, Tenant Admin, and Learner', $landing);
         $this->assertStringContainsString('PostgreSQL Row-Level Security', $landing);
+        $this->assertStringContainsString('<header class="section-heading centered"><span class="section-kicker">Process</span><h2>How It Works</h2><p>Build awareness and readiness in four clear steps.</p></header><ol class="process-grid">', $landing);
 
         $this->assertStringContainsString('background:var(--danger-bg)', $teaching);
         $this->assertStringContainsString('color:var(--ok)', $teaching);

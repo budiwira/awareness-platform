@@ -117,7 +117,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
             </section>
 
             <section id="how-it-works" class="process section-anchor">
-                <div class="shell"><header class="section-heading"><span class="section-kicker">Process</span><h2>How It Works</h2><p>Build awareness and readiness in four clear steps.</p></header><ol class="process-grid"><li v-for="(step, index) in steps" :key="step[0]"><span class="step-line" aria-hidden="true"></span><strong>{{ String(index + 1).padStart(2, '0') }}</strong><h3>{{ step[0] }}</h3><p>{{ step[1] }}</p></li></ol></div>
+                <div class="shell"><header class="section-heading centered"><span class="section-kicker">Process</span><h2>How It Works</h2><p>Build awareness and readiness in four clear steps.</p></header><ol class="process-grid"><li v-for="(step, index) in steps" :key="step[0]"><span class="step-line" aria-hidden="true"></span><strong>{{ String(index + 1).padStart(2, '0') }}</strong><h3>{{ step[0] }}</h3><p>{{ step[1] }}</p></li></ol></div>
             </section>
 
             <section id="security" class="security section-anchor">

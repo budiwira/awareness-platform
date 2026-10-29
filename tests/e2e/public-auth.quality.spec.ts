@@ -10,6 +10,30 @@ const viewports = [
 
 const screenshotDir = 'test-results/public-auth-qa';
 const waitForEntrance = async (page: Page) => expect(page.locator('.fade-in')).toHaveCSS('opacity', '1');
+const expectCenteredProcessHeading = async (page: Page, expectedColumns: number) => {
+  const section = page.locator('#how-it-works');
+  const heading = section.locator('.section-heading');
+  const shellBox = await section.locator('.shell').boundingBox();
+
+  await expect(heading).toHaveClass(/\bcentered\b/);
+  await expect(heading).toHaveCSS('text-align', 'center');
+  expect(shellBox).not.toBeNull();
+
+  for (const element of [
+    heading.locator('.section-kicker'),
+    heading.getByRole('heading', { level: 2, name: 'How It Works' }),
+    heading.getByText('Build awareness and readiness in four clear steps.'),
+  ]) {
+    const box = await element.boundingBox();
+    expect(box).not.toBeNull();
+    expect(Math.abs((box!.x + box!.width / 2) - (shellBox!.x + shellBox!.width / 2))).toBeLessThanOrEqual(1);
+  }
+
+  const columns = await section.locator('.process-grid').evaluate(element =>
+    getComputedStyle(element).gridTemplateColumns.split(' ').filter(Boolean).length,
+  );
+  expect(columns).toBe(expectedColumns);
+};
 const login = async (page: Page) => {
   await page.goto('/login');
   await page.getByLabel('Work Email').fill('admin@e2e.local');
@@ -39,6 +63,7 @@ for (const viewport of viewports) {
     await expect(page.getByRole('link', { name: 'Get Started' }).first()).toHaveAttribute('href', '/login?view=signup');
     await expect(page.locator('body')).toHaveCSS('overflow-x', 'visible');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await expectCenteredProcessHeading(page, viewport.width === 1440 ? 4 : viewport.width === 768 ? 2 : 1);
     await page.screenshot({ path: `${screenshotDir}/landing-${viewport.name}-${viewport.width}.png`, fullPage: true });
 
     await page.goto('/login');
