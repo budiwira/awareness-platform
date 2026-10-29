@@ -105,6 +105,17 @@ test('public navigation, theme, keyboard focus, and signup validation work', asy
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
 
+  const navShell = await page.locator('.nav-shell').boundingBox();
+  const desktopNav = await page.locator('.desktop-nav').boundingBox();
+  const themeControl = await page.getByRole('button', { name: /Switch to dark theme/ }).boundingBox();
+  const signIn = await page.getByRole('link', { name: 'Sign In', exact: true }).first().boundingBox();
+  expect(navShell).not.toBeNull();
+  expect(desktopNav).not.toBeNull();
+  expect(themeControl).not.toBeNull();
+  expect(signIn).not.toBeNull();
+  expect(Math.abs((desktopNav!.x + desktopNav!.width / 2) - (navShell!.x + navShell!.width / 2))).toBeLessThanOrEqual(1);
+  expect(themeControl!.x + themeControl!.width).toBeLessThanOrEqual(signIn!.x);
+
   for (const [name, id] of [['Features', 'features'], ['How it works', 'how-it-works'], ['Security', 'security'], ['Plans', 'plans']] as const) {
     await page.getByRole('link', { name, exact: true }).first().click();
     await expect(page.locator(`#${id}`)).toBeInViewport();
