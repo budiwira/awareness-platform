@@ -109,9 +109,16 @@ test('TrainingModule RLS filters tenant and learner listings even with cached fo
     $this->actingAs($admin)->get(route('tenant.assignments.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->missing('modules')
-            ->has('assignments', 2)
-            ->where('assignments', fn ($assignments) => collect($assignments)->pluck('training_module_id')->sort()->values()->all()
-                === collect([$this->own->id, $this->global->id])->sort()->values()->all()));
+            ->has('assignments', 3)
+            ->where('assignments', function ($assignments): bool {
+                $rows = collect($assignments);
+                $foreign = $rows->firstWhere('training_module_id', $this->foreign->id);
+
+                return $foreign !== null
+                    && $foreign['module'] === null
+                    && $rows->whereNotNull('module')->pluck('training_module_id')->sort()->values()->all()
+                        === collect([$this->own->id, $this->global->id])->sort()->values()->all();
+            }));
     $this->actingAs($learner)->get(route('user.training.index'))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('assignments', 2)
             ->where('assignments', fn ($assignments) => collect($assignments)->pluck('training_module_id')->sort()->values()->all()
