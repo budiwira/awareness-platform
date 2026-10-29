@@ -110,6 +110,21 @@ const externalUrl = computed(() => {
     return null;
 });
 const quiz = computed(() => runtime.value.requested_item?.type === 'quiz' ? runtime.value.requested_item.quiz : null);
+const assessment = computed(() => quizResult.value?.assessment ?? quiz.value?.assessment ?? runtime.value.awareness_assessment ?? {});
+const isAwarenessAssessment = computed(() => ['pretest', 'posttest'].includes(quiz.value?.purpose));
+const formatAssessmentScore = (score) => score === null || score === undefined ? '—' : `${score}%`;
+const formatLearningGain = (gain) => gain === null || gain === undefined ? '—' : `${gain > 0 ? '+' : ''}${gain} pp`;
+const formatAssessmentTime = (value) => value ? new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium', timeStyle: 'short',
+}).format(new Date(value)) : '';
+const quizStateLabel = computed(() => {
+    if (quiz.value?.status === 'baseline_established') return 'Baseline ditetapkan';
+    if (quiz.value?.status === 'cooldown') return 'Masa tunggu';
+    if (quiz.value?.status === 'passed') return 'Lulus';
+    if (quiz.value?.status === 'needs_attention') return 'Percobaan habis';
+    if (quiz.value?.status === 'in_progress') return 'Sedang dikerjakan';
+    return runtime.value.requested_item?.required ? 'Wajib' : 'Opsional';
+});
 const attemptRestored = computed(() => runtime.value.recovery?.kind === 'attempt_restored' && quiz.value?.attempts_remaining > 0);
 const caseStudy = computed(() => runtime.value.requested_item?.type === 'case_study' ? runtime.value.requested_item.case_study : null);
 const runtimeStatus = computed(() => props.previewMode
@@ -663,21 +678,33 @@ onBeforeUnmount(() => {
                 </article>
                 <article v-else-if="runtime.requested_item?.type === 'quiz'" class="content-experience player-quiz fade-in" data-testid="quiz-experience" :aria-busy="quizBusy">
                     <CourseContentHeader type="quiz" :title="runtime.requested_item.title" :description="quiz.instructions">
-                        <template #label>Quiz · {{ quiz.purpose.replaceAll('_', ' ') }}</template>
-                        <template #state><BaseBadge :variant="quiz.status === 'passed' ? 'success' : quiz.status === 'needs_attention' ? 'warning' : 'neutral'">{{ quiz.status === 'passed' ? 'Lulus' : quiz.status === 'needs_attention' ? 'Perlu perhatian' : (runtime.requested_item.required ? 'Wajib' : 'Opsional') }}</BaseBadge></template>
+                        <template #label>Assessment · {{ quiz.purpose === 'pretest' ? 'Pretest' : quiz.purpose === 'posttest' ? 'Posttest' : quiz.purpose.replaceAll('_', ' ') }}</template>
+                        <template #state><BaseBadge :variant="quiz.status === 'passed' || quiz.status === 'baseline_established' ? 'success' : ['needs_attention', 'cooldown'].includes(quiz.status) ? 'warning' : 'neutral'">{{ quizStateLabel }}</BaseBadge></template>
                     </CourseContentHeader>
 
                     <div class="quiz-workspace space-y-6 p-5 sm:p-8">
                         <div class="grid gap-3 text-sm sm:grid-cols-3">
-                            <div class="quiz-stat"><span class="t-ink">Nilai lulus</span><strong class="tabular-nums t-ink">{{ quiz.passing_score }}</strong></div>
+                            <div class="quiz-stat"><span class="t-ink">{{ quiz.purpose === 'pretest' ? 'Fungsi' : 'Nilai lulus' }}</span><strong class="tabular-nums t-ink">{{ quiz.purpose === 'pretest' ? 'Baseline' : quiz.passing_score }}</strong></div>
                             <div class="quiz-stat"><span class="t-ink">Pertanyaan</span><strong class="tabular-nums t-ink">{{ quiz.question_count }}</strong></div>
-                            <div class="quiz-stat"><span class="t-ink">Attempt tersisa</span><strong class="tabular-nums t-ink">{{ quizResult?.attempts_remaining ?? quiz.attempts_remaining }} / {{ quizResult?.attempt_limit ?? quiz.attempt_limit }}</strong></div>
+                            <div class="quiz-stat"><span class="t-ink">{{ quiz.purpose === 'pretest' ? 'Baseline tersisa' : 'Attempt tersisa' }}</span><strong class="tabular-nums t-ink">{{ quizResult?.attempts_remaining ?? quiz.attempts_remaining }} / {{ quizResult?.attempt_limit ?? quiz.attempt_limit }}</strong></div>
                         </div>
+
+                        <section v-if="isAwarenessAssessment" class="assessment-summary" aria-label="Ringkasan assessment awareness">
+                            <div><span>Pretest</span><strong>{{ formatAssessmentScore(assessment.baseline_pretest_score) }}</strong></div>
+                            <div><span>Best Posttest</span><strong>{{ formatAssessmentScore(assessment.best_posttest_score) }}</strong></div>
+                            <div><span>Learning Gain</span><strong :class="assessment.learning_gain < 0 ? 'assessment-negative' : ''">{{ formatLearningGain(assessment.learning_gain) }}</strong></div>
+                            <div><span>Posttest Attempts</span><strong>{{ assessment.posttest_attempts_used ?? 0 }} / 3</strong></div>
+                        </section>
 
                         <div v-if="quizError" class="rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ quizError }}</div>
                         <div v-if="quiz.status === 'needs_attention' && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--warn); background: var(--warn-bg)" role="status" data-testid="quiz-recovery-exhausted">
                             <h3 class="font-display font-semibold t-ink">Assessment memerlukan perhatian</h3>
                             <p class="mt-2 text-sm leading-6 t-muted">{{ previewMode ? 'Batas attempt sementara telah habis. Reset Preview untuk mengulang simulasi tanpa membuat grant.' : 'Anda telah menggunakan attempt yang tersedia untuk assessment ini. Progres Anda telah tersimpan.' }}</p>
+                        </div>
+
+                        <div v-else-if="quiz.status === 'cooldown' && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--warn); background: var(--warn-bg)" role="status" data-testid="posttest-cooldown">
+                            <h3 class="font-display font-semibold t-ink">Posttest sedang dalam masa tunggu</h3>
+                            <p class="mt-2 text-sm leading-6 t-muted">Percobaan berikutnya tersedia {{ formatAssessmentTime(quiz.cooldown_until) }}. Nilai dan progres sebelumnya tetap tersimpan.</p>
                         </div>
 
                         <div v-else-if="attemptRestored && !quizAttempt && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--brand); background: var(--brand-soft)" role="status" data-testid="quiz-attempt-restored">
@@ -709,11 +736,12 @@ onBeforeUnmount(() => {
                         </div>
 
                         <div v-else-if="quizResult" class="rounded-2xl border p-5 b-line" aria-live="polite">
-                            <h3 class="font-display text-lg font-semibold t-ink">{{ quizResult.passed ? 'Quiz lulus' : 'Quiz belum lulus' }}</h3>
+                            <h3 class="font-display text-lg font-semibold t-ink">{{ quiz.purpose === 'pretest' ? 'Baseline Pretest ditetapkan' : quizResult.passed ? 'Posttest lulus' : 'Posttest belum lulus' }}</h3>
                             <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? '—' }}</strong>. {{ quizResult.message }}</p>
+                            <p v-if="quizResult.cooldown_until" class="mt-2 text-sm font-semibold t-ink">Percobaan berikutnya tersedia {{ formatAssessmentTime(quizResult.cooldown_until) }}.</p>
                             <div class="mt-5 flex flex-wrap gap-3">
-                                <button v-if="quizResult.passed" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban' }}</button>
-                                <button v-else-if="quizResult.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attempt…' : 'Coba lagi' }}</button>
+                                <button v-if="quizResult.passed && quiz.purpose !== 'pretest'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban' }}</button>
+                                <button v-else-if="quiz.purpose !== 'pretest' && quizResult.attempts_remaining > 0 && !quizResult.cooldown_until" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attempt…' : 'Coba lagi' }}</button>
                             </div>
                         </div>
 
@@ -727,7 +755,7 @@ onBeforeUnmount(() => {
                         </div>
 
                         <div v-else class="flex flex-wrap gap-3">
-                            <button v-if="quiz.status !== 'passed' && quiz.status !== 'needs_attention' && quiz.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">
+                            <button v-if="!['passed', 'baseline_established', 'needs_attention', 'cooldown'].includes(quiz.status) && quiz.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">
                                 {{ quizBusy ? 'Menyiapkan attempt…' : quiz.active_attempt_id ? 'Lanjutkan assessment' : attemptRestored ? 'Lanjutkan assessment' : 'Mulai Quiz' }}
                             </button>
                             <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban lulus' }}</button>
@@ -827,6 +855,11 @@ onBeforeUnmount(() => {
 .quiz-workspace { background:linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--surface-2) 55%,var(--surface))); }
 .quiz-stat { display: flex; min-height:4.65rem; flex-direction:column; align-items:flex-start; justify-content:center; gap:.25rem; border: 1px solid var(--line); border-radius: 1rem; padding: .8rem 1rem; background: var(--surface-2); }
 .quiz-stat span { color:var(--ink);font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }.quiz-stat strong{font-size:1.05rem}
+.assessment-summary { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;border:1px solid var(--line);border-radius:1rem;padding:1rem;background:var(--surface); }
+.assessment-summary div { display:flex;min-width:0;flex-direction:column;gap:.25rem; }
+.assessment-summary span { color:var(--ink);font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }
+.assessment-summary strong { color:var(--ink);font-variant-numeric:tabular-nums;font-size:1.05rem; }
+.assessment-summary .assessment-negative { color:var(--danger); }
 .quiz-question-stage { border-top:1px solid var(--line);padding-top:1.5rem; }
 .quiz-timer { display:inline-flex;min-height:2.25rem;align-items:center;gap:.45rem;border:1px solid var(--line);border-radius:999px;padding:.35rem .75rem;font-size:.875rem;font-weight:700;background:var(--surface); }
 .question-progress,.case-progress { height:.35rem;overflow:hidden;border-radius:999px;background:var(--surface-2); }.question-progress span,.case-progress span{display:block;height:100%;border-radius:inherit;background:var(--brand);transition:width 180ms ease}
@@ -849,7 +882,7 @@ onBeforeUnmount(() => {
 .case-review-option { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; background: var(--surface-2); }
 .case-review-option .t-muted { color:var(--ink); }
 .case-review-selected { border-color: var(--brand); background: var(--brand-soft); }
-@media (min-width: 640px) { .case-runtime-scene { padding: 1.5rem; } }
+@media (min-width: 640px) { .case-runtime-scene { padding: 1.5rem; }.assessment-summary{grid-template-columns:repeat(4,minmax(0,1fr));} }
 @media (max-width: 480px) { .content-experience{border-radius:1.15rem}.video-stage,.video-support-panel{margin-inline:.5rem}.video-support-panel{margin-bottom:.75rem}.quiz-option,.case-runtime-option{padding:.85rem}.quiz-option input{width:1.15rem;height:1.15rem} }
 @media (prefers-reduced-motion: reduce) { .video-stage *, .video-rate-select, .case-runtime-option, .quiz-option, .question-progress span, .case-progress span { transition: none !important; } }
 </style>

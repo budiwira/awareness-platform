@@ -24,6 +24,7 @@ use App\Services\CourseSequentialAccessService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia;
 
 function courseAwarenessAssessmentFixture(): array
 {
@@ -148,6 +149,13 @@ test('submitted low and zero Pretest establishes one baseline and unlocks protec
         ->and($fixture['assignment']->completions()->where('learning_item_id', $fixture['pretestItem']->id)->exists())->toBeTrue()
         ->and(app(CourseSequentialAccessService::class)->itemState($fixture['assignment']->fresh(), $fixture['article']->id)['accessible'])->toBeTrue();
     $this->actingAs($fixture['learner'])->get($articleRoute)->assertOk()->assertSee('PROTECTED-AWARENESS-CONTENT', false);
+    $this->actingAs($fixture['learner'])->get(
+        route('user.courses.items.show', [$fixture['assignment'], $fixture['pretestItem']->id]),
+    )->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('runtime.requested_item.quiz.status', 'baseline_established')
+        ->where('runtime.requested_item.quiz.passing_score', null)
+        ->where('runtime.awareness_assessment.baseline_pretest_score', 0)
+        ->where('runtime.awareness_assessment.best_posttest_score', null));
     $this->actingAs($fixture['learner'])->postJson(
         route('user.courses.items.quiz.start', [$fixture['assignment'], $fixture['pretestItem']->id]),
     )->assertUnprocessable();
@@ -185,6 +193,13 @@ test('Posttest enforces cooldown three submissions exhaustion and absolute grant
             ->and($result['attempt_limit'])->toBe(3);
         if ($number < 3) {
             expect($result['cooldown_until'])->not->toBeNull();
+            $this->actingAs($fixture['learner'])->get(
+                route('user.courses.items.show', [$fixture['assignment'], $fixture['posttestItem']->id]),
+            )->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('runtime.requested_item.quiz.status', 'cooldown')
+                ->where('runtime.requested_item.quiz.attempts_used', $number)
+                ->where('runtime.requested_item.quiz.attempt_limit', 3)
+                ->where('runtime.requested_item.quiz.cooldown_until', fn ($value) => is_string($value)));
             $this->actingAs($fixture['learner'])->postJson(
                 route('user.courses.items.quiz.start', [$fixture['assignment'], $fixture['posttestItem']->id]),
             )->assertUnprocessable();
