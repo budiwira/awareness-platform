@@ -1,8 +1,15 @@
 <?php
 
+use App\Enums\AwarenessProgramCompletionPolicy;
+use App\Enums\AwarenessProgramStatus;
+use App\Enums\AwarenessProgramTargetType;
 use App\Enums\CourseAssignmentStatus;
 use App\Enums\UserRole;
 use App\Models\ArticleContent;
+use App\Models\AwarenessProgram;
+use App\Models\AwarenessProgramAssignmentResolution;
+use App\Models\AwarenessProgramCourse;
+use App\Models\AwarenessProgramParticipant;
 use App\Models\Course;
 use App\Models\CourseCertificate;
 use App\Models\CourseItemCompletion;
@@ -18,9 +25,19 @@ use App\Models\QuizQuestion;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\AwarenessProgramLearnerReadModel;
+use App\Services\AwarenessProgramService;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseLearningGainProjection;
+use App\Services\CourseQuizExhaustionEvidence;
 use App\Services\CourseSequentialAccessService;
+use App\Services\CourseTargetedRemediationService;
+use App\Services\LearningPathAssignmentReadModel;
+use App\Services\LearningPathAssignmentService;
+use App\Services\LearningPathService;
+use App\Services\Reporting\Course\CoursePerformanceReadModel;
+use App\Services\Reporting\Course\CourseReportRange;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -225,6 +242,170 @@ test('Posttest enforces cooldown three submissions exhaustion and absolute grant
         ->and($projection['learning_gain'])->toBe(0)
         ->and($projection['posttest_attempts_used'])->toBe(3)
         ->and($projection['attempts_exhausted'])->toBeTrue();
+});
+
+test('exhausted Awareness Posttest propagates non-completion across Course Program Path remediation and reporting', function () {
+    Carbon::setTestNow();
+    $fixture = courseAwarenessAssessmentFixture();
+    $programs = app(AwarenessProgramService::class);
+    $serverNow = CarbonImmutable::parse(DB::scalar('SELECT CURRENT_TIMESTAMP'));
+    $program = AwarenessProgram::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'name' => 'Program Contract Awareness',
+        'target_type' => AwarenessProgramTargetType::AllLearners->value,
+        'completion_policy' => AwarenessProgramCompletionPolicy::AcceptExistingCompletion->value,
+        'status' => AwarenessProgramStatus::Draft,
+        'start_at' => $serverNow->addHour(),
+        'due_at' => $serverNow->addDay(),
+        'created_by' => $fixture['admin']->id,
+    ]);
+    $programCourse = AwarenessProgramCourse::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'awareness_program_id' => $program->id,
+        'course_id' => $fixture['course']->id,
+        'course_version_id' => null,
+        'position' => 1,
+    ]);
+    $participant = AwarenessProgramParticipant::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'awareness_program_id' => $program->id,
+        'learner_id' => $fixture['learner']->id,
+    ]);
+    $program->forceFill([
+        'status' => AwarenessProgramStatus::Scheduled,
+        'scheduled_at' => now(),
+        'scheduled_by' => $fixture['admin']->id,
+    ])->save();
+    $program->forceFill([
+        'status' => AwarenessProgramStatus::Active,
+        'activated_at' => now(),
+    ])->save();
+    $programCourse->refresh();
+    AwarenessProgramAssignmentResolution::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'awareness_program_id' => $program->id,
+        'awareness_program_participant_id' => $participant->id,
+        'awareness_program_course_id' => $programCourse->id,
+        'learner_id' => $fixture['learner']->id,
+        'course_id' => $fixture['course']->id,
+        'course_version_id' => $fixture['version']->id,
+        'course_assignment_id' => $fixture['assignment']->id,
+        'outcome' => 'reused',
+        'resolved_at' => now(),
+    ]);
+
+    $pathService = app(LearningPathService::class);
+    $path = $pathService->create($fixture['platform'], [
+        'code' => 'awareness-contract-'.uniqid(),
+        'name' => 'Path Contract Awareness',
+    ]);
+    $pathService->syncCourses($fixture['platform'], $path, [[
+        'course_id' => $fixture['course']->id,
+        'is_required' => true,
+    ]]);
+    $path = $pathService->activate($fixture['platform'], $path);
+    $pathAssignment = app(LearningPathAssignmentService::class)->assign(
+        $fixture['admin'],
+        $fixture['learner']->id,
+        $path->id,
+        AwarenessProgramCompletionPolicy::AcceptExistingCompletion,
+    );
+
+    unlockAwarenessPosttest($this, $fixture, baselineCorrect: 1);
+    $baseline = app(CourseLearningGainProjection::class)->forAssignment($fixture['assignment']->fresh())['baseline_pretest_score'];
+    $clock = now();
+    foreach ([1, 2, 3] as $number) {
+        $attempt = startAwarenessQuiz($this, $fixture, 'posttestItem');
+        submitAwarenessQuiz($this, $fixture, 'posttestItem', 'posttestQuestions', $attempt, 0)->assertOk();
+        if ($number < 3) {
+            $clock = $clock->copy()->addHours(2)->addSecond();
+            Carbon::setTestNow($clock);
+        }
+    }
+
+    $assignment = $fixture['assignment']->fresh();
+    expect($assignment->status)->toBe(CourseAssignmentStatus::NeedsAttention)
+        ->and($assignment->completed_at)->toBeNull()
+        ->and($assignment->completions()->where('learning_item_id', $fixture['posttestItem']->id)->exists())->toBeFalse()
+        ->and($assignment->completions()->count())->toBe(2)
+        ->and($assignment->certificate()->exists())->toBeFalse();
+
+    $this->actingAs($fixture['learner'])->get(route('user.courses.show', $assignment))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('runtime.assignment.status', 'needs_attention')
+            ->where('runtime.progress.required_completed', 2)
+            ->where('runtime.progress.required_total', 3)
+            ->where('runtime.required_complete', false)
+            ->where('runtime.certificate_available', false)
+            ->where('runtime.awareness_assessment.attempts_exhausted', true));
+    $this->actingAs($fixture['learner'])->get(route('user.courses.certificate', $assignment))->assertNotFound();
+    $this->actingAs($fixture['admin'])->get(route('tenant.course-assignments.certificate', $assignment))->assertNotFound();
+    $this->actingAs($fixture['learner'])->postJson(
+        route('user.courses.items.complete', [$assignment, $fixture['posttestItem']->id]),
+        ['status' => 'completed', 'completion_method' => 'article'],
+    )->assertUnprocessable();
+    $this->actingAs($fixture['learner'])->postJson(
+        route('user.courses.items.complete', [$assignment, $fixture['posttestItem']->id]),
+        ['status' => 'completed'],
+    )->assertUnprocessable();
+    expect($assignment->fresh()->status)->toBe(CourseAssignmentStatus::NeedsAttention)
+        ->and($assignment->certificate()->exists())->toBeFalse();
+
+    $programSummary = $programs->completionSummary($program->fresh());
+    $programProjection = app(AwarenessProgramLearnerReadModel::class)->detail($fixture['learner'], $program->fresh());
+    expect($programSummary)->toMatchArray(['fully_completed' => 0, 'incomplete' => 1])
+        ->and($programProjection['completed_course_count'])->toBe(0)
+        ->and($programProjection['learning_complete'])->toBeFalse()
+        ->and($programProjection['courses'][0]['state'])->toBe('needs_attention')
+        ->and($programProjection['courses'][0]['certificate_url'])->toBeNull();
+
+    $pathAssignment = app(LearningPathAssignmentService::class)->reconcile($pathAssignment->fresh(), $fixture['learner']);
+    $pathProjection = app(LearningPathAssignmentReadModel::class)->learnerDetail($fixture['learner'], $pathAssignment);
+    expect($pathAssignment->status->value)->toBe('active')
+        ->and($pathAssignment->completed_at)->toBeNull()
+        ->and($pathProjection['progress'])->toBe(['required_completed' => 0, 'required_total' => 1, 'percentage' => 0])
+        ->and($pathProjection['courses'][0]['state'])->toBe('needs_attention')
+        ->and($pathProjection['blocked'])->toBeTrue()
+        ->and($pathProjection['continue_url'])->toBeNull();
+
+    $range = CourseReportRange::make(now()->subDay()->toDateString(), now()->addDay()->toDateString());
+    $courseReport = app(CoursePerformanceReadModel::class)->courses((string) $fixture['tenant']->id, $range, $fixture['course']->id)['data'][0];
+    expect($courseReport)->toMatchArray([
+        'assignment_cycles' => 1,
+        'completed' => 0,
+        'denominator' => 1,
+        'completion_rate' => 0.0,
+        'needs_attention' => 1,
+    ]);
+
+    $evidence = app(CourseQuizExhaustionEvidence::class)->forItem($assignment, $fixture['posttestItem']->id);
+    expect($evidence)->not->toBeNull()
+        ->and($evidence['attempts_used'])->toBe(3)
+        ->and($evidence['grant_count'])->toBe(0);
+
+    $target = Course::forceCreate(['code' => 'awareness-remediation-'.uniqid(), 'created_by' => $fixture['platform']->id]);
+    $targetVersion = CourseVersion::forceCreate([
+        'course_id' => $target->id, 'version_number' => 1, 'state' => 'published',
+        'title' => 'Additional Learning Awareness', 'learning_objectives' => [],
+        'created_by' => $fixture['platform']->id, 'published_by' => $fixture['platform']->id, 'published_at' => now(),
+    ]);
+    $target->forceFill(['current_published_version_id' => $targetVersion->id])->save();
+    $fixture['package']->courses()->attach($target->id, ['created_by' => $fixture['platform']->id, 'created_at' => now()]);
+    $remediation = app(CourseTargetedRemediationService::class)->assign(
+        $fixture['admin'], $assignment, $fixture['posttestItem']->id, $target->id, 'Penguatan setelah Posttest Awareness habis.',
+    );
+
+    $projectionAfterRemediation = app(CourseLearningGainProjection::class)->forAssignment($assignment->fresh());
+    expect($remediation->source_course_assignment_id)->toBe($assignment->id)
+        ->and($remediation->source_quiz_attempt_id)->toBe($evidence['attempt']->id)
+        ->and($assignment->fresh()->status)->toBe(CourseAssignmentStatus::NeedsAttention)
+        ->and($assignment->fresh()->completed_at)->toBeNull()
+        ->and($assignment->certificate()->exists())->toBeFalse()
+        ->and($assignment->quizAttemptGrants()->count())->toBe(0)
+        ->and($projectionAfterRemediation['baseline_pretest_score'])->toBe($baseline)
+        ->and($projectionAfterRemediation['posttest_attempts_used'])->toBe(3)
+        ->and($projectionAfterRemediation['attempts_exhausted'])->toBeTrue();
 });
 
 test('Posttest pass on attempt one two or three completes the Course and retains the best score', function (int $passingAttempt) {
