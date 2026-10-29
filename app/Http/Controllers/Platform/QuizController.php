@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Platform;
 use App\Http\Controllers\Controller;
 use App\Models\Quiz;
 use App\Models\TrainingModule;
+use App\Services\LegacyModuleAuthoringGuard;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -40,6 +41,9 @@ class QuizController extends Controller
             'passing_score' => ['required', 'integer', 'min:1', 'max:100'],
         ]);
 
+        $module = TrainingModule::query()->findOrFail($validated['training_module_id']);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($module);
+
         $quiz = Quiz::create($validated);
         Audit::log('quiz.created', $quiz, ['title' => $quiz->title]);
 
@@ -60,6 +64,7 @@ class QuizController extends Controller
     {
         Gate::authorize('create', Quiz::class);
         abort_if($quiz->course_version_id !== null, 404);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($quiz->module()->firstOrFail());
 
         $validated = $request->validate([
             'question' => ['required', 'string', 'max:1000'],

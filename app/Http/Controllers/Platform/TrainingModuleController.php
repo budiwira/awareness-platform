@@ -7,6 +7,7 @@ use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\TrainingModule;
 use App\Services\AssessmentLifecycle;
+use App\Services\LegacyModuleAuthoringGuard;
 use App\Support\Audit\Audit;
 use App\Support\RichContentSanitizer;
 use Illuminate\Http\Request;
@@ -116,6 +117,7 @@ class TrainingModuleController extends Controller
     public function update(Request $request, TrainingModule $module)
     {
         Gate::authorize('update', $module);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($module);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -151,6 +153,7 @@ class TrainingModuleController extends Controller
     public function publish(TrainingModule $module)
     {
         Gate::authorize('update', $module);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($module);
 
         $this->assertPublishable($module);
 
@@ -163,6 +166,7 @@ class TrainingModuleController extends Controller
     public function archive(TrainingModule $module)
     {
         Gate::authorize('update', $module);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($module);
 
         $module->update(['status' => 'archived']);
         Audit::log('module.archived', $module, ['title' => $module->title]);
@@ -173,6 +177,7 @@ class TrainingModuleController extends Controller
     public function destroy(TrainingModule $module)
     {
         Gate::authorize('delete', $module);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($module);
 
         $module->delete();
         Audit::log('module.deleted', null, ['title' => $module->title]);
