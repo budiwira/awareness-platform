@@ -59,7 +59,7 @@ test('tenant admin can view assignments for their users', function () {
         ->assertInertia(fn ($page) => $page->component('Tenant/Assignments/Index'));
 });
 
-test('tenant admin can assign a module to a user', function () {
+test('tenant admin cannot create a new legacy module assignment after cutover', function () {
     $tenant = Tenant::factory()->create();
     $Package = Package::create(['name' => 'Ass-'.uniqid(), 'slug' => 'ass-'.uniqid(), 'price_monthly' => 100, 'max_users' => 100, 'features' => ['training'], 'includes_all_modules' => true, 'is_active' => true]);
     Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $Package->id, 'status' => 'active', 'started_at' => now()]);
@@ -72,14 +72,48 @@ test('tenant admin can assign a module to a user', function () {
             'user_id' => $user->id,
             'training_module_id' => $module->id,
         ])
-        ->assertRedirect(route('tenant.assignments.index'));
+        ->assertStatus(409);
 
-    $this->assertDatabaseHas('module_assignments', [
+    $this->assertDatabaseMissing('module_assignments', [
         'user_id' => $user->id,
         'training_module_id' => $module->id,
         'tenant_id' => $tenant->id,
     ]);
+    $this->assertDatabaseHas('audit_logs', [
+        'actor_user_id' => $admin->id,
+        'action' => 'module.assignment_creation_blocked',
+    ]);
 });
+
+test('legacy assignment cutover rejects crafted and mass-assignment payloads before validation', function () {
+    $tenant = Tenant::factory()->create();
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+
+    $this->actingAs($admin)->post(route('tenant.assignments.store'), [
+        'user_id' => 999999,
+        'training_module_id' => 999999,
+        'tenant_id' => $tenant->id,
+        'status' => 'completed',
+        'score' => 100,
+        'completed_at' => now()->toIso8601String(),
+    ])->assertStatus(409);
+
+    expect(ModuleAssignment::query()->count())->toBe(0);
+});
+
+test('learner and platform admin cannot invoke legacy assignment creation', function (string $role) {
+    $tenant = Tenant::factory()->create();
+    $actor = $role === 'learner'
+        ? User::factory()->create(['tenant_id' => $tenant->id])
+        : User::factory()->superAdmin()->create();
+
+    $this->actingAs($actor)->post(route('tenant.assignments.store'), [
+        'user_id' => 1,
+        'training_module_id' => 1,
+    ])->assertForbidden();
+
+    expect(ModuleAssignment::query()->count())->toBe(0);
+})->with(['learner', 'platform admin']);
 
 test('tenant admin cannot assign module to user from another tenant', function () {
     $tenantA = Tenant::factory()->create();
@@ -94,24 +128,21 @@ test('tenant admin cannot assign module to user from another tenant', function (
             'user_id' => $userB->id,
             'training_module_id' => $module->id,
         ])
-        ->assertStatus(403); // Atau redirect dengan error, tergantung implementasi abort()
+        ->assertStatus(409);
+
+    $this->assertDatabaseMissing('module_assignments', ['user_id' => $userB->id]);
 });
 
-test('assignment form only lists active learners from the current tenant', function () {
+test('legacy history page does not expose assignment creation options', function () {
     $tenant = Tenant::factory()->create();
     createAssignmentSubscription($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
-    $learner = User::factory()->create(['tenant_id' => $tenant->id, 'is_active' => true]);
-    $inactiveLearner = User::factory()->create(['tenant_id' => $tenant->id, 'is_active' => false]);
-    $otherAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
-
     $this->actingAs($admin)->get(route('tenant.assignments.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('users', 1)
-            ->where('users.0.id', $learner->id)
-            ->where('users', fn ($users) => collect($users)->pluck('id')->doesntContain($inactiveLearner->id)
-                && collect($users)->pluck('id')->doesntContain($otherAdmin->id))
+            ->has('assignments')
+            ->missing('users')
+            ->missing('modules')
         );
 });
 
@@ -131,7 +162,7 @@ test('privileged and inactive users cannot be assignment targets', function (str
     $this->actingAs($admin)->post(route('tenant.assignments.store'), [
         'user_id' => $target->id,
         'training_module_id' => $module->id,
-    ])->assertSessionHasErrors('user_id');
+    ])->assertStatus(409);
 
     $this->assertDatabaseMissing('module_assignments', ['user_id' => $target->id]);
 })->with(['tenant admin', 'inactive learner']);
@@ -149,22 +180,18 @@ test('super admin cannot be an assignment target', function () {
     $this->actingAs($admin)->post(route('tenant.assignments.store'), [
         'user_id' => $superAdmin->id,
         'training_module_id' => $module->id,
-    ])->assertForbidden();
+    ])->assertStatus(409);
 
     $this->assertDatabaseMissing('module_assignments', ['user_id' => $superAdmin->id]);
 });
 
-test('already assigned module is excluded from learner assignable module ids', function () {
+test('legacy history does not calculate assignable module ids', function () {
     $tenant = Tenant::factory()->create();
     createAssignmentSubscription($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
     $learner = User::factory()->create(['tenant_id' => $tenant->id]);
     $assignedModule = TrainingModule::create([
         'title' => 'Assigned', 'content' => '...', 'duration_minutes' => 10,
-        'is_active' => true, 'status' => 'published',
-    ]);
-    $availableModule = TrainingModule::create([
-        'title' => 'Available', 'content' => '...', 'duration_minutes' => 10,
         'is_active' => true, 'status' => 'published',
     ]);
     ModuleAssignment::create([
@@ -176,7 +203,9 @@ test('already assigned module is excluded from learner assignable module ids', f
 
     $this->actingAs($admin)->get(route('tenant.assignments.index'))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('users.0.assignable_module_ids', [$availableModule->id])
+            ->has('assignments', 1)
+            ->missing('users')
+            ->missing('modules')
         );
 });
 
@@ -199,7 +228,7 @@ test('duplicate assignment is rejected by the backend', function () {
     $this->actingAs($admin)->post(route('tenant.assignments.store'), [
         'user_id' => $learner->id,
         'training_module_id' => $module->id,
-    ])->assertSessionHasErrors('training_module_id');
+    ])->assertStatus(409);
 
     expect(ModuleAssignment::where('user_id', $learner->id)
         ->where('training_module_id', $module->id)->count())->toBe(1);
@@ -222,7 +251,7 @@ test('unentitled module is rejected', function () {
     $this->actingAs($admin)->post(route('tenant.assignments.store'), [
         'user_id' => $learner->id,
         'training_module_id' => $unentitledModule->id,
-    ])->assertSessionHasErrors('training_module_id');
+    ])->assertStatus(409);
 });
 
 test('inactive and unpublished modules are rejected', function (bool $isActive, string $status) {
@@ -238,7 +267,7 @@ test('inactive and unpublished modules are rejected', function (bool $isActive, 
     $this->actingAs($admin)->post(route('tenant.assignments.store'), [
         'user_id' => $learner->id,
         'training_module_id' => $module->id,
-    ])->assertSessionHasErrors('training_module_id');
+    ])->assertStatus(409);
 
     $this->assertDatabaseMissing('module_assignments', [
         'user_id' => $learner->id,
@@ -489,13 +518,14 @@ test('assignment history loads soft deleted learners without exposing them as el
     $this->actingAs($admin)->get(route('tenant.assignments.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('users', 0)
+            ->missing('users')
+            ->missing('modules')
             ->where('assignments.0.user.name', $learner->name)
             ->where('assignments.0.module.title', $module->title)
         );
 });
 
-test('assignment form reports no eligible learners when all learners are inactive', function () {
+test('legacy history remains available when there are no active learners', function () {
     $tenant = Tenant::factory()->create();
     createAssignmentSubscription($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
@@ -504,10 +534,13 @@ test('assignment form reports no eligible learners when all learners are inactiv
 
     $this->actingAs($admin)->get(route('tenant.assignments.index'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->has('users', 0));
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('assignments', 0)
+            ->missing('users')
+            ->missing('modules'));
 });
 
-test('notification failure does not turn a successful assignment into a failed request', function () {
+test('blocked legacy creation does not attempt a training notification', function () {
     $tenant = Tenant::factory()->create();
     createAssignmentSubscription($tenant);
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
@@ -516,22 +549,20 @@ test('notification failure does not turn a successful assignment into a failed r
         'title' => 'Notification Failure', 'content' => '...', 'duration_minutes' => 10,
         'is_active' => true, 'status' => 'published',
     ]);
-    Event::listen(NotificationSending::class, function () {
-        throw new RuntimeException('Notification transport unavailable');
-    });
+    Event::fake([NotificationSending::class]);
     Log::spy();
 
     $this->actingAs($admin)->post(route('tenant.assignments.store'), [
         'user_id' => $learner->id,
         'training_module_id' => $module->id,
-    ])->assertRedirect(route('tenant.assignments.index'))
-        ->assertSessionHas('success');
+    ])->assertStatus(409);
 
-    $this->assertDatabaseHas('module_assignments', [
+    $this->assertDatabaseMissing('module_assignments', [
         'user_id' => $learner->id,
         'training_module_id' => $module->id,
         'tenant_id' => $tenant->id,
     ]);
-    expect(AuditLog::where('action', 'module.assigned')->exists())->toBeTrue();
-    Log::shouldHaveReceived('warning')->once();
+    expect(AuditLog::where('action', 'module.assignment_creation_blocked')->exists())->toBeTrue();
+    Event::assertNotDispatched(NotificationSending::class);
+    Log::shouldNotHaveReceived('warning');
 });

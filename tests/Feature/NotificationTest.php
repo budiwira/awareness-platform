@@ -9,7 +9,7 @@ use App\Models\TtxTeam;
 use App\Models\User;
 use App\Notifications\TrainingAssigned;
 
-test('assigning training creates notification for the user', function () {
+test('blocked legacy training assignment creates no notification for the user', function () {
     $tenant = Tenant::factory()->create();
     $Package = Package::create(['name' => 'N-'.uniqid(), 'slug' => 'n-'.uniqid(), 'price_monthly' => 100, 'max_users' => 100, 'features' => ['training'], 'includes_all_modules' => true, 'is_active' => true]);
     Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $Package->id, 'status' => 'active', 'started_at' => now()]);
@@ -20,7 +20,7 @@ test('assigning training creates notification for the user', function () {
     $this->actingAs($admin)->post(route('tenant.assignments.store'), [
         'user_id' => $user->id,
         'training_module_id' => $module->id,
-    ])->assertRedirect();
+    ])->assertStatus(409);
 
     // Assert sebagai user target (RLS: user hanya melihat miliknya)
     $this->actingAs($user)
@@ -28,7 +28,7 @@ test('assigning training creates notification for the user', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('User/Notifications/Index')
-            ->has('notifications', 1)
+            ->has('notifications', 0)
         );
 });
 
