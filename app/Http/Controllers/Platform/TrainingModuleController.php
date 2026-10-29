@@ -35,6 +35,7 @@ class TrainingModuleController extends Controller
                     'status' => $module->status,
                     'is_active' => $module->is_active,
                     'assignments_count' => $module->assignments_count,
+                    'is_frozen' => $module->assignments_count > 0,
                     'has_quiz' => $module->quiz !== null,
                     'created_at' => $module->created_at,
                 ];
@@ -58,22 +59,20 @@ class TrainingModuleController extends Controller
         return Inertia::render('Platform/TrainingModules/Show', [
             'module' => $module,
             'stats' => $stats,
+            'isFrozen' => $stats['assignments_count'] > 0,
         ]);
     }
 
     public function create()
     {
         Gate::authorize('create', TrainingModule::class);
-
-        return Inertia::render('Platform/TrainingModules/Wizard', [
-            'module' => null,
-            'quizzes' => collect(),
-        ]);
+        abort(409, 'Pembuatan Module legacy telah dihentikan. Gunakan Course Builder.');
     }
 
     public function edit(TrainingModule $module)
     {
         Gate::authorize('update', $module);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($module);
 
         $module->load('quiz');
 
@@ -86,32 +85,10 @@ class TrainingModuleController extends Controller
     public function store(Request $request)
     {
         Gate::authorize('create', TrainingModule::class);
-
-        $validated = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:1000'],
-            'content_html' => ['required', 'string', 'max:65535'],
-            'duration_minutes' => ['required', 'integer', 'min:1'],
-            'status' => ['required', 'in:draft,published'],
-            'passing_score' => ['nullable', 'integer', 'min:0', 'max:100'],
-            'pretest_quiz_id' => ['prohibited'],
-            'posttest_quiz_id' => ['prohibited'],
+        Audit::log('legacy_module.creation_blocked', null, [
+            'reason' => 'course_canonical_cutover',
         ]);
-
-        $cleanHtml = RichContentSanitizer::clean($validated['content_html']);
-
-        $module = TrainingModule::create([
-            'title' => $validated['title'],
-            'description' => $validated['description'] ?? null,
-            'content_html' => $cleanHtml,
-            'content' => trim(strip_tags($cleanHtml)),
-            'duration_minutes' => $validated['duration_minutes'],
-            'status' => $validated['status'],
-        ]);
-
-        Audit::log('module.created', $module, ['title' => $module->title, 'status' => $module->status]);
-
-        return redirect()->route('platform.modules.show', $module)->with('success', 'Modul berhasil dibuat.');
+        abort(409, 'Pembuatan Module legacy telah dihentikan. Gunakan Course Builder.');
     }
 
     public function update(Request $request, TrainingModule $module)

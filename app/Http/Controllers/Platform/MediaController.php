@@ -113,18 +113,6 @@ class MediaController extends Controller
     public function storeGeneric(Request $request)
     {
         Gate::authorize('create', TrainingModule::class);
-
-        $request->validate([
-            'file' => ['required', 'file', 'max:5120', 'mimes:jpeg,jpg,png,webp,gif'],
-        ]);
-
-        $file = $request->file('file');
-        $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
-
-        Storage::disk('private')->putFileAs('module-media', $file, $filename);
-
-        $url = route('platform.media.serve', $filename, false);
-
-        return response()->json(['url' => $url]);
+        abort(409, 'Upload media untuk Module legacy baru telah dihentikan. Gunakan Course Builder.');
     }
 }

@@ -8,7 +8,7 @@ import BaseBadge from '@/Components/BaseBadge.vue';
 import BaseButton from '@/Components/BaseButton.vue';
 import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
-const props = defineProps({ module: Object, stats: Object });
+const props = defineProps({ module: Object, stats: Object, isFrozen: Boolean });
 const processing = ref(null);
 const archiveOpen = ref(false);
 
@@ -55,6 +55,9 @@ const completionRate = computed(() => {
     <Head :title="module.title" />
 
     <AppLayout :title="module.title">
+        <BaseAlert class="mb-6" :variant="isFrozen ? 'info' : 'warning'" :title="isFrozen ? 'Bukti Module legacy dibekukan' : 'Module legacy belum pernah ditugaskan'">
+            {{ isFrozen ? 'Konten, assessment, media, status, dan penghapusan dikunci untuk menjaga bukti assignment.' : 'Perbaikan sementara masih tersedia, tetapi Module ini tidak dapat ditugaskan. Gunakan Course Builder untuk pembelajaran baru.' }}
+        </BaseAlert>
         <!-- Header -->
         <div class="mb-6 flex flex-col items-start gap-4 sm:flex-row sm:justify-between">
             <div>
@@ -67,11 +70,9 @@ const completionRate = computed(() => {
                 <p class="text-sm t-muted">{{ module.description }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <Link :href="route('platform.modules.edit', module.id)" class="btn btn-secondary">
-                    Edit
-                </Link>
-                <BaseButton v-if="module.status === 'draft'" :loading="processing === 'publish'" @click="publish">{{ processing === 'publish' ? 'Memproses...' : 'Publish' }}</BaseButton>
-                <BaseButton v-if="module.status === 'published'" variant="danger" :loading="processing === 'archive'" @click="archive">{{ processing === 'archive' ? 'Memproses...' : 'Archive' }}</BaseButton>
+                <Link v-if="!isFrozen" :href="route('platform.modules.edit', module.id)" class="btn btn-secondary">Perbaiki Module</Link>
+                <BaseButton v-if="!isFrozen && module.status === 'draft'" :loading="processing === 'publish'" @click="publish">{{ processing === 'publish' ? 'Memproses...' : 'Publish' }}</BaseButton>
+                <BaseButton v-if="!isFrozen && module.status === 'published'" variant="danger" :loading="processing === 'archive'" @click="archive">{{ processing === 'archive' ? 'Memproses...' : 'Archive' }}</BaseButton>
             </div>
         </div>
 
@@ -117,7 +118,7 @@ const completionRate = computed(() => {
                     :href="route('platform.quizzes.show', module.quiz.id)"
                     class="btn btn-secondary text-sm"
                 >
-                    Kelola Kuis
+                    {{ isFrozen ? 'Lihat bukti Quiz' : 'Kelola Quiz' }}
                 </Link>
                 <span v-else class="text-sm t-muted">Belum ada kuis</span>
             </div>

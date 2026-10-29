@@ -79,17 +79,16 @@ const statusLabel = (status) => {
 </script>
 
 <template>
-    <Head title="Studio Konten" />
+    <Head title="Module Legacy" />
 
-    <AppLayout title="Studio Konten">
+    <AppLayout title="Module Legacy">
         <BaseAlert v-if="mutationError" variant="danger" class="mb-4">{{ mutationError }}</BaseAlert>
         <div class="mb-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <p class="text-sm t-muted">
-                Kelola materi pembelajaran dari draft hingga siap digunakan organisasi.
-            </p>
-            <Link :href="route('platform.modules.create')" class="btn btn-primary min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">
-                Buat modul
-            </Link>
+            <div>
+                <p class="text-sm t-muted">Katalog kompatibilitas lama. Module yang pernah ditugaskan dibekukan sebagai bukti; konten baru dibuat melalui Course.</p>
+                <BaseAlert class="mt-4" variant="info" title="Authoring legacy dihentikan">Module yang belum pernah ditugaskan masih dapat diperbaiki sementara untuk persiapan migrasi manual.</BaseAlert>
+            </div>
+            <Link :href="route('platform.courses.index')" class="btn btn-primary min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">Buka Course Builder</Link>
         </div>
 
         <!-- Filter chips -->
@@ -135,11 +134,14 @@ const statusLabel = (status) => {
                         </td>
                         <td class="px-6 py-3 text-right t-muted">{{ module.assignments_count }}</td>
                         <td class="px-6 py-3 text-right space-x-3">
-                            <Link :href="route('platform.modules.edit', module.id)" class="text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2" style="color: var(--brand)">Edit</Link>
-                            <BaseButton v-if="module.status === 'draft'" size="sm" variant="secondary" :loading="processing === `publish:${module.id}`" :disabled="processing !== null && processing !== `publish:${module.id}`" @click="publish(module.id)">{{ processing === `publish:${module.id}` ? 'Memproses...' : 'Terbitkan' }}</BaseButton>
-                            <BaseButton v-if="module.status === 'published'" size="sm" variant="secondary" :loading="processing === `archive:${module.id}`" :disabled="processing !== null && processing !== `archive:${module.id}`" @click="archive(module.id)">{{ processing === `archive:${module.id}` ? 'Memproses...' : 'Arsipkan' }}</BaseButton>
-                            <BaseButton v-if="module.status === 'archived'" size="sm" variant="secondary" :loading="processing === `publish:${module.id}`" :disabled="processing !== null && processing !== `publish:${module.id}`" @click="publish(module.id)">{{ processing === `publish:${module.id}` ? 'Memproses...' : 'Terbitkan lagi' }}</BaseButton>
-                            <BaseButton size="sm" variant="danger" :loading="processing === `destroy:${module.id}`" :disabled="processing !== null && processing !== `destroy:${module.id}`" @click="destroy(module.id)">{{ processing === `destroy:${module.id}` ? 'Memproses...' : 'Hapus' }}</BaseButton>
+                            <span v-if="module.is_frozen" class="text-xs font-semibold t-muted">Bukti beku</span>
+                            <template v-else>
+                                <Link :href="route('platform.modules.edit', module.id)" class="text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2" style="color: var(--brand)">Perbaiki</Link>
+                                <BaseButton v-if="module.status === 'draft'" size="sm" variant="secondary" :loading="processing === `publish:${module.id}`" :disabled="processing !== null && processing !== `publish:${module.id}`" @click="publish(module.id)">{{ processing === `publish:${module.id}` ? 'Memproses...' : 'Terbitkan' }}</BaseButton>
+                                <BaseButton v-if="module.status === 'published'" size="sm" variant="secondary" :loading="processing === `archive:${module.id}`" :disabled="processing !== null && processing !== `archive:${module.id}`" @click="archive(module.id)">{{ processing === `archive:${module.id}` ? 'Memproses...' : 'Arsipkan' }}</BaseButton>
+                                <BaseButton v-if="module.status === 'archived'" size="sm" variant="secondary" :loading="processing === `publish:${module.id}`" :disabled="processing !== null && processing !== `publish:${module.id}`" @click="publish(module.id)">{{ processing === `publish:${module.id}` ? 'Memproses...' : 'Terbitkan lagi' }}</BaseButton>
+                                <BaseButton size="sm" variant="danger" :loading="processing === `destroy:${module.id}`" :disabled="processing !== null && processing !== `destroy:${module.id}`" @click="destroy(module.id)">{{ processing === `destroy:${module.id}` ? 'Memproses...' : 'Hapus' }}</BaseButton>
+                            </template>
                         </td>
                     </tr>
                 </tbody>

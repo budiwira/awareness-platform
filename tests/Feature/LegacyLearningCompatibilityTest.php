@@ -47,6 +47,9 @@ test('a pre-cutover active assignment can finish through the compatibility runti
     ]);
     $assignment->forceFill(['created_at' => now()->subHour(), 'updated_at' => now()->subHour()])->save();
 
+    $this->actingAs($this->learner)->get(route('user.training.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('legacy_learning.has_records', true));
     $this->actingAs($this->learner)->get(route('user.training.show', $assignment))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -71,7 +74,9 @@ test('a manufactured post-cutover assignment is hidden and every runtime mutatio
 
     $this->actingAs($this->learner)->get(route('user.training.index'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->has('assignments', 0));
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('assignments', 0)
+            ->where('legacy_learning.has_records', false));
     $this->get(route('user.training.show', $assignment))->assertNotFound();
     $this->patchJson(route('user.training.complete', $assignment))->assertNotFound();
     $this->postJson(route('user.training.quiz.start', $assignment))->assertNotFound();

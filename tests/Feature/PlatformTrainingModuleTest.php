@@ -11,28 +11,38 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 test('super admin can list training modules', function () {
     $super = User::factory()->superAdmin()->create();
-    TrainingModule::create(['title' => 'Phishing 101', 'content' => 'Materi...', 'duration_minutes' => 10]);
+    $module = TrainingModule::create(['title' => 'Phishing 101', 'content' => 'Materi...', 'duration_minutes' => 10]);
+    $tenant = Tenant::factory()->create();
+    ModuleAssignment::create([
+        'tenant_id' => $tenant->id,
+        'user_id' => User::factory()->create(['tenant_id' => $tenant->id])->id,
+        'training_module_id' => $module->id,
+        'status' => 'assigned',
+    ]);
 
     $this->actingAs($super)
         ->get(route('platform.modules.index'))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->component('Platform/TrainingModules/Index'));
+        ->assertInertia(fn ($page) => $page
+            ->component('Platform/TrainingModules/Index')
+            ->where('modules.0.is_frozen', true));
 });
 
-test('super admin can create a training module', function () {
+test('super admin cannot create a new legacy training module after cutover', function () {
     $super = User::factory()->superAdmin()->create();
 
-    $this->actingAs($super)
+    $this->actingAs($super)->get(route('platform.modules.create'))->assertStatus(409);
+    $this
         ->post(route('platform.modules.store'), [
             'title' => 'Password Security',
             'content_html' => 'Gunakan password kuat...',
             'duration_minutes' => 15,
             'status' => 'published',
         ])
-        ->assertRedirect();
+        ->assertStatus(409);
 
-    $this->assertDatabaseHas('training_modules', ['title' => 'Password Security']);
-    $this->assertDatabaseHas('audit_logs', ['action' => 'module.created']);
+    $this->assertDatabaseMissing('training_modules', ['title' => 'Password Security']);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'legacy_module.creation_blocked']);
 });
 
 test('platform module preview receives sanitized rich content', function () {
@@ -47,6 +57,7 @@ test('platform module preview receives sanitized rich content', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Platform/TrainingModules/Show')
+            ->where('isFrozen', false)
             ->where('module.content_html', '<h2>Rich heading</h2>')
             ->where('module.content', 'Rich heading')
         );
@@ -65,21 +76,19 @@ test('module wizard only offers quizzes belonging to the edited module', functio
     $quiz = Quiz::create(['training_module_id' => $module->id, 'title' => 'Pretest', 'purpose' => 'pretest', 'passing_score' => 50]);
     Quiz::create(['training_module_id' => $other->id, 'title' => 'Other pretest', 'purpose' => 'pretest', 'passing_score' => 50]);
 
-    $this->actingAs($super)->get(route('platform.modules.create'))->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Platform/TrainingModules/Wizard')->has('quizzes', 0));
-    $this->get(route('platform.modules.edit', $module))->assertOk()
+    $this->actingAs($super)->get(route('platform.modules.edit', $module))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Platform/TrainingModules/Wizard')
             ->has('quizzes', 1)->where('quizzes.0.id', $quiz->id)->where('quizzes.0.purpose', 'pretest'));
 });
 
-test('module creation rejects existing quiz IDs even in a forged request', function () {
+test('module creation cutoff rejects existing quiz IDs even in a forged request', function () {
     $super = User::factory()->superAdmin()->create();
     $module = TrainingModule::create(['title' => 'Other', 'content' => 'Materi', 'duration_minutes' => 10]);
     $quiz = Quiz::create(['training_module_id' => $module->id, 'title' => 'Pretest', 'purpose' => 'pretest', 'passing_score' => 50]);
     $this->actingAs($super)->postJson(route('platform.modules.store'), [
         'title' => 'New', 'content_html' => '<p>Materi</p>', 'duration_minutes' => 10, 'status' => 'draft',
         'pretest_quiz_id' => $quiz->id, 'posttest_quiz_id' => $quiz->id,
-    ])->assertUnprocessable()->assertJsonValidationErrors(['pretest_quiz_id', 'posttest_quiz_id']);
+    ])->assertStatus(409);
     $this->assertDatabaseMissing('training_modules', ['title' => 'New']);
 });
 
@@ -192,6 +201,29 @@ test('assigned legacy Module also freezes private media replacement', function (
     $this->actingAs($super)->postJson(route('platform.modules.media.store', $module), [
         'file' => UploadedFile::fake()->create('replacement.png', 1, 'image/png'),
     ])->assertUnprocessable()->assertJsonValidationErrors('legacy_module');
+
+    expect(Storage::disk('private')->allFiles('module-media'))->toBeEmpty();
+});
+
+test('assigned legacy Module edit and generic legacy media upload cannot bypass the transition', function () {
+    Storage::fake('private');
+    $super = User::factory()->superAdmin()->create();
+    $tenant = Tenant::factory()->create();
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create([
+        'title' => 'Assigned evidence', 'content_html' => '<p>Bukti</p>', 'duration_minutes' => 10,
+        'status' => 'published', 'is_active' => true,
+    ]);
+    ModuleAssignment::create([
+        'tenant_id' => $tenant->id, 'user_id' => $learner->id,
+        'training_module_id' => $module->id, 'status' => 'assigned',
+    ]);
+
+    $this->actingAs($super)->get(route('platform.modules.edit', $module))
+        ->assertRedirect()->assertSessionHasErrors('legacy_module');
+    $this->postJson(route('platform.media.store'), [
+        'file' => UploadedFile::fake()->create('orphan.png', 1, 'image/png'),
+    ])->assertStatus(409);
 
     expect(Storage::disk('private')->allFiles('module-media'))->toBeEmpty();
 });

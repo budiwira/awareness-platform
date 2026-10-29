@@ -4,10 +4,11 @@ import BaseBadge from '@/Components/BaseBadge.vue';
 import BaseButton from '@/Components/BaseButton.vue';
 import BaseInput from '@/Components/BaseInput.vue';
 import BaseTextarea from '@/Components/BaseTextarea.vue';
+import BaseAlert from '@/Components/BaseAlert.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
-const props = defineProps({ quiz: { type: Object, required: true } });
+const props = defineProps({ quiz: { type: Object, required: true }, isFrozen: Boolean });
 const form = useForm({ question: '', options: ['', ''], correct_index: 0 });
 
 const purposeLabel = (purpose) => ({ pretest: 'Pretest', posttest: 'Posttest', practice: 'Latihan' }[purpose] ?? 'Quiz');
@@ -57,6 +58,9 @@ const submit = () => {
                     <div><dt>Visibilitas kunci</dt><dd>Platform Admin</dd></div>
                 </dl>
             </header>
+            <BaseAlert :variant="isFrozen ? 'info' : 'warning'" :title="isFrozen ? 'Bukti Quiz dibekukan' : 'Quiz legacy sementara'">
+                {{ isFrozen ? 'Pertanyaan dan kunci jawaban hanya dapat ditinjau. Perubahan diblokir server-side karena Module pernah ditugaskan.' : 'Quiz ini hanya dapat diperbaiki selama Module belum pernah ditugaskan; Course tetap menjadi authoring utama.' }}
+            </BaseAlert>
 
             <section aria-labelledby="question-list-title">
                 <div class="section-heading">
@@ -81,10 +85,10 @@ const submit = () => {
                         </ol>
                     </article>
                 </div>
-                <div v-else class="card mt-4"><EmptyState title="Belum ada pertanyaan" message="Gunakan formulir di bawah untuk menambahkan pertanyaan pertama." /></div>
+                <div v-else class="card mt-4"><EmptyState title="Belum ada pertanyaan" :message="isFrozen ? 'Bukti Quiz ini tidak memiliki pertanyaan dan tetap baca-saja.' : 'Gunakan formulir di bawah untuk menambahkan pertanyaan pertama.'" /></div>
             </section>
 
-            <section class="question-editor card" aria-labelledby="question-editor-title">
+            <section v-if="!isFrozen" class="question-editor card" aria-labelledby="question-editor-title">
                 <div class="section-heading">
                     <div><p class="section-kicker">Question editor</p><h2 id="question-editor-title" class="font-display">Tambah pertanyaan</h2><p>Tambahkan 2–6 pilihan, lalu tandai satu pilihan sebagai kunci jawaban.</p></div>
                 </div>

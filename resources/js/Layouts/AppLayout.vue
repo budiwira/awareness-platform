@@ -181,9 +181,11 @@ const menus = computed(() => {
             { label: 'Badge', route: 'user.badges.index', icon: 'badge' },
             { label: 'Leaderboard', route: 'user.leaderboard.index', icon: 'leaderboard' },
         ]},
-        { section: 'Kompatibilitas', subdued: true, items: [
-            { label: 'Training Legacy', route: 'user.training.index', icon: 'legacy' },
-        ]},
+        ...(page.props.legacy_learning?.has_records ? [
+            { section: 'Kompatibilitas', subdued: true, items: [
+                { label: 'Training Legacy', route: 'user.training.index', icon: 'legacy' },
+            ]},
+        ] : []),
     ];
 });
 

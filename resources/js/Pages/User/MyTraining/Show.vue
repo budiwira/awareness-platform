@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import RichContent from '@/Components/RichContent.vue';
 import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
+import BaseAlert from '@/Components/BaseAlert.vue';
 
 const props = defineProps({
     assignment: Object,
@@ -13,9 +14,11 @@ const props = defineProps({
     pretestAttempt: Object,
     posttestAttempt: Object,
     lifecycle: Object,
+    compatibility: Object,
 });
 
 const isCompleted = computed(() => props.assignment.status === 'completed');
+const isReadOnly = computed(() => Boolean(props.compatibility?.read_only));
 
 const statusBadgeClass = computed(() => {
     if (isCompleted.value) return 'status-completed';
@@ -68,6 +71,9 @@ const confirmComplete = () => {
         </div>
 
         <div class="card p-6 sm:p-8 fade-in">
+            <BaseAlert class="mb-6" :variant="isReadOnly ? 'info' : 'warning'" :title="isReadOnly ? 'Riwayat training legacy' : 'Assignment kompatibilitas aktif'">
+                {{ isReadOnly ? 'Catatan ini bersifat baca-saja dan tidak dapat diubah atau dibuka kembali.' : 'Selesaikan assignment lama ini di sini. Semua pembelajaran baru tersedia melalui Course.' }}
+            </BaseAlert>
             <div class="mb-8 border-b b-line pb-6">
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div>
@@ -136,10 +142,10 @@ const confirmComplete = () => {
             </div>
 
             <div v-else class="rounded-xl border b-line bg-app p-6 sm:p-8">
-                <p class="text-xs font-semibold uppercase tracking-wide t-muted mb-2">Tahap 4 dari 4</p>
-                <h2 class="font-display text-xl font-semibold t-ink mb-2">Modul selesai</h2>
-                <p class="max-w-2xl text-sm leading-6 t-muted mb-5">Anda telah menyelesaikan posttest. Tinjau hasilnya untuk melihat perkembangan pemahaman Anda.</p>
-                <Link v-if="posttestAttempt" :href="route('user.quiz.result', posttestAttempt.id)" class="btn btn-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Lihat Hasil dan Learning Gain</Link>
+                <p class="text-xs font-semibold uppercase tracking-wide t-muted mb-2">Riwayat baca-saja</p>
+                <h2 class="font-display text-xl font-semibold t-ink mb-2">Modul legacy selesai</h2>
+                <p class="max-w-2xl text-sm leading-6 t-muted mb-5">Hasil ini disimpan sebagai bukti training legacy dan tidak diubah menjadi Learning Gain Course.</p>
+                <Link v-if="posttestAttempt" :href="route('user.quiz.result', posttestAttempt.id)" class="btn btn-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2">Lihat hasil legacy</Link>
             </div>
         </div>
         <ConfirmationDialog

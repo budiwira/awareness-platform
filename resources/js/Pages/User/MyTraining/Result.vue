@@ -21,12 +21,12 @@ const resultMessage = computed(() => {
 </script>
 
 <template>
-    <Head title="Hasil Quiz" />
+    <Head title="Hasil Training Legacy" />
 
-    <AppLayout title="Hasil Quiz">
+    <AppLayout title="Hasil Training Legacy">
         <div class="max-w-2xl mx-auto space-y-6">
             <div class="card p-8 text-center">
-                <div class="text-sm font-medium mb-2 t-muted">HASIL QUIZ</div>
+                <div class="text-sm font-medium mb-2 t-muted">HASIL TRAINING LEGACY</div>
                 <h1 class="font-display text-3xl font-bold mb-6 t-ink">{{ attempt.quiz.title }}</h1>
                 <div class="mx-auto w-28 h-28 rounded-2xl flex items-center justify-center text-3xl font-display font-bold mb-4"
                     :class="attempt.passed ? 'badge-ok' : 'badge-warn'">
@@ -41,13 +41,14 @@ const resultMessage = computed(() => {
             </div>
 
             <div v-if="learningGain !== null" class="card p-6">
-                <div class="text-sm font-medium mb-1 t-muted">Learning gain</div>
+                <div class="text-sm font-medium mb-1 t-muted">Learning gain legacy</div>
                 <div class="text-2xl font-bold" :style="{ color: learningGain >= 0 ? 'var(--ok)' : 'var(--danger)' }">
                     {{ learningGain > 0 ? '+' : '' }}{{ learningGain }}%
                 </div>
                 <div class="text-sm mt-1 t-muted">
                     Perbandingan nilai pretest {{ assignment.pretest_score }}% dan nilai posttest terbaik {{ assignment.score }}%.
                 </div>
+                <p class="mt-3 text-xs t-muted">Metrik historis ini terpisah dari Learning Gain Course.</p>
             </div>
 
             <div class="card p-6 flex flex-wrap gap-3 justify-center">

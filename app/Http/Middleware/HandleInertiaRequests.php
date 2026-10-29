@@ -2,6 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\UserRole;
+use App\Models\ModuleAssignment;
+use App\Services\LegacyLearningCompatibility;
 use App\Services\TenantEntitlement;
 use App\Services\TrialLifecycleReadModel;
 use Illuminate\Http\Request;
@@ -20,6 +23,7 @@ class HandleInertiaRequests extends Middleware
     {
         $entitlements = null;
         $trialLifecycle = null;
+        $legacyLearning = ['has_records' => false];
 
         if ($request->user() && $request->user()->tenant) {
             $entitlement = app(TenantEntitlement::class);
@@ -30,6 +34,14 @@ class HandleInertiaRequests extends Middleware
                 'module_ids' => $entitlement->getEntitledModuleIds($tenant),
             ];
             $trialLifecycle = app(TrialLifecycleReadModel::class)->forTenant($tenant);
+        }
+
+        if ($request->user()?->role === UserRole::User) {
+            $legacyQuery = ModuleAssignment::query()
+                ->where('tenant_id', $request->user()->tenant_id)
+                ->where('user_id', $request->user()->id);
+            app(LegacyLearningCompatibility::class)->constrainToPreCutover($legacyQuery);
+            $legacyLearning['has_records'] = $legacyQuery->exists();
         }
 
         return array_merge(parent::share($request), [
@@ -46,6 +58,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'entitlements' => $entitlements,
             'trial_lifecycle' => $trialLifecycle,
+            'legacy_learning' => $legacyLearning,
             'unread' => $request->user() ? $request->user()->unreadNotifications()->count() : 0,
             'flash' => [
                 'success' => $request->session()->get('success'),

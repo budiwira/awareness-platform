@@ -15,8 +15,27 @@ test('primary authenticated navigation is Course first with explicit legacy comp
         ->toContain("{ section: 'Kompatibilitas', items: [")
         ->toContain("{ label: 'Training Legacy', route: 'tenant.assignments.index' }")
         ->toContain("{ label: 'Training Legacy', route: 'user.training.index', icon: 'legacy' }")
+        ->toContain('page.props.legacy_learning?.has_records')
         ->not->toContain("{ label: 'Penugasan Pelatihan'")
         ->not->toContain("{ label: 'Training', route: 'user.training.index' }");
+});
+
+test('legacy learning pages present Course as primary and terminal evidence as read only', function () {
+    $learnerIndex = file_get_contents(resource_path('js/Pages/User/MyTraining/Index.vue'));
+    $learnerShow = file_get_contents(resource_path('js/Pages/User/MyTraining/Show.vue'));
+    $platformModules = file_get_contents(resource_path('js/Pages/Platform/TrainingModules/Index.vue'));
+
+    expect($learnerIndex)
+        ->toContain('Course adalah alur utama')
+        ->toContain('Riwayat training legacy')
+        ->toContain('Catatan selesai atau dibatalkan tidak dapat diubah maupun dibuka kembali.')
+        ->and($learnerShow)
+        ->toContain('Riwayat training legacy')
+        ->toContain('tidak diubah menjadi Learning Gain Course')
+        ->and($platformModules)
+        ->toContain('Authoring legacy dihentikan')
+        ->toContain('Buka Course Builder')
+        ->not->toContain("route('platform.modules.create')");
 });
 
 test('current dashboards and user management lead to Course workflows without relabeling score history', function () {

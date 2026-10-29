@@ -18,11 +18,14 @@ class QuizController extends Controller
         Gate::authorize('viewAny', Quiz::class);
 
         $quizzes = Quiz::whereNotNull('training_module_id')
-            ->with(['module:id,title', 'questions'])
+            ->with([
+                'module' => fn ($query) => $query->select(['id', 'title'])->withExists('assignments'),
+                'questions',
+            ])
             ->orderBy('created_at', 'desc')
             ->get();
 
-        $modules = TrainingModule::orderBy('title')->get(['id', 'title']);
+        $modules = TrainingModule::doesntHave('assignments')->orderBy('title')->get(['id', 'title']);
 
         return Inertia::render('Platform/Quizzes/Index', [
             'quizzes' => $quizzes,
@@ -57,7 +60,10 @@ class QuizController extends Controller
 
         $quiz->load(['module:id,title', 'questions']);
 
-        return Inertia::render('Platform/Quizzes/Show', ['quiz' => $quiz]);
+        return Inertia::render('Platform/Quizzes/Show', [
+            'quiz' => $quiz,
+            'isFrozen' => $quiz->module?->assignments()->exists() ?? true,
+        ]);
     }
 
     public function storeQuestion(Request $request, Quiz $quiz)

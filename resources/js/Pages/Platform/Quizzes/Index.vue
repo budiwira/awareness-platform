@@ -1,6 +1,7 @@
 <script setup>
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
+import BaseAlert from '@/Components/BaseAlert.vue';
 import BaseButton from '@/Components/BaseButton.vue';
 import BaseInput from '@/Components/BaseInput.vue';
 import BaseSelect from '@/Components/BaseSelect.vue';
@@ -57,7 +58,7 @@ const submit = () => {
                         Kelola Quiz berbasis modul training legacy. Kunci jawaban hanya tersedia pada ruang authoring Platform Admin.
                     </p>
                 </div>
-                <BaseButton class="w-full sm:w-auto" @click="showForm ? closeForm() : openForm()">
+                <BaseButton v-if="modules.length" class="w-full sm:w-auto" @click="showForm ? closeForm() : openForm()">
                     <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path v-if="!showForm" stroke-linecap="round" d="M12 5v14M5 12h14" />
                         <path v-else stroke-linecap="round" d="M6 12h12" />
@@ -65,6 +66,7 @@ const submit = () => {
                     {{ showForm ? 'Tutup formulir' : 'Buat Quiz' }}
                 </BaseButton>
             </header>
+            <BaseAlert variant="info" title="Quiz legacy dalam transisi baca-saja">Quiz pada Module yang pernah ditugaskan dibekukan. Authoring sementara hanya tersedia untuk Module yang belum pernah ditugaskan.</BaseAlert>
 
             <section v-if="showForm" class="card quiz-create" aria-labelledby="create-quiz-title">
                 <div class="section-heading">
@@ -125,7 +127,7 @@ const submit = () => {
                                     <td class="px-5 py-4"><BaseBadge variant="info">{{ purposeLabel(quiz.purpose) }}</BaseBadge></td>
                                     <td class="px-5 py-4 text-right tabular-nums t-ink">{{ quiz.questions?.length ?? 0 }}</td>
                                     <td class="px-5 py-4 text-right tabular-nums t-ink">{{ quiz.passing_score }}%</td>
-                                    <td class="px-5 py-4 text-right"><Link :href="route('platform.quizzes.show', quiz.id)" class="btn btn-primary">Buka authoring</Link></td>
+                                    <td class="px-5 py-4 text-right"><Link :href="route('platform.quizzes.show', quiz.id)" class="btn" :class="quiz.module?.assignments_exists ? 'btn-secondary' : 'btn-primary'">{{ quiz.module?.assignments_exists ? 'Lihat bukti' : 'Buka edit' }}</Link></td>
                                 </tr>
                             </tbody>
                         </table>
@@ -141,14 +143,14 @@ const submit = () => {
                                 <div><dt>Jumlah soal</dt><dd>{{ quiz.questions?.length ?? 0 }}</dd></div>
                                 <div><dt>Passing score</dt><dd>{{ quiz.passing_score }}%</dd></div>
                             </dl>
-                            <Link :href="route('platform.quizzes.show', quiz.id)" class="btn btn-primary mt-5 w-full">Buka authoring</Link>
+                            <Link :href="route('platform.quizzes.show', quiz.id)" class="btn mt-5 w-full" :class="quiz.module?.assignments_exists ? 'btn-secondary' : 'btn-primary'">{{ quiz.module?.assignments_exists ? 'Lihat bukti' : 'Buka edit' }}</Link>
                         </article>
                     </div>
                 </template>
 
                 <div v-else class="card">
-                    <EmptyState title="Belum ada Quiz legacy" message="Buat Quiz pertama dan hubungkan ke modul training yang tersedia." />
-                    <div class="flex justify-center px-6 pb-8"><BaseButton @click="openForm">Buat Quiz pertama</BaseButton></div>
+                    <EmptyState title="Belum ada Quiz legacy" message="Quiz baru hanya dapat ditambahkan sementara pada Module lama yang belum pernah ditugaskan." />
+                    <div v-if="modules.length" class="flex justify-center px-6 pb-8"><BaseButton @click="openForm">Tambah Quiz kompatibilitas</BaseButton></div>
                 </div>
             </section>
         </main>
