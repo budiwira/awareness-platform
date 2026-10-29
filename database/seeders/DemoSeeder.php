@@ -3,13 +3,18 @@
 namespace Database\Seeders;
 
 use App\Enums\UserRole;
+use App\Models\ArticleContent;
 use App\Models\CaseParticipation;
 use App\Models\CaseScene;
 use App\Models\CaseStudy;
-use App\Models\ModuleAssignment;
+use App\Models\Course;
+use App\Models\CourseAssignment;
+use App\Models\CourseModule;
+use App\Models\CourseVersion;
+use App\Models\LearningItem;
 use App\Models\Package;
 use App\Models\Quiz;
-use App\Models\QuizAttempt;
+use App\Models\QuizPlacement;
 use App\Models\QuizQuestion;
 use App\Models\Subscription;
 use App\Models\Tenant;
@@ -52,7 +57,7 @@ class DemoSeeder extends Seeder
         };
 
         $acmeAdmin = $mkUser($acme, 'Admin Acme', 'admin@acme.local', UserRole::TenantAdmin);
-        $mkUser($beta, 'Admin Beta', 'admin@beta.local', UserRole::TenantAdmin);
+        $betaAdmin = $mkUser($beta, 'Admin Beta', 'admin@beta.local', UserRole::TenantAdmin);
 
         $acmeUsers = collect([
             ['Budi Santoso', 'budi@acme.local'],
@@ -143,6 +148,78 @@ class DemoSeeder extends Seeder
             Subscription::create(['tenant_id' => $beta->id, 'package_id' => $starter->id, 'status' => 'active', 'started_at' => now()->subMonth()]);
         }
 
+        // ---------- CANONICAL COURSE ----------
+        $platform = User::where('email', 'superadmin@platform.local')->firstOrFail();
+        $course = Course::where('code', 'demo-phishing-awareness')->first()
+            ?? Course::forceCreate(['code' => 'demo-phishing-awareness', 'created_by' => $platform->id, 'next_version_number' => 2]);
+        $version = $course->currentPublishedVersion;
+        if (! $version) {
+            $version = CourseVersion::forceCreate([
+                'course_id' => $course->id,
+                'version_number' => 1,
+                'state' => 'draft',
+                'title' => 'Phishing Awareness',
+                'description' => 'Course demo untuk mengukur peningkatan awareness phishing.',
+                'learning_objectives' => ['Mengenali indikator phishing', 'Memilih tindakan pelaporan yang aman'],
+                'estimated_duration_minutes' => 20,
+                'created_by' => $platform->id,
+            ]);
+            $module = CourseModule::forceCreate([
+                'course_version_id' => $version->id,
+                'title' => 'Kenali dan Tanggapi Phishing',
+                'description' => 'Alur Pretest, materi inti, dan Posttest.',
+                'position' => 1,
+            ]);
+            $items = collect([
+                ['type' => 'quiz', 'title' => 'Pretest Awareness', 'position' => 1, 'duration' => 180],
+                ['type' => 'article', 'title' => 'Indikator dan Pelaporan Phishing', 'position' => 2, 'duration' => 600],
+                ['type' => 'quiz', 'title' => 'Posttest Awareness', 'position' => 3, 'duration' => 180],
+            ])->map(fn (array $item) => LearningItem::forceCreate([
+                'course_module_id' => $module->id,
+                'type' => $item['type'],
+                'title' => $item['title'],
+                'position' => $item['position'],
+                'is_required' => true,
+                'estimated_duration_seconds' => $item['duration'],
+            ]));
+            ArticleContent::forceCreate([
+                'learning_item_id' => $items[1]->id,
+                'content_html' => '<h2>Verifikasi sebelum bertindak</h2><p>Periksa pengirim, tujuan tautan, dan konteks permintaan. Laporkan pesan mencurigakan melalui kanal resmi organisasi.</p>',
+            ]);
+            foreach ([0 => ['pretest', 1], 2 => ['posttest', 3]] as $index => [$purpose, $limit]) {
+                $quiz = Quiz::forceCreate([
+                    'course_version_id' => $version->id,
+                    'title' => ucfirst($purpose).' Phishing Awareness',
+                    'passing_score' => 70,
+                    'duration_minutes' => 5,
+                    'is_active' => true,
+                    'purpose' => null,
+                ]);
+                QuizQuestion::create([
+                    'quiz_id' => $quiz->id,
+                    'position' => 1,
+                    'question' => 'Apa tindakan paling aman saat menerima permintaan kredensial mendesak?',
+                    'options' => ['Verifikasi melalui kanal resmi', 'Kirim kredensial agar cepat', 'Klik semua tautan', 'Teruskan ke semua rekan'],
+                    'correct_index' => 0,
+                    'explanation' => 'Verifikasi independen mencegah manipulasi melalui urgensi palsu.',
+                ]);
+                QuizPlacement::forceCreate([
+                    'learning_item_id' => $items[$index]->id,
+                    'quiz_id' => $quiz->id,
+                    'purpose' => $purpose,
+                    'base_attempt_limit' => $limit,
+                    'learner_instructions' => $purpose === 'pretest'
+                        ? 'Jawab sesuai pemahaman awal Anda.'
+                        : 'Gunakan materi Course untuk memilih tindakan paling aman.',
+                ]);
+            }
+            $version->forceFill(['state' => 'published', 'published_by' => $platform->id, 'published_at' => now()])->save();
+            $course->forceFill(['current_published_version_id' => $version->id, 'current_draft_version_id' => null])->save();
+        }
+        foreach (collect([$pro, $starter])->filter() as $package) {
+            $package->courses()->syncWithoutDetaching([$course->id => ['created_by' => $platform->id, 'created_at' => now()]]);
+        }
+
         // ---------- ACTIVITY PER USER ----------
         $profiles = [
             ['user' => $acmeUsers[0], 'quiz' => [90, 85, 100], 'case' => 100, 'ttx' => 90],
@@ -153,37 +230,21 @@ class DemoSeeder extends Seeder
             ['user' => $acmeUsers[5], 'quiz' => [100, 90, 80], 'case' => 100, 'ttx' => 85],
         ];
 
-        $modules = collect([$modPhishing, $modPassword, $modSocial]);
         $scenes = $case->scenes()->orderBy('order')->get();
 
         foreach ($profiles as $p) {
             $u = $p['user'];
 
-            foreach ($modules as $i => $m) {
-                $quizScore = $p['quiz'][$i];
-
-                ModuleAssignment::firstOrCreate(
-                    ['user_id' => $u->id, 'training_module_id' => $m->id],
-                    [
-                        'tenant_id' => $u->tenant_id,
-                        'status' => $quizScore === null ? 'assigned' : 'completed',
-                        'score' => $quizScore,
-                        'completed_at' => $quizScore !== null ? now()->subDays(rand(1, 20)) : null,
-                    ]
-                );
-
-                if ($quizScore !== null) {
-                    $quiz = Quiz::where('training_module_id', $m->id)->first();
-                    QuizAttempt::firstOrCreate(
-                        ['quiz_id' => $quiz->id, 'user_id' => $u->id],
-                        [
-                            'tenant_id' => $u->tenant_id,
-                            'score' => $quizScore,
-                            'passed' => $quizScore >= ($quiz->passing_score ?? 70),
-                            'answers' => [],
-                        ]
-                    );
-                }
+            if (! CourseAssignment::where(['tenant_id' => $u->tenant_id, 'learner_id' => $u->id, 'course_id' => $course->id])->exists()) {
+                CourseAssignment::forceCreate([
+                    'tenant_id' => $u->tenant_id,
+                    'learner_id' => $u->id,
+                    'course_id' => $course->id,
+                    'course_version_id' => $version->id,
+                    'assigned_by' => $acmeAdmin->id,
+                    'status' => 'assigned',
+                    'assigned_at' => now()->subDays(7),
+                ]);
             }
 
             if ($p['case'] !== null) {
@@ -240,9 +301,16 @@ class DemoSeeder extends Seeder
         }
 
         // ---------- BETA: aktivitas minimal (kontras di platform report) ----------
-        ModuleAssignment::firstOrCreate(
-            ['user_id' => $betaUser->id, 'training_module_id' => $modPhishing->id],
-            ['tenant_id' => $beta->id, 'status' => 'assigned']
-        );
+        if (! CourseAssignment::where(['tenant_id' => $beta->id, 'learner_id' => $betaUser->id, 'course_id' => $course->id])->exists()) {
+            CourseAssignment::forceCreate([
+                'tenant_id' => $beta->id,
+                'learner_id' => $betaUser->id,
+                'course_id' => $course->id,
+                'course_version_id' => $version->id,
+                'assigned_by' => $betaAdmin->id,
+                'status' => 'assigned',
+                'assigned_at' => now()->subDay(),
+            ]);
+        }
     }
 }
