@@ -7,9 +7,9 @@ use App\Enums\UserRole;
 use App\Models\CourseAssignment;
 use App\Models\CourseQuizAttemptGrant;
 use App\Models\QuizAttempt;
-use App\Models\QuizPlacement;
 use App\Models\User;
 use App\Support\Audit\Audit;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -48,21 +48,22 @@ class CourseQuizAttemptGrantService
                 422,
                 'Item bukan Quiz wajib yang sedang terblokir.',
             );
-            $placement = QuizPlacement::query()->where('learning_item_id', $itemId)->firstOrFail();
-            abort_if(
-                in_array($placement->purpose, [CourseAssessmentPolicy::PRETEST, CourseAssessmentPolicy::POSTTEST], true),
-                422,
-                'Pretest dan Posttest Awareness tidak menerima tambahan attempt.',
-            );
+            try {
+                $grant = CourseQuizAttemptGrant::forceCreate([
+                    'tenant_id' => $locked->tenant_id,
+                    'course_assignment_id' => $locked->id,
+                    'learning_item_id' => $itemId,
+                    'granted_by' => $actor->id,
+                    'reason' => $reason,
+                    'created_at' => now(),
+                ]);
+            } catch (QueryException $exception) {
+                if ($exception->getCode() !== '23514') {
+                    throw $exception;
+                }
 
-            $grant = CourseQuizAttemptGrant::forceCreate([
-                'tenant_id' => $locked->tenant_id,
-                'course_assignment_id' => $locked->id,
-                'learning_item_id' => $itemId,
-                'granted_by' => $actor->id,
-                'reason' => $reason,
-                'created_at' => now(),
-            ]);
+                abort(422, 'Pretest dan Posttest Awareness tidak menerima tambahan attempt.');
+            }
             DB::statement("SELECT set_config('app.course_quiz_grant_id', ?, true)", [(string) $grant->id]);
             $locked->forceFill(['status' => CourseAssignmentStatus::InProgress])->save();
             Audit::logAs($actor, 'course.quiz_extra_attempt_granted', $grant, [

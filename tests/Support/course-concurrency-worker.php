@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\CourseAssignment;
+use App\Models\QuizAttempt;
 use App\Models\User;
 use App\Services\CourseAssignmentService;
 use App\Services\CourseCompletionService;
@@ -88,6 +89,17 @@ try {
                 'option_orders' => array_map(fn (array $question): array => $question['options'], $attempt['questions']),
             ];
         })(),
+        'quiz-submit' => (function () use ($actor, $fixture, $arguments): array {
+            $result = app(CourseQuizRuntimeService::class)->submit(
+                $actor,
+                CourseAssignment::query()->findOrFail((int) $fixture['assignmentId']),
+                (int) $arguments['item_id'],
+                QuizAttempt::query()->findOrFail((int) $arguments['attempt_id']),
+                $arguments['answers'],
+            );
+
+            return [...$result, 'worker_status' => 'ok'];
+        })(),
         'quiz-grant' => (function () use ($actor, $fixture, $arguments): array {
             $grant = app(CourseQuizAttemptGrantService::class)->grant(
                 $actor,
@@ -133,7 +145,7 @@ try {
     echo json_encode(['status' => 'conflict', 'message' => $exception->getMessage()], JSON_THROW_ON_ERROR);
 } catch (HttpException $exception) {
     echo json_encode([
-        'status' => $exception->getStatusCode() === 409 ? 'conflict' : 'forbidden',
+        'status' => in_array($exception->getStatusCode(), [409, 422], true) ? 'conflict' : 'forbidden',
         'message' => $exception->getMessage(),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $exception) {

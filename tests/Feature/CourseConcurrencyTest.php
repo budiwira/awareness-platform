@@ -75,10 +75,13 @@ function seedCommittedCourseConcurrencyFixture(string $scenario): array
 
         $itemIds = [];
         $quizId = null;
+        $questionId = null;
         $videoAssetId = null;
         $itemTypes = match ($scenario) {
             'certificate' => ['article', 'article'],
-            'quiz-start', 'quiz-grant' => ['quiz'],
+            'quiz-start', 'quiz-grant', 'awareness-pretest-start', 'awareness-pretest-submit',
+            'awareness-posttest-final-start', 'awareness-posttest-third-submit',
+            'awareness-posttest-cooldown', 'awareness-posttest-grant' => ['quiz'],
             'video' => ['video', 'article'],
             'assignment' => [],
             default => throw new InvalidArgumentException("Unknown fixture scenario [{$scenario}]."),
@@ -104,14 +107,18 @@ function seedCommittedCourseConcurrencyFixture(string $scenario): array
                     'title' => 'Quiz Concurrency', 'passing_score' => 70, 'is_active' => true,
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
-                $owner->table('quiz_questions')->insert([
+                $questionId = $owner->table('quiz_questions')->insertGetId([
                     'quiz_id' => $quizId, 'position' => 1, 'question' => 'Pilihan aman?',
                     'options' => '["Laporkan","Abaikan"]', 'correct_index' => 0,
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
+                $purpose = str_contains($scenario, 'pretest')
+                    ? 'pretest'
+                    : (str_contains($scenario, 'posttest') ? 'posttest' : 'knowledge_check');
                 $owner->table('quiz_placements')->insert([
-                    'learning_item_id' => $itemId, 'quiz_id' => $quizId, 'purpose' => 'knowledge_check',
-                    'base_attempt_limit' => 1, 'created_at' => now(), 'updated_at' => now(),
+                    'learning_item_id' => $itemId, 'quiz_id' => $quizId,
+                    'base_attempt_limit' => $purpose === 'posttest' ? 3 : 1,
+                    'purpose' => $purpose, 'created_at' => now(), 'updated_at' => now(),
                 ]);
             } elseif ($type === 'video') {
                 $videoAssetId = $owner->table('media_assets')->insertGetId([
@@ -145,9 +152,13 @@ function seedCommittedCourseConcurrencyFixture(string $scenario): array
             $assignmentId = $owner->table('course_assignments')->insertGetId([
                 'tenant_id' => $tenantId, 'learner_id' => $learnerId, 'course_id' => $courseId,
                 'course_version_id' => $versionId, 'assigned_by' => $adminId,
-                'status' => $scenario === 'quiz-grant' ? 'needs_attention' : 'assigned',
+                'status' => match ($scenario) {
+                    'quiz-grant', 'awareness-posttest-grant' => 'needs_attention',
+                    'awareness-posttest-third-submit' => 'in_progress',
+                    default => 'assigned',
+                },
                 'assigned_at' => now(),
-                'started_at' => $scenario === 'quiz-grant' ? now() : null,
+                'started_at' => in_array($scenario, ['quiz-grant', 'awareness-posttest-grant', 'awareness-posttest-third-submit'], true) ? now() : null,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             if ($scenario === 'certificate') {
@@ -164,6 +175,44 @@ function seedCommittedCourseConcurrencyFixture(string $scenario): array
                     'submitted_at' => now(), 'score' => null, 'passed' => false,
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
+            } elseif ($scenario === 'awareness-pretest-submit') {
+                $owner->table('quiz_attempts')->insert([
+                    'quiz_id' => $quizId, 'user_id' => $learnerId, 'tenant_id' => $tenantId,
+                    'course_assignment_id' => $assignmentId, 'learning_item_id' => $itemIds[0],
+                    'attempt_number' => 1, 'status' => 'in_progress', 'started_at' => now()->subMinute(),
+                    'question_order' => json_encode([$questionId]),
+                    'option_orders' => json_encode([$questionId => [0, 1]]),
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            } elseif (str_starts_with($scenario, 'awareness-posttest-')) {
+                $submittedAttempts = match ($scenario) {
+                    'awareness-posttest-cooldown' => [now()->subHours(2)],
+                    'awareness-posttest-final-start', 'awareness-posttest-third-submit' => [now()->subHours(5), now()->subHours(3)],
+                    'awareness-posttest-grant' => [now()->subHours(7), now()->subHours(5), now()->subHours(3)],
+                    default => [],
+                };
+                foreach ($submittedAttempts as $index => $submittedAt) {
+                    $owner->table('quiz_attempts')->insert([
+                        'quiz_id' => $quizId, 'user_id' => $learnerId, 'tenant_id' => $tenantId,
+                        'course_assignment_id' => $assignmentId, 'learning_item_id' => $itemIds[0],
+                        'attempt_number' => $index + 1, 'status' => 'submitted',
+                        'started_at' => $submittedAt->copy()->subMinute(), 'submitted_at' => $submittedAt,
+                        'score' => 0, 'passed' => false, 'answers' => json_encode([$questionId => 1]),
+                        'question_order' => json_encode([$questionId]),
+                        'option_orders' => json_encode([$questionId => [0, 1]]),
+                        'created_at' => $submittedAt, 'updated_at' => $submittedAt,
+                    ]);
+                }
+                if ($scenario === 'awareness-posttest-third-submit') {
+                    $owner->table('quiz_attempts')->insert([
+                        'quiz_id' => $quizId, 'user_id' => $learnerId, 'tenant_id' => $tenantId,
+                        'course_assignment_id' => $assignmentId, 'learning_item_id' => $itemIds[0],
+                        'attempt_number' => 3, 'status' => 'in_progress', 'started_at' => now()->subMinute(),
+                        'question_order' => json_encode([$questionId]),
+                        'option_orders' => json_encode([$questionId => [0, 1]]),
+                        'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
             } elseif ($scenario === 'video') {
                 $owner->table('course_video_progress')->insert([
                     'tenant_id' => $tenantId, 'course_assignment_id' => $assignmentId,
@@ -186,7 +235,7 @@ function seedCommittedCourseConcurrencyFixture(string $scenario): array
 
         return compact(
             'tenantId', 'slug', 'platformId', 'adminId', 'learnerId', 'packageId',
-            'courseId', 'versionId', 'moduleId', 'itemIds', 'quizId', 'videoAssetId', 'assignmentId',
+            'courseId', 'versionId', 'moduleId', 'itemIds', 'quizId', 'questionId', 'videoAssetId', 'assignmentId',
         ) + ['videoSessionId' => $scenario === 'video' ? $owner->table('course_video_playback_sessions')
             ->where('course_assignment_id', $assignmentId)->value('id') : null];
     });
@@ -527,6 +576,122 @@ test('concurrent Tenant Admin Quiz grants issue one grant for the same exhausted
         expect($grantIds)->toHaveCount(1)
             ->and($owner->table('course_assignments')->where('id', $fixture['assignmentId'])->value('status'))->toBe('in_progress')
             ->and($owner->table('audit_logs')->where('action', 'course.quiz_extra_attempt_granted')->whereIn('subject_id', $grantIds->map(fn ($id): string => (string) $id))->count())->toBe(1);
+    } finally {
+        cleanupCommittedCourseConcurrencyFixture($fixture);
+    }
+});
+
+test('concurrent awareness Pretest starts converge on one active baseline attempt', function () {
+    $fixture = seedCommittedCourseConcurrencyFixture('awareness-pretest-start');
+    try {
+        [$processes, $locker, $observer, $readyPaths, $prefix] = startCourseConcurrencyWorkers(
+            $fixture, 'quiz-start', $fixture['learnerId'], UserRole::User->value,
+            ['item_id' => $fixture['itemIds'][0]],
+        );
+        $results = releaseConcurrentCourseWorkers($processes, $locker, $observer, $readyPaths, $prefix);
+
+        expect(collect($results)->pluck('status')->unique()->all())->toBe(['ok'])
+            ->and(collect($results)->pluck('attempt_id')->unique())->toHaveCount(1)
+            ->and(DB::connection('pgsql_owner')->table('quiz_attempts')
+                ->where('course_assignment_id', $fixture['assignmentId'])->count())->toBe(1);
+    } finally {
+        cleanupCommittedCourseConcurrencyFixture($fixture);
+    }
+});
+
+test('concurrent awareness Pretest submissions establish one immutable baseline completion', function () {
+    $fixture = seedCommittedCourseConcurrencyFixture('awareness-pretest-submit');
+    try {
+        $attemptId = (int) DB::connection('pgsql_owner')->table('quiz_attempts')
+            ->where('course_assignment_id', $fixture['assignmentId'])->value('id');
+        [$processes, $locker, $observer, $readyPaths, $prefix] = startCourseConcurrencyWorkers(
+            $fixture, 'quiz-submit', $fixture['learnerId'], UserRole::User->value,
+            ['item_id' => $fixture['itemIds'][0], 'attempt_id' => $attemptId, 'answers' => [$fixture['questionId'] => 1]],
+        );
+        $results = releaseConcurrentCourseWorkers($processes, $locker, $observer, $readyPaths, $prefix);
+        $owner = DB::connection('pgsql_owner');
+
+        expect(collect($results)->pluck('worker_status')->unique()->all())->toBe(['ok'])
+            ->and(collect($results)->pluck('attempt_id')->unique())->toHaveCount(1)
+            ->and($owner->table('quiz_attempts')->where('course_assignment_id', $fixture['assignmentId'])->where('status', 'submitted')->count())->toBe(1)
+            ->and($owner->table('course_item_completions')->where('course_assignment_id', $fixture['assignmentId'])->where('learning_item_id', $fixture['itemIds'][0])->count())->toBe(1)
+            ->and($owner->table('audit_logs')->where('action', 'course.quiz_submitted')->where('subject_id', (string) $attemptId)->count())->toBe(1);
+    } finally {
+        cleanupCommittedCourseConcurrencyFixture($fixture);
+    }
+});
+
+test('concurrent final Posttest starts converge on exactly one third attempt', function () {
+    $fixture = seedCommittedCourseConcurrencyFixture('awareness-posttest-final-start');
+    try {
+        [$processes, $locker, $observer, $readyPaths, $prefix] = startCourseConcurrencyWorkers(
+            $fixture, 'quiz-start', $fixture['learnerId'], UserRole::User->value,
+            ['item_id' => $fixture['itemIds'][0]],
+        );
+        $results = releaseConcurrentCourseWorkers($processes, $locker, $observer, $readyPaths, $prefix);
+
+        expect(collect($results)->pluck('status')->unique()->all())->toBe(['ok'])
+            ->and(collect($results)->pluck('attempt_id')->unique())->toHaveCount(1)
+            ->and(collect($results)->pluck('attempt_number')->unique()->all())->toBe([3])
+            ->and(DB::connection('pgsql_owner')->table('quiz_attempts')->where('course_assignment_id', $fixture['assignmentId'])->count())->toBe(3);
+    } finally {
+        cleanupCommittedCourseConcurrencyFixture($fixture);
+    }
+});
+
+test('concurrent third Posttest submissions exhaust once without completion or certificate', function () {
+    $fixture = seedCommittedCourseConcurrencyFixture('awareness-posttest-third-submit');
+    try {
+        $attemptId = (int) DB::connection('pgsql_owner')->table('quiz_attempts')
+            ->where('course_assignment_id', $fixture['assignmentId'])->where('attempt_number', 3)->value('id');
+        [$processes, $locker, $observer, $readyPaths, $prefix] = startCourseConcurrencyWorkers(
+            $fixture, 'quiz-submit', $fixture['learnerId'], UserRole::User->value,
+            ['item_id' => $fixture['itemIds'][0], 'attempt_id' => $attemptId, 'answers' => [$fixture['questionId'] => 1]],
+        );
+        $results = releaseConcurrentCourseWorkers($processes, $locker, $observer, $readyPaths, $prefix);
+        $owner = DB::connection('pgsql_owner');
+
+        expect(collect($results)->pluck('worker_status')->unique()->all())->toBe(['ok'])
+            ->and(collect($results)->pluck('assignment_status')->unique()->all())->toBe(['needs_attention'])
+            ->and($owner->table('quiz_attempts')->where('course_assignment_id', $fixture['assignmentId'])->where('status', 'submitted')->count())->toBe(3)
+            ->and($owner->table('course_assignments')->where('id', $fixture['assignmentId'])->value('status'))->toBe('needs_attention')
+            ->and($owner->table('course_item_completions')->where('course_assignment_id', $fixture['assignmentId'])->count())->toBe(0)
+            ->and($owner->table('course_certificates')->where('course_assignment_id', $fixture['assignmentId'])->count())->toBe(0)
+            ->and($owner->table('audit_logs')->where('action', 'course.quiz_submitted')->where('subject_id', (string) $attemptId)->count())->toBe(1);
+    } finally {
+        cleanupCommittedCourseConcurrencyFixture($fixture);
+    }
+});
+
+test('Posttest cooldown boundary race creates at most one active retry', function () {
+    $fixture = seedCommittedCourseConcurrencyFixture('awareness-posttest-cooldown');
+    try {
+        [$processes, $locker, $observer, $readyPaths, $prefix] = startCourseConcurrencyWorkers(
+            $fixture, 'quiz-start', $fixture['learnerId'], UserRole::User->value,
+            ['item_id' => $fixture['itemIds'][0]],
+        );
+        $results = releaseConcurrentCourseWorkers($processes, $locker, $observer, $readyPaths, $prefix);
+
+        expect(collect($results)->pluck('status')->unique()->all())->toBe(['ok'])
+            ->and(collect($results)->pluck('attempt_id')->unique())->toHaveCount(1)
+            ->and(DB::connection('pgsql_owner')->table('quiz_attempts')->where('course_assignment_id', $fixture['assignmentId'])->where('status', 'in_progress')->count())->toBe(1);
+    } finally {
+        cleanupCommittedCourseConcurrencyFixture($fixture);
+    }
+});
+
+test('concurrent grants cannot bypass the absolute Awareness Posttest maximum', function () {
+    $fixture = seedCommittedCourseConcurrencyFixture('awareness-posttest-grant');
+    try {
+        [$processes, $locker, $observer, $readyPaths, $prefix] = startCourseConcurrencyWorkers(
+            $fixture, 'quiz-grant', $fixture['adminId'], UserRole::TenantAdmin->value,
+            ['item_id' => $fixture['itemIds'][0], 'reason' => 'Tidak boleh menambah Posttest.'],
+        );
+        $results = releaseConcurrentCourseWorkers($processes, $locker, $observer, $readyPaths, $prefix);
+
+        expect(collect($results)->pluck('status')->unique()->all())->toBe(['conflict'])
+            ->and(DB::connection('pgsql_owner')->table('course_quiz_attempt_grants')
+                ->where('course_assignment_id', $fixture['assignmentId'])->count())->toBe(0);
     } finally {
         cleanupCommittedCourseConcurrencyFixture($fixture);
     }
