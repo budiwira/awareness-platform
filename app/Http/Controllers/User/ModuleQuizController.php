@@ -403,7 +403,9 @@ class ModuleQuizController extends Controller
         $attempt->load('quiz:id,title,passing_score,training_module_id');
 
         // Cari assignment milik user ini untuk modul yang sama
-        $assignment = $request->user()->moduleAssignments()
+        $assignment = ModuleAssignment::query()
+            ->where('user_id', $request->user()->id)
+            ->where('tenant_id', $request->user()->tenant_id)
             ->where('training_module_id', $attempt->quiz->training_module_id)
             ->orderByDesc('created_at')
             ->first();
@@ -542,7 +544,7 @@ class ModuleQuizController extends Controller
         $moduleId = $attempt->quiz->training_module_id;
         abort_unless($moduleId !== null, 403, 'Attempt tidak terhubung ke modul.');
 
-        $assignment = $user->moduleAssignments()
+        $assignment = ModuleAssignment::query()
             ->where('user_id', $user->id)
             ->where('tenant_id', $user->tenant_id)
             ->where('training_module_id', $moduleId)

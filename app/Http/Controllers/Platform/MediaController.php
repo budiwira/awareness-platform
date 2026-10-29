@@ -47,13 +47,16 @@ class MediaController extends Controller
             abort_unless($user->tenant !== null, 403);
 
             $compatibility = app(LegacyLearningCompatibility::class);
+            $cutoverAt = $compatibility->cutoverAt();
 
-            $modules = TrainingModule::whereHas('assignments', function ($query) use ($user, $compatibility) {
-                $query->where('user_id', $user->id)->where('tenant_id', $user->tenant_id);
-                $compatibility->constrainToPreCutover($query);
-            })->with(['assignments' => function ($query) use ($user, $compatibility) {
-                $query->where('user_id', $user->id)->where('tenant_id', $user->tenant_id);
-                $compatibility->constrainToPreCutover($query);
+            $modules = TrainingModule::whereHas('assignments', function ($query) use ($user, $cutoverAt) {
+                $query->where('user_id', $user->id)
+                    ->where('tenant_id', $user->tenant_id)
+                    ->where('created_at', '<=', $cutoverAt);
+            })->with(['assignments' => function ($query) use ($user, $cutoverAt) {
+                $query->where('user_id', $user->id)
+                    ->where('tenant_id', $user->tenant_id)
+                    ->where('created_at', '<=', $cutoverAt);
             }])->where(function ($query) use ($user) {
                 $query->whereNull('tenant_id')->orWhere('tenant_id', $user->tenant_id);
             })->get();

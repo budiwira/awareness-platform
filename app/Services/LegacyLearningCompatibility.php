@@ -5,17 +5,16 @@ namespace App\Services;
 use App\Models\ModuleAssignment;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use LogicException;
 use Throwable;
 
 class LegacyLearningCompatibility
 {
     /**
-     * @param  Builder<ModuleAssignment>|Relation<ModuleAssignment, covariant ModuleAssignment, mixed>  $query
-     * @return Builder<ModuleAssignment>|Relation<ModuleAssignment, covariant ModuleAssignment, mixed>
+     * @param  Builder<ModuleAssignment>  $query
+     * @return Builder<ModuleAssignment>
      */
-    public function constrainToPreCutover(Builder|Relation $query): Builder|Relation
+    public function constrainToPreCutover(Builder $query): Builder
     {
         return $query->where('created_at', '<=', $this->cutoverAt());
     }
