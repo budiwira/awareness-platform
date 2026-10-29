@@ -109,6 +109,10 @@ class PublicLandingTest extends TestCase
         $this->assertStringNotContainsString('Training Module', $landing);
         $this->assertStringNotContainsString('Learning Gain', $landing);
         $this->assertStringNotContainsString('Security Labs', $landing);
+        $this->assertStringNotContainsString('without overstating product maturity', $landing);
+        $this->assertStringNotContainsString('without unapproved public prices', $landing);
+        $this->assertStringContainsString('Deliver structured learning, practical readiness, and measurable evidence through one secure platform.', $landing);
+        $this->assertStringContainsString("Choose the capability focus that best supports your organization's security awareness and readiness goals.", $landing);
         $this->assertStringNotContainsString('class="socials"', $landing);
         $this->assertStringContainsString('Platform Admin, Tenant Admin, and Learner', $landing);
         $this->assertStringContainsString('PostgreSQL Row-Level Security', $landing);
