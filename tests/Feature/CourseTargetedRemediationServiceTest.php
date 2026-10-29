@@ -67,7 +67,7 @@ function targetedRemediationFixture(): array
         ]);
         QuizPlacement::forceCreate([
             'learning_item_id' => $item->id, 'quiz_id' => $quiz->id,
-            'purpose' => 'posttest', 'base_attempt_limit' => 1,
+            'purpose' => 'knowledge_check', 'base_attempt_limit' => 1,
         ]);
         QuizQuestion::forceCreate([
             'quiz_id' => $quiz->id, 'position' => 1, 'question' => 'Pilih tindakan aman.',
@@ -84,7 +84,7 @@ function targetedRemediationFixture(): array
         ]);
         QuizPlacement::forceCreate([
             'learning_item_id' => $secondaryItem->id, 'quiz_id' => $secondaryQuiz->id,
-            'purpose' => 'posttest', 'base_attempt_limit' => 2,
+            'purpose' => 'knowledge_check', 'base_attempt_limit' => 2,
         ]);
         QuizQuestion::forceCreate([
             'quiz_id' => $secondaryQuiz->id, 'position' => 1, 'question' => 'Pilih tindakan lanjutan.',
@@ -360,7 +360,7 @@ function addExhaustedRemediationSource(array $fixture, string $suffix): array
     [$item] = DB::transaction(function () use ($module, $version, $suffix): array {
         $item = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'quiz', 'title' => 'Quiz Wajib '.$suffix, 'position' => 1, 'is_required' => true]);
         $quiz = Quiz::forceCreate(['training_module_id' => null, 'course_version_id' => $version->id, 'purpose' => null, 'title' => 'Quiz Wajib '.$suffix, 'passing_score' => 100, 'duration_minutes' => 10, 'is_active' => true]);
-        QuizPlacement::forceCreate(['learning_item_id' => $item->id, 'quiz_id' => $quiz->id, 'purpose' => 'posttest', 'base_attempt_limit' => 1]);
+        QuizPlacement::forceCreate(['learning_item_id' => $item->id, 'quiz_id' => $quiz->id, 'purpose' => 'knowledge_check', 'base_attempt_limit' => 1]);
         QuizQuestion::forceCreate(['quiz_id' => $quiz->id, 'position' => 1, 'question' => 'Pilih tindakan aman.', 'options' => ['Verifikasi', 'Klik langsung'], 'correct_index' => 0, 'explanation' => 'Verifikasi lebih aman.']);
         DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
         DB::statement('SET CONSTRAINTS ALL DEFERRED');

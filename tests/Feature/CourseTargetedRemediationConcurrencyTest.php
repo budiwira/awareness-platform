@@ -30,7 +30,7 @@ function seedCommittedRemediationRaceFixture(): array
         $moduleId = $owner->table('course_modules')->insertGetId(['course_version_id' => $sourceVersionId, 'title' => 'Race Quiz', 'position' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $itemId = $owner->table('learning_items')->insertGetId(['course_module_id' => $moduleId, 'type' => 'quiz', 'title' => 'Race Required Quiz', 'position' => 1, 'is_required' => true, 'created_at' => now(), 'updated_at' => now()]);
         $quizId = $owner->table('quizzes')->insertGetId(['training_module_id' => null, 'course_version_id' => $sourceVersionId, 'purpose' => null, 'title' => 'Race Required Quiz', 'passing_score' => 100, 'duration_minutes' => 5, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
-        $owner->table('quiz_placements')->insert(['learning_item_id' => $itemId, 'quiz_id' => $quizId, 'purpose' => 'posttest', 'base_attempt_limit' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $owner->table('quiz_placements')->insert(['learning_item_id' => $itemId, 'quiz_id' => $quizId, 'purpose' => 'knowledge_check', 'base_attempt_limit' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $owner->statement('SET CONSTRAINTS ALL IMMEDIATE');
         $owner->statement('SET CONSTRAINTS ALL DEFERRED');
         $owner->table('course_versions')->where('id', $sourceVersionId)->update(['state' => 'published', 'published_by' => $platformId, 'published_at' => now()]);
