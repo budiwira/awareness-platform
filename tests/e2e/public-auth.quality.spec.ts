@@ -116,7 +116,7 @@ test('public navigation, theme, keyboard focus, and signup validation work', asy
   expect(Math.abs((desktopNav!.x + desktopNav!.width / 2) - (navShell!.x + navShell!.width / 2))).toBeLessThanOrEqual(1);
   expect(themeControl!.x + themeControl!.width).toBeLessThanOrEqual(signIn!.x);
 
-  for (const [name, id] of [['Features', 'features'], ['How it works', 'how-it-works'], ['Security', 'security'], ['Plans', 'plans']] as const) {
+  for (const [name, id] of [['Features', 'features'], ['How it works', 'how-it-works'], ['Pricing', 'plans'], ['Security', 'security']] as const) {
     await page.getByRole('link', { name, exact: true }).first().click();
     await expect(page.locator(`#${id}`)).toBeInViewport();
   }

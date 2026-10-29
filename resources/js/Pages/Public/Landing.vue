@@ -13,7 +13,7 @@ const accountHref = computed(() => isAuthenticated.value ? '/dashboard' : '/logi
 const accountLabel = computed(() => isAuthenticated.value ? 'Dashboard' : 'Sign In');
 
 const navigation = [
-    ['Features', 'features'], ['How it works', 'how-it-works'], ['Security', 'security'], ['Plans', 'plans'],
+    ['Features', 'features'], ['How it works', 'how-it-works'], ['Pricing', 'plans'], ['Security', 'security'],
 ];
 const capabilities = [
     ['LEARN', 'Structured learning', 'Courses, Programs, and Learning Paths', 'imgVector21.svg'],
