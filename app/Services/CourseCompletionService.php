@@ -10,6 +10,7 @@ use App\Models\CourseItemCompletion;
 use App\Models\CourseVideoProgress;
 use App\Models\LearningItem;
 use App\Models\QuizAttempt;
+use App\Models\QuizPlacement;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
@@ -112,6 +113,36 @@ class CourseCompletionService
             $assignment->forceFill(['status' => CourseAssignmentStatus::InProgress])->save();
         }
         $this->reconcileLocked($learner, $assignment);
+
+        return CourseItemCompletion::query()
+            ->where('course_assignment_id', $assignment->id)
+            ->where('learning_item_id', $item->id)
+            ->firstOrFail();
+    }
+
+    public function completeSubmittedPretestLocked(User $learner, CourseAssignment $assignment, LearningItem $item, QuizAttempt $attempt): CourseItemCompletion
+    {
+        abort_unless($attempt->status === 'submitted' && $attempt->score !== null, 422, 'Baseline Pretest memerlukan submission yang valid.');
+        abort_unless($attempt->course_assignment_id === $assignment->id && $attempt->learning_item_id === $item->id, 422, 'Attempt Pretest tidak sesuai item Course.');
+        abort_unless($item->type === 'quiz', 422, 'Item Course bukan Quiz.');
+        abort_unless(QuizPlacement::query()->where('learning_item_id', $item->id)->where('purpose', CourseAssessmentPolicy::PRETEST)->exists(), 422, 'Item Course bukan Pretest.');
+
+        CourseItemCompletion::query()->insertOrIgnore([
+            'course_assignment_id' => $assignment->id,
+            'tenant_id' => $assignment->tenant_id,
+            'learning_item_id' => $item->id,
+            'completion_method' => 'quiz',
+            'completed_at' => $attempt->submitted_at,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->lifecycle->start($assignment);
+        $this->reconcileLocked($learner, $assignment);
+        Audit::logAs($learner, 'course.pretest_baseline_established', $attempt, [
+            'course_assignment_id' => $assignment->id,
+            'learning_item_id' => $item->id,
+            'score' => $attempt->score,
+        ]);
 
         return CourseItemCompletion::query()
             ->where('course_assignment_id', $assignment->id)

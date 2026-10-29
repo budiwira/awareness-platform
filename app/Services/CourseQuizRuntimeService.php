@@ -22,6 +22,8 @@ class CourseQuizRuntimeService
         private readonly CourseAssignmentLifecycleService $lifecycle,
         private readonly CourseCompletionService $completion,
         private readonly ScoringCalculator $calculator,
+        private readonly CourseAssessmentPolicy $assessmentPolicy,
+        private readonly CourseLearningGainProjection $learningGain,
     ) {}
 
     /** @return array<string, mixed> */
@@ -32,12 +34,15 @@ class CourseQuizRuntimeService
         $completed = $assignment->completions()->where('learning_item_id', $itemId)->exists();
         $passed = $this->attempts($assignment, $itemId)->where('passed', true)->latest('submitted_at')->first();
         $active = $this->attempts($assignment, $itemId)->where('status', 'in_progress')->first();
-        $budget = $this->budget($assignment, $itemId, $placement);
+        $budget = $this->assessmentPolicy->budget($assignment, $itemId, $placement);
+        $cooldownUntil = $this->assessmentPolicy->cooldownUntil($assignment, $itemId, $placement);
 
         $status = match (true) {
+            $this->assessmentPolicy->isPretest($placement) && $completed => 'baseline_established',
             $completed || $passed !== null => 'passed',
             $assignment->status === CourseAssignmentStatus::NeedsAttention && $item->is_required => 'needs_attention',
             $active !== null => 'in_progress',
+            $cooldownUntil !== null => 'cooldown',
             $budget['remaining'] < 1 => 'failed_retry_unavailable',
             $budget['used'] > 0 => 'failed_retry_available',
             default => 'available',
@@ -47,7 +52,7 @@ class CourseQuizRuntimeService
             'status' => $status,
             'purpose' => $placement->purpose,
             'instructions' => $placement->learner_instructions,
-            'passing_score' => $placement->quiz->passing_score,
+            'passing_score' => $this->assessmentPolicy->isPretest($placement) ? null : $placement->quiz->passing_score,
             'duration_minutes' => $placement->quiz->duration_minutes,
             'question_count' => $placement->quiz->questions()->count(),
             'attempts_used' => $budget['used'],
@@ -55,6 +60,8 @@ class CourseQuizRuntimeService
             'attempts_remaining' => $budget['remaining'],
             'active_attempt_id' => $active?->id,
             'passed_attempt_id' => $passed?->id,
+            'cooldown_until' => $cooldownUntil?->toIso8601String(),
+            'assessment' => $this->learningGain->forAssignment($assignment),
         ];
     }
 
@@ -67,7 +74,11 @@ class CourseQuizRuntimeService
                 $this->runtime->assertMutable($learner, $locked);
                 abort_if($locked->status === CourseAssignmentStatus::NeedsAttention, 422, 'Quiz memerlukan tambahan attempt dari Admin Organisasi.');
                 [$item, $placement] = $this->context($locked, $itemId);
-                abort_if($locked->completions()->where('learning_item_id', $itemId)->exists(), 422, 'Quiz ini sudah lulus.');
+                abort_if(
+                    $locked->completions()->where('learning_item_id', $itemId)->exists(),
+                    422,
+                    $this->assessmentPolicy->isPretest($placement) ? 'Baseline Pretest sudah ditetapkan.' : 'Quiz ini sudah lulus.',
+                );
 
                 $active = $this->attempts($locked, $itemId)->where('status', 'in_progress')->lockForUpdate()->first();
                 if ($active !== null && ! $this->expired($active)) {
@@ -77,7 +88,12 @@ class CourseQuizRuntimeService
                     $this->expire($active, $locked, $item, $placement);
                 }
 
-                $budget = $this->budget($locked, $itemId, $placement);
+                $cooldownUntil = $this->assessmentPolicy->cooldownUntil($locked, $itemId, $placement);
+                if ($cooldownUntil !== null) {
+                    return ['attempt' => null, 'error' => 'Posttest dapat dicoba kembali setelah '.$cooldownUntil->toIso8601String().'.'];
+                }
+
+                $budget = $this->assessmentPolicy->budget($locked, $itemId, $placement);
                 if ($budget['remaining'] < 1) {
                     $this->markNeedsAttentionIfRequired($locked, $item);
 
@@ -100,7 +116,7 @@ class CourseQuizRuntimeService
                     'tenant_id' => $locked->tenant_id,
                     'course_assignment_id' => $locked->id,
                     'learning_item_id' => $item->id,
-                    'attempt_number' => $budget['used'] + 1,
+                    'attempt_number' => $this->attempts($locked, $itemId)->count() + 1,
                     'status' => 'in_progress',
                     'started_at' => $startedAt,
                     'deadline_at' => $placement->quiz->duration_minutes
@@ -207,7 +223,9 @@ class CourseQuizRuntimeService
                 'passed' => $scoring['passed'],
             ])->save();
 
-            if ($scoring['passed']) {
+            if ($this->assessmentPolicy->isPretest($placement)) {
+                $this->completion->completeSubmittedPretestLocked($learner, $lockedAssignment, $item, $lockedAttempt);
+            } elseif ($scoring['passed']) {
                 $this->completion->completePassedQuizLocked($learner, $lockedAssignment, $item, $lockedAttempt);
             } else {
                 $this->markNeedsAttentionIfRequired($lockedAssignment, $item, $placement);
@@ -288,15 +306,6 @@ class CourseQuizRuntimeService
             ->where('learning_item_id', $itemId);
     }
 
-    /** @return array{used: int, total: int, remaining: int} */
-    private function budget(CourseAssignment $assignment, int $itemId, QuizPlacement $placement): array
-    {
-        $used = $this->attempts($assignment, $itemId)->count();
-        $total = $placement->base_attempt_limit + $assignment->quizAttemptGrants()->where('learning_item_id', $itemId)->count();
-
-        return ['used' => $used, 'total' => $total, 'remaining' => max(0, $total - $used)];
-    }
-
     private function expired(QuizAttempt $attempt): bool
     {
         return $attempt->deadline_at !== null && now()->greaterThan($attempt->deadline_at);
@@ -305,7 +314,9 @@ class CourseQuizRuntimeService
     private function expire(QuizAttempt $attempt, CourseAssignment $assignment, LearningItem $item, QuizPlacement $placement): void
     {
         $attempt->forceFill(['status' => 'expired', 'submitted_at' => now(), 'score' => null, 'passed' => false, 'answers' => null])->save();
-        $this->markNeedsAttentionIfRequired($assignment, $item, $placement);
+        if (! $this->assessmentPolicy->isAwarenessAssessment($placement)) {
+            $this->markNeedsAttentionIfRequired($assignment, $item, $placement);
+        }
         Audit::logAs($assignment->learner, 'course.quiz_expired', $attempt, [
             'course_assignment_id' => $assignment->id,
             'learning_item_id' => $item->id,
@@ -318,7 +329,8 @@ class CourseQuizRuntimeService
             return;
         }
         $placement ??= QuizPlacement::query()->where('learning_item_id', $item->id)->firstOrFail();
-        if ($this->budget($assignment, $item->id, $placement)['remaining'] > 0) {
+        if ($this->assessmentPolicy->isPretest($placement)
+            || $this->assessmentPolicy->budget($assignment, $item->id, $placement)['remaining'] > 0) {
             return;
         }
         $assignment->forceFill(['status' => CourseAssignmentStatus::NeedsAttention])->save();
@@ -329,7 +341,9 @@ class CourseQuizRuntimeService
     private function terminalResult(CourseAssignment $assignment, QuizAttempt $attempt): array
     {
         $placement = QuizPlacement::query()->where('learning_item_id', $attempt->learning_item_id)->firstOrFail();
-        $budget = $this->budget($assignment, (int) $attempt->learning_item_id, $placement);
+        $budget = $this->assessmentPolicy->budget($assignment, (int) $attempt->learning_item_id, $placement);
+        $cooldownUntil = $this->assessmentPolicy->cooldownUntil($assignment, (int) $attempt->learning_item_id, $placement);
+        $awareness = $this->learningGain->forAssignment($assignment);
 
         return [
             'attempt_id' => $attempt->id,
@@ -341,11 +355,17 @@ class CourseQuizRuntimeService
             'attempts_remaining' => $budget['remaining'],
             'assignment_status' => $assignment->status->value,
             'review_allowed' => $attempt->status === 'submitted' && $attempt->passed === true,
-            'message' => $attempt->passed
-                ? 'Quiz lulus. Item Course telah selesai.'
-                : ($assignment->status === CourseAssignmentStatus::NeedsAttention
+            'cooldown_until' => $cooldownUntil?->toIso8601String(),
+            'assessment' => $awareness,
+            'message' => $this->assessmentPolicy->isPretest($placement) && $attempt->status === 'submitted'
+                ? 'Baseline Pretest telah ditetapkan. Anda dapat melanjutkan pembelajaran.'
+                : ($attempt->passed
+                    ? 'Quiz lulus. Item Course telah selesai.'
+                    : ($assignment->status === CourseAssignmentStatus::NeedsAttention
                     ? 'Batas attempt telah habis. Hubungi Admin Organisasi untuk bantuan.'
-                    : 'Quiz belum lulus. Anda dapat mencoba kembali.'),
+                    : ($cooldownUntil !== null
+                        ? 'Posttest belum lulus. Percobaan berikutnya tersedia setelah masa tunggu.'
+                        : 'Quiz belum lulus. Anda dapat mencoba kembali.'))),
         ];
     }
 }

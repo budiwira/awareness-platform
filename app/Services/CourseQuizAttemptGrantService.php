@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Models\CourseAssignment;
 use App\Models\CourseQuizAttemptGrant;
 use App\Models\QuizAttempt;
+use App\Models\QuizPlacement;
 use App\Models\User;
 use App\Support\Audit\Audit;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,12 @@ class CourseQuizAttemptGrantService
                 $blockedAttempt !== null && (int) $blockedAttempt->learning_item_id === $itemId,
                 422,
                 'Item bukan Quiz wajib yang sedang terblokir.',
+            );
+            $placement = QuizPlacement::query()->where('learning_item_id', $itemId)->firstOrFail();
+            abort_if(
+                in_array($placement->purpose, [CourseAssessmentPolicy::PRETEST, CourseAssessmentPolicy::POSTTEST], true),
+                422,
+                'Pretest dan Posttest Awareness tidak menerima tambahan attempt.',
             );
 
             $grant = CourseQuizAttemptGrant::forceCreate([

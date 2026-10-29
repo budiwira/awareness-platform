@@ -22,6 +22,11 @@ class CourseQuizController extends Controller
             'attempt_limit' => ['prohibited'],
             'score' => ['prohibited'],
             'passed' => ['prohibited'],
+            'purpose' => ['prohibited'],
+            'baseline' => ['prohibited'],
+            'best_posttest_score' => ['prohibited'],
+            'learning_gain' => ['prohibited'],
+            'cooldown_until' => ['prohibited'],
         ]);
 
         return response()->json($this->runtime->start($request->user(), $courseAssignment, $item));

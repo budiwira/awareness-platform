@@ -25,6 +25,7 @@ class CourseLearnerReadModel
         private readonly CourseSequentialAccessService $sequential,
         private readonly CourseQuizRuntimeService $quizRuntime,
         private readonly CourseCaseStudySubmissionService $caseStudyRuntime,
+        private readonly CourseLearningGainProjection $learningGain,
     ) {}
 
     /** @return array{current_learning: array<int, array<string, mixed>>, completed_history: array<int, array<string, mixed>>} */
@@ -136,6 +137,7 @@ class CourseLearnerReadModel
             ],
             'learner_name' => $learner->name,
             'progress' => $this->progress($assignment),
+            'awareness_assessment' => $this->learningGain->forAssignment($assignment),
             'modules' => $modules,
             'continue_learning' => $state['continue_item'] ? [
                 'item_id' => $state['continue_item']->id,

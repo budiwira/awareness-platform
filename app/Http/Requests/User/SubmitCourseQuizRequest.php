@@ -24,6 +24,11 @@ class SubmitCourseQuizRequest extends FormRequest
             'correct' => ['prohibited'],
             'points_awarded' => ['prohibited'],
             'original_correct_index' => ['prohibited'],
+            'purpose' => ['prohibited'],
+            'baseline' => ['prohibited'],
+            'best_posttest_score' => ['prohibited'],
+            'learning_gain' => ['prohibited'],
+            'cooldown_until' => ['prohibited'],
         ];
     }
 }
