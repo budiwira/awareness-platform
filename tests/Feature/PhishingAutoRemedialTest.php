@@ -128,3 +128,34 @@ test('versi Course baru yang diterbitkan dipilih server dan payload versi palsu 
     expect(app(PhishingCourseRemediationService::class)->assign($fixture['target']))->toBeTrue()
         ->and(CourseAssignment::query()->sole()->course_version_id)->toBe($next->id);
 });
+
+test('public redemption function is narrow hardened and executable by the runtime role', function () {
+    $function = DB::selectOne(<<<'SQL'
+        SELECT procedure.prosecdef,
+               procedure.provolatile,
+               procedure.proconfig,
+               procedure.proacl::text AS acl,
+               has_function_privilege('awareness_app', procedure.oid, 'EXECUTE') AS runtime_execute
+        FROM pg_proc AS procedure
+        JOIN pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
+        WHERE namespace.nspname = 'public'
+          AND procedure.proname = 'redeem_phishing_target'
+    SQL);
+
+    expect($function)->not->toBeNull()
+        ->and((bool) $function->prosecdef)->toBeTrue()
+        ->and($function->provolatile)->toBe('v')
+        ->and($function->proconfig)->toContain('search_path=pg_catalog, public', 'row_security=off')
+        ->and((bool) $function->runtime_execute)->toBeTrue()
+        ->and($function->acl)->not->toContain('{=X/', ',=X/');
+});
+
+test('inactive campaign creator cannot redeem a public token or create remediation', function () {
+    $fixture = phishingRemediationFixture();
+    $fixture['admin']->update(['is_active' => false]);
+
+    $this->get(route('phishing.trap', $fixture['target']->token))->assertNotFound();
+
+    expect($fixture['target']->fresh()->status)->toBe('sent')
+        ->and(CourseAssignment::query()->count())->toBe(0);
+});

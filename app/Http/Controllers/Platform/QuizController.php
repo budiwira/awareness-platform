@@ -64,7 +64,8 @@ class QuizController extends Controller
     {
         Gate::authorize('create', Quiz::class);
         abort_if($quiz->course_version_id !== null, 404);
-        app(LegacyModuleAuthoringGuard::class)->assertMutable($quiz->module()->firstOrFail());
+        $module = TrainingModule::query()->findOrFail($quiz->training_module_id);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($module);
 
         $validated = $request->validate([
             'question' => ['required', 'string', 'max:1000'],

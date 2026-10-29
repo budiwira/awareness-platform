@@ -154,6 +154,10 @@ class PhishingCampaignController extends Controller
                 'status' => $t->status,
                 'clicked_at' => $t->clicked_at?->toIso8601String(),
             ]);
+        $remediationCourse = Course::query()
+            ->whereKey($campaign->remediation_course_id)
+            ->with('currentPublishedVersion:id,course_id,title')
+            ->first();
 
         $stats = [
             'total' => $targets->count(),
@@ -172,7 +176,7 @@ class PhishingCampaignController extends Controller
                 'body_template' => $campaign->body_template,
                 'status' => $campaign->status,
                 'email_snapshot' => $campaign->email_snapshot,
-                'remediation_course' => $campaign->remediationCourse?->currentPublishedVersion?->title,
+                'remediation_course' => $remediationCourse?->currentPublishedVersion?->title,
                 'created_at' => $campaign->created_at->toIso8601String(),
             ],
             'targets' => $targets,

@@ -257,7 +257,7 @@ test('send campaign creates email snapshot and sends mail', function () {
     PhishingTarget::create([
         'campaign_id' => $campaign->id,
         'user_id' => $user->id,
-        'token' => 'test-token-abc123',
+        'token' => str_repeat('a', 64),
         'status' => 'sent',
     ]);
     DB::statement("SELECT set_config('app.role', '', false)");
@@ -293,12 +293,12 @@ test('clicking valid token marks target as clicked and shows teaching page', fun
     $target = PhishingTarget::create([
         'campaign_id' => $campaign->id,
         'user_id' => $user->id,
-        'token' => 'valid-token-xyz',
+        'token' => str_repeat('b', 64),
         'status' => 'sent',
     ]);
     DB::statement("SELECT set_config('app.role', '', false)");
 
-    $response = $this->get(route('phishing.trap', 'valid-token-xyz'));
+    $response = $this->get(route('phishing.trap', str_repeat('b', 64)));
 
     $response->assertOk();
     $response->assertInertia(fn ($page) => $page
@@ -335,13 +335,13 @@ test('clicking already clicked token returns 404', function () {
     PhishingTarget::create([
         'campaign_id' => $campaign->id,
         'user_id' => $user->id,
-        'token' => 'already-clicked-token',
+        'token' => str_repeat('c', 64),
         'status' => 'clicked',
         'clicked_at' => now()->subHour(),
     ]);
     DB::statement("SELECT set_config('app.role', '', false)");
 
-    $response = $this->get(route('phishing.trap', 'already-clicked-token'));
+    $response = $this->get(route('phishing.trap', str_repeat('c', 64)));
     $response->assertStatus(404);
 });
 
@@ -399,12 +399,12 @@ test('teaching page shows no credential form', function () {
     PhishingTarget::create([
         'campaign_id' => $campaign->id,
         'user_id' => $user->id,
-        'token' => 'no-form-token',
+        'token' => str_repeat('d', 64),
         'status' => 'sent',
     ]);
     DB::statement("SELECT set_config('app.role', '', false)");
 
-    $response = $this->get(route('phishing.trap', 'no-form-token'));
+    $response = $this->get(route('phishing.trap', str_repeat('d', 64)));
 
     $response->assertOk();
     $response->assertInertia(fn ($page) => $page
