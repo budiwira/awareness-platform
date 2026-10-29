@@ -27,7 +27,7 @@ function createPlanWithModules(string $slug, array $features, bool $includesAll,
     return $Package;
 }
 
-test('starter cannot assign module outside curasi returns 422', function () {
+test('legacy assignment creation is blocked before module entitlement selection', function () {
     $tenant = Tenant::factory()->create();
     $module1 = TrainingModule::create(['title' => 'M1', 'content' => 'c', 'duration_minutes' => 10, 'is_active' => true, 'status' => 'published']);
     $module2 = TrainingModule::create(['title' => 'M2', 'content' => 'c', 'duration_minutes' => 10, 'is_active' => true, 'status' => 'published']);
@@ -43,7 +43,12 @@ test('starter cannot assign module outside curasi returns 422', function () {
             'user_id' => $user->id,
             'training_module_id' => $module2->id,
         ])
-        ->assertSessionHasErrors('training_module_id');
+        ->assertStatus(409);
+
+    $this->assertDatabaseMissing('module_assignments', [
+        'user_id' => $user->id,
+        'training_module_id' => $module2->id,
+    ]);
 });
 
 test('starter user cannot view assignment outside kurasi 403', function () {

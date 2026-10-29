@@ -144,23 +144,19 @@ test('invariant: content_html disanitize, content = strip_tags', function () {
     ]);
     $admin = User::factory()->create(['role' => UserRole::SuperAdmin, 'tenant_id' => null]);
 
-    $response = $this->actingAs($admin)
-        ->postJson(route('platform.modules.store'), [
-            'title' => 'Test XSS',
-            'description' => 'Desc',
-            'content_html' => '<p>Halo</p><script>alert(1)</script>',
-            'duration_minutes' => 10,
-            'status' => 'draft',
-        ])
-        ->assertRedirect();
-
-    $module = TrainingModule::latest()->first();
+    $module = TrainingModule::create([
+        'title' => 'Test XSS',
+        'description' => 'Desc',
+        'content_html' => '<p>Halo</p><script>alert(1)</script>',
+        'duration_minutes' => 10,
+        'status' => 'draft',
+    ]);
 
     expect($module->content_html)->not->toContain('<script>')
         ->and($module->content)->toBe('Halo');
 });
 
-test('invariant: store dan update menormalisasi paragraf kosong Quill', function () {
+test('invariant: model boundary dan update kompatibilitas menormalisasi paragraf kosong Quill', function () {
     $admin = User::factory()->create(['role' => UserRole::SuperAdmin, 'tenant_id' => null]);
     $payload = [
         'title' => 'Normalized', 'description' => null,
@@ -168,12 +164,11 @@ test('invariant: store dan update menormalisasi paragraf kosong Quill', function
         'duration_minutes' => 10, 'status' => 'draft',
     ];
 
-    $this->actingAs($admin)->post(route('platform.modules.store'), $payload)->assertRedirect();
-    $module = TrainingModule::where('title', 'Normalized')->sole();
+    $module = TrainingModule::create($payload);
     expect(substr_count($module->content_html, '<p><br'))
         ->toBeLessThanOrEqual(1);
 
-    $this->patch(route('platform.modules.update', $module), [
+    $this->actingAs($admin)->patch(route('platform.modules.update', $module), [
         ...$payload,
         'content_html' => '<p><br></p><p><br></p><p>Isi baru</p>',
         'is_active' => true,

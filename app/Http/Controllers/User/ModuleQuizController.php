@@ -28,7 +28,7 @@ class ModuleQuizController extends Controller
     public function show(Request $request, ModuleAssignment $assignment)
     {
         $this->ensureOwner($request, $assignment);
-        app(LegacyLearningCompatibility::class)->assertMutable($assignment);
+        app(LegacyLearningCompatibility::class)->assertReadable($assignment);
         if (in_array($assignment->status, ['completed', 'cancelled'], true)) {
             return redirect()->route('user.training.show', $assignment)
                 ->withErrors(['quiz' => 'Assignment sudah selesai. Hasil sebelumnya tetap dapat ditinjau.']);
@@ -139,7 +139,7 @@ class ModuleQuizController extends Controller
     public function start(Request $request, ModuleAssignment $assignment)
     {
         $this->ensureOwner($request, $assignment);
-        app(LegacyLearningCompatibility::class)->assertMutable($assignment);
+        app(LegacyLearningCompatibility::class)->assertReadable($assignment);
 
         if (in_array($assignment->status, ['completed', 'cancelled'], true)) {
             return response()->json(['message' => 'Assignment sudah selesai. Tidak dapat memulai assessment baru.'], 422);
