@@ -7,6 +7,7 @@ use App\Models\ModuleAssignment;
 use App\Models\QuizAttempt;
 use App\Services\AssessmentLifecycle;
 use App\Services\ExpiredTrialAccess;
+use App\Services\LegacyLearningCompatibility;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
 use App\Support\Audit\Audit;
@@ -27,6 +28,7 @@ class MyTrainingController extends Controller
 
         $expired = app(ExpiredTrialAccess::class)->expired($tenant);
         $entitledModuleIds = $expired ? [] : app(TenantEntitlement::class)->getEntitledModuleIds($tenant);
+        $compatibility = app(LegacyLearningCompatibility::class);
 
         // User hanya bisa melihat assignment miliknya sendiri,
         // termasuk info apakah modulnya punya quiz aktif
@@ -35,18 +37,21 @@ class MyTrainingController extends Controller
             'module.quiz:id,training_module_id',
         ])
             ->where('user_id', $userId)
-            ->when(
-                $expired,
-                fn ($query) => $query->where('status', 'completed'),
-                fn ($query) => $query->whereIn('training_module_id', $entitledModuleIds)
-            )
+            ->tap(fn ($query) => $compatibility->constrainToPreCutover($query))
+            ->where(function ($query) use ($entitledModuleIds) {
+                $query->whereIn('status', ['completed', 'cancelled'])
+                    ->orWhere(function ($active) use ($entitledModuleIds) {
+                        $active->whereIn('status', ['assigned', 'in_progress'])
+                            ->whereIn('training_module_id', $entitledModuleIds);
+                    });
+            })
             ->orderBy('created_at', 'desc')
             ->get();
 
         // Filter out modules revoked from this user
         $manager = app(UserAccessManager::class);
-        $assignments = $assignments->filter(function ($assignment) use ($manager, $request, $expired) {
-            if ($expired) {
+        $assignments = $assignments->filter(function ($assignment) use ($manager, $request) {
+            if (in_array($assignment->status, ['completed', 'cancelled'], true)) {
                 return true;
             }
 
@@ -64,14 +69,18 @@ class MyTrainingController extends Controller
             abort(403, 'Anda tidak berhak melihat assignment ini.');
         }
 
-        if ($redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet(request())) {
+        $compatibility = app(LegacyLearningCompatibility::class);
+        $compatibility->assertReadable($assignment);
+        $historical = $compatibility->isHistorical($assignment);
+
+        if (! $historical && $redirect = app(ExpiredTrialAccess::class)->redirectBlockedGet(request())) {
             return $redirect;
         }
 
         $tenant = auth()->user()->tenant;
         $entitlement = app(TenantEntitlement::class);
 
-        if (! $tenant || ! $entitlement->hasModule($tenant, $assignment->training_module_id)) {
+        if (! $historical && (! $tenant || ! $entitlement->hasModule($tenant, $assignment->training_module_id))) {
             return Inertia::render('Shared/FeatureLocked', [
                 'title' => 'Modul Tidak Tersedia',
                 'message' => 'Organisasi Anda belum mengaktifkan modul ini.',
@@ -79,7 +88,7 @@ class MyTrainingController extends Controller
             ])->toResponse(request())->setStatusCode(403);
         }
 
-        if (! app(UserAccessManager::class)->hasModuleAccessById(auth()->user(), $assignment->training_module_id)) {
+        if (! $historical && ! app(UserAccessManager::class)->hasModuleAccessById(auth()->user(), $assignment->training_module_id)) {
             return Inertia::render('Shared/FeatureLocked', [
                 'title' => 'Akses Modul Dibatasi',
                 'message' => 'Admin telah membatasi akses Anda ke modul ini.',
@@ -130,6 +139,10 @@ class MyTrainingController extends Controller
                 'score' => $posttestAttempt->score,
                 'submitted_at' => $posttestAttempt->submitted_at?->toIso8601String(),
             ] : null,
+            'compatibility' => [
+                'read_only' => $historical,
+                'cutover_at' => $compatibility->cutoverAt()->toIso8601String(),
+            ],
         ]);
     }
 
@@ -138,6 +151,8 @@ class MyTrainingController extends Controller
         if ($assignment->user_id !== $request->user()->id) {
             abort(403, 'Anda tidak berhak mengubah assignment ini.');
         }
+
+        app(LegacyLearningCompatibility::class)->assertMutable($assignment);
 
         app(ExpiredTrialAccess::class)->denyMutation($request);
 

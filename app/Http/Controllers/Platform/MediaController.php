@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\ModuleAssignment;
 use App\Models\TrainingModule;
 use App\Services\AssessmentLifecycle;
+use App\Services\LegacyLearningCompatibility;
+use App\Services\LegacyModuleAuthoringGuard;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
 use DOMDocument;
@@ -19,6 +21,7 @@ class MediaController extends Controller
     public function store(Request $request, TrainingModule $module)
     {
         Gate::authorize('update', $module);
+        app(LegacyModuleAuthoringGuard::class)->assertMutable($module);
 
         $request->validate([
             'file' => ['required', 'file', 'max:5120', 'mimes:jpeg,jpg,png,webp,gif'],
@@ -43,10 +46,14 @@ class MediaController extends Controller
             $user = $request->user();
             abort_unless($user->tenant !== null, 403);
 
-            $modules = TrainingModule::whereHas('assignments', function ($query) use ($user) {
+            $compatibility = app(LegacyLearningCompatibility::class);
+
+            $modules = TrainingModule::whereHas('assignments', function ($query) use ($user, $compatibility) {
                 $query->where('user_id', $user->id)->where('tenant_id', $user->tenant_id);
-            })->with(['assignments' => function ($query) use ($user) {
+                $compatibility->constrainToPreCutover($query);
+            })->with(['assignments' => function ($query) use ($user, $compatibility) {
                 $query->where('user_id', $user->id)->where('tenant_id', $user->tenant_id);
+                $compatibility->constrainToPreCutover($query);
             }])->where(function ($query) use ($user) {
                 $query->whereNull('tenant_id')->orWhere('tenant_id', $user->tenant_id);
             })->get();
@@ -55,7 +62,7 @@ class MediaController extends Controller
             $entitlement = app(TenantEntitlement::class);
             $lifecycle = app(AssessmentLifecycle::class);
 
-            abort_unless($modules->contains(function (TrainingModule $module) use ($user, $access, $entitlement, $lifecycle, $filename) {
+            abort_unless($modules->contains(function (TrainingModule $module) use ($user, $access, $entitlement, $lifecycle, $filename, $compatibility) {
                 /** @var ModuleAssignment|null $assignment */
                 $assignment = $module->assignments->first();
 
@@ -65,10 +72,17 @@ class MediaController extends Controller
 
                 $assignment->setRelation('module', $module);
 
-                return $this->containsMedia($module, $filename)
-                && $entitlement->hasModule($user->tenant, $module->id)
-                && $access->hasModuleAccess($user, $module)
-                && $lifecycle->canAccessContent($assignment);
+                if (! $compatibility->isPreCutover($assignment) || ! $this->containsMedia($module, $filename)) {
+                    return false;
+                }
+
+                if ($assignment->status === 'completed') {
+                    return true;
+                }
+
+                return $entitlement->hasModule($user->tenant, $module->id)
+                    && $access->hasModuleAccess($user, $module)
+                    && $lifecycle->canAccessContent($assignment);
             }), 403);
         }
 

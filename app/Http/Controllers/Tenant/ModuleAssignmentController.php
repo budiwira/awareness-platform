@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\ModuleAssignment;
 use App\Services\ExpiredTrialAccess;
+use App\Services\LegacyLearningCompatibility;
 use App\Support\Audit\Audit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,7 @@ class ModuleAssignmentController extends Controller
     public function update(Request $request, ModuleAssignment $assignment)
     {
         Gate::authorize('update', $assignment);
+        app(LegacyLearningCompatibility::class)->assertMutable($assignment);
         app(ExpiredTrialAccess::class)->denyMutation($request);
 
         $validated = $request->validate([

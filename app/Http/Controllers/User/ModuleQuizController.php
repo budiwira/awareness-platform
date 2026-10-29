@@ -8,6 +8,7 @@ use App\Models\ModuleAssignment;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Services\AssessmentLifecycle;
+use App\Services\LegacyLearningCompatibility;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
 use App\Support\Audit\Audit;
@@ -27,6 +28,7 @@ class ModuleQuizController extends Controller
     public function show(Request $request, ModuleAssignment $assignment)
     {
         $this->ensureOwner($request, $assignment);
+        app(LegacyLearningCompatibility::class)->assertMutable($assignment);
         if (in_array($assignment->status, ['completed', 'cancelled'], true)) {
             return redirect()->route('user.training.show', $assignment)
                 ->withErrors(['quiz' => 'Assignment sudah selesai. Hasil sebelumnya tetap dapat ditinjau.']);
@@ -137,6 +139,7 @@ class ModuleQuizController extends Controller
     public function start(Request $request, ModuleAssignment $assignment)
     {
         $this->ensureOwner($request, $assignment);
+        app(LegacyLearningCompatibility::class)->assertMutable($assignment);
 
         if (in_array($assignment->status, ['completed', 'cancelled'], true)) {
             return response()->json(['message' => 'Assignment sudah selesai. Tidak dapat memulai assessment baru.'], 422);
@@ -258,7 +261,9 @@ class ModuleQuizController extends Controller
     public function attempt(Request $request, QuizAttempt $attempt)
     {
         $this->ensureAttemptAccess($request, $attempt);
-        abort_if(in_array($this->assignmentForAttempt($request, $attempt)?->status, ['completed', 'cancelled'], true), 422, 'Assignment sudah selesai.');
+        $assignment = $this->assignmentForAttempt($request, $attempt);
+        abort_if($assignment === null, 403, 'Assignment tidak ditemukan.');
+        app(LegacyLearningCompatibility::class)->assertMutable($assignment);
 
         if ($attempt->deadline_at && now()->greaterThan($attempt->deadline_at)) {
             $this->finalizeExpiredAttemptSafely($attempt);
@@ -273,7 +278,9 @@ class ModuleQuizController extends Controller
     public function submit(Request $request, QuizAttempt $attempt)
     {
         $this->ensureAttemptAccess($request, $attempt);
-        abort_if(in_array($this->assignmentForAttempt($request, $attempt)?->status, ['completed', 'cancelled'], true), 422, 'Assignment sudah selesai.');
+        $runtimeAssignment = $this->assignmentForAttempt($request, $attempt);
+        abort_if($runtimeAssignment === null, 403, 'Assignment tidak ditemukan.');
+        app(LegacyLearningCompatibility::class)->assertMutable($runtimeAssignment);
 
         $validated = $request->validate([
             'answers' => ['required', 'array'],
@@ -288,6 +295,7 @@ class ModuleQuizController extends Controller
                 ->where('tenant_id', $request->user()->tenant_id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            app(LegacyLearningCompatibility::class)->assertMutable($assignment);
             $lockedAttempt = QuizAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
             if ($lockedAttempt->status !== 'in_progress') {
                 throw ValidationException::withMessages(['attempt' => 'Attempt ini sudah diselesaikan.']);
@@ -397,7 +405,12 @@ class ModuleQuizController extends Controller
         // Cari assignment milik user ini untuk modul yang sama
         $assignment = $request->user()->moduleAssignments()
             ->where('training_module_id', $attempt->quiz->training_module_id)
-            ->first(['id', 'status', 'pretest_score', 'score']);
+            ->orderByDesc('created_at')
+            ->first();
+
+        if ($assignment) {
+            app(LegacyLearningCompatibility::class)->assertReadable($assignment);
+        }
 
         return Inertia::render('User/MyTraining/Result', [
             'attempt' => [
@@ -413,7 +426,7 @@ class ModuleQuizController extends Controller
                     'passing_score' => $attempt->quiz->passing_score,
                 ],
             ],
-            'assignment' => $assignment,
+            'assignment' => $assignment?->only(['id', 'status', 'pretest_score', 'score']),
         ]);
     }
 
@@ -423,6 +436,10 @@ class ModuleQuizController extends Controller
         if ($attempt->user_id !== $request->user()->id) {
             abort(403, 'Anda tidak berhak melihat review ini.');
         }
+
+        $assignment = $this->assignmentForAttempt($request, $attempt);
+        abort_if($assignment === null, 403, 'Assignment tidak ditemukan.');
+        app(LegacyLearningCompatibility::class)->assertReadable($assignment);
 
         abort_unless($this->canReview($attempt), 403, 'Review jawaban hanya tersedia setelah lulus.');
 
@@ -525,13 +542,15 @@ class ModuleQuizController extends Controller
         $moduleId = $attempt->quiz->training_module_id;
         abort_unless($moduleId !== null, 403, 'Attempt tidak terhubung ke modul.');
 
-        $hasAssignment = $user->moduleAssignments()
+        $assignment = $user->moduleAssignments()
             ->where('user_id', $user->id)
             ->where('tenant_id', $user->tenant_id)
             ->where('training_module_id', $moduleId)
-            ->exists();
+            ->orderByDesc('created_at')
+            ->first();
 
-        abort_unless($hasAssignment, 403, 'Anda tidak memiliki assignment untuk modul ini.');
+        abort_unless($assignment !== null, 403, 'Anda tidak memiliki assignment untuk modul ini.');
+        app(LegacyLearningCompatibility::class)->assertReadable($assignment);
         abort_unless($user->tenant && app(TenantEntitlement::class)->hasModule($user->tenant, $moduleId), 403, 'Organisasi Anda belum mengaktifkan modul ini.');
         abort_unless(app(UserAccessManager::class)->hasModuleAccessById($user, $moduleId), 403, 'Akses modul dibatasi oleh admin.');
     }
@@ -549,6 +568,7 @@ class ModuleQuizController extends Controller
             ->where('user_id', $request->user()->id)
             ->where('tenant_id', $request->user()->tenant_id)
             ->where('training_module_id', $attempt->quiz->training_module_id)
+            ->orderByDesc('created_at')
             ->first();
     }
 
@@ -618,7 +638,9 @@ class ModuleQuizController extends Controller
                 ->where('tenant_id', $attempt->tenant_id)
                 ->where('training_module_id', $attempt->quiz->training_module_id)
                 ->lockForUpdate()
+                ->orderByDesc('created_at')
                 ->firstOrFail();
+            app(LegacyLearningCompatibility::class)->assertMutable($assignment);
             $lockedAttempt = QuizAttempt::whereKey($attempt->id)->lockForUpdate()->firstOrFail();
 
             if (! in_array($assignment->status, ['completed', 'cancelled'], true)

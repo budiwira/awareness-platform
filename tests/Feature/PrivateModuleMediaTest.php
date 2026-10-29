@@ -161,6 +161,23 @@ test('private module images require authentication', function () {
     $this->get($this->url)->assertRedirect(route('login'));
 });
 
+test('completed pre-cutover history retains exact private media after entitlement removal', function () {
+    $this->assignment->forceFill([
+        'status' => 'completed',
+        'completed_at' => now(),
+        'created_at' => now()->subDay(),
+    ])->save();
+    $this->subscription->delete();
+
+    $this->actingAs($this->learner)->get($this->url)->assertOk();
+});
+
+test('post-cutover manufactured assignment cannot authorize private media', function () {
+    config()->set('securaware.legacy_learning.cutover_at', now()->subMinute()->toIso8601String());
+
+    $this->actingAs($this->learner)->get($this->url)->assertForbidden();
+});
+
 test('platform admin can still preview unassigned private images', function () {
     $admin = User::factory()->create(['role' => UserRole::SuperAdmin, 'tenant_id' => null]);
     $this->assignment->delete();

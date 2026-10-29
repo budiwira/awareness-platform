@@ -5,6 +5,8 @@ use App\Models\Quiz;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('super admin can list training modules', function () {
@@ -172,3 +174,24 @@ test('assigned legacy Module freezes content bindings archive deletion and quiz 
         ->and(TrainingModule::query()->whereKey($module->id)->exists())->toBeTrue()
         ->and($quiz->questions()->count())->toBe(0);
 })->with(['update', 'publish', 'archive', 'delete', 'quiz', 'question']);
+
+test('assigned legacy Module also freezes private media replacement', function () {
+    Storage::fake('private');
+    $super = User::factory()->superAdmin()->create();
+    $tenant = Tenant::factory()->create();
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+    $module = TrainingModule::create([
+        'title' => 'Frozen media', 'content_html' => '<p>Bukti awal</p>', 'duration_minutes' => 10,
+        'status' => 'published', 'is_active' => true,
+    ]);
+    ModuleAssignment::create([
+        'tenant_id' => $tenant->id, 'user_id' => $learner->id,
+        'training_module_id' => $module->id, 'status' => 'assigned',
+    ]);
+
+    $this->actingAs($super)->postJson(route('platform.modules.media.store', $module), [
+        'file' => UploadedFile::fake()->create('replacement.png', 1, 'image/png'),
+    ])->assertUnprocessable()->assertJsonValidationErrors('legacy_module');
+
+    expect(Storage::disk('private')->allFiles('module-media'))->toBeEmpty();
+});

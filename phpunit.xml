@@ -48,5 +48,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Synthetic legacy fixtures represent pre-cutover compatibility records. -->
+        <env name="LEGACY_LEARNING_CUTOVER_AT" value="2099-12-31T23:59:59+00:00"/>
     </php>
 </phpunit>
