@@ -72,9 +72,14 @@
     --workspace-bg: var(--bg);
     --shell-sidebar-bg: var(--sidebar);
     --shell-topbar-bg: var(--header);
-    --action-primary: var(--brand);
-    --action-primary-hover: #6AA2FF;
-    --action-primary-text: #111827;
+    --action-primary: #1264E8;
+    --action-primary-hover: #064DBF;
+    --action-primary-text: #FFFFFF;
+    --identity-accent-bg: var(--brand);
+    --identity-accent-fg: #111827;
+    --selection-active-bg: #3985FF;
+    --selection-active-fg: #111827;
+    --selection-active-hover: var(--brand-strong);
     --nav-text: var(--muted);
     --nav-hover-bg: var(--surface);
     --nav-hover-text: var(--ink);
@@ -186,9 +191,9 @@
     --workspace-bg: #E6F0FF;
     --shell-sidebar-bg: #FFFFFF;
     --shell-topbar-bg: #FFFFFF;
-    --action-primary: #3985FF;
-    --action-primary-hover: #6AA2FF;
-    --action-primary-text: #111827;
+    --action-primary: #1264E8;
+    --action-primary-hover: #064DBF;
+    --action-primary-text: #FFFFFF;
     --nav-text: #595959;
     --nav-hover-bg: #F0F6FF;
     --nav-hover-text: #064DBF;
@@ -217,9 +222,9 @@
 }
 
 [data-theme="dark"] [data-surface="platform"] {
-    --action-primary: #3985FF;
-    --action-primary-hover: #6AA2FF;
-    --action-primary-text: #111827;
+    --action-primary: #1264E8;
+    --action-primary-hover: #064DBF;
+    --action-primary-text: #FFFFFF;
     --nav-text: #BDC6D6;
     --nav-hover-bg: #17243A;
     --nav-hover-text: #C5D8FF;
@@ -280,8 +285,10 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); backgroun
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; font-weight: 600; font-size: .875rem; border-radius: 9999px; padding: .55rem 1.1rem; transition: all .15s ease; cursor: pointer; border: 1px solid transparent; }
 .btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.btn:disabled { cursor: not-allowed; opacity: .6; }
 .btn-primary { background: var(--action-primary); color: var(--action-primary-text); }
-.btn-primary:hover { background: var(--action-primary-hover); box-shadow: var(--glow); }
+.btn-primary:hover:not(:disabled) { background: var(--action-primary-hover); box-shadow: var(--glow); }
 .btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
 .btn-secondary:hover { background: var(--surface-2); }
 .btn-ghost { background: transparent; color: var(--muted); }
@@ -320,8 +327,8 @@ body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); backgroun
 
 .chip { display: inline-flex; align-items: center; border-radius: .5rem; padding: .35rem .75rem; font-size: .75rem; font-weight: 500; border: 1px solid var(--line); background: var(--surface); color: var(--muted); transition: all .15s ease; cursor: pointer; }
 .chip:hover { background: var(--surface-2); border-color: var(--brand); color: var(--ink); }
-.chip-active { background: var(--action-primary); color: var(--action-primary-text); border-color: var(--action-primary); }
-.chip-active:hover { background: var(--brand-strong); }
+.chip-active { background: var(--selection-active-bg); color: var(--selection-active-fg); border-color: var(--selection-active-bg); }
+.chip-active:hover { background: var(--selection-active-hover); }
 
 /* === Motion & States (modern / dinamis / profesional) === */
 .card{transition:box-shadow .2s ease,transform .2s ease,border-color .2s ease}

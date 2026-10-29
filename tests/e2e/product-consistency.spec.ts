@@ -1,7 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { readFileSync } from 'node:fs';
 
 const password = 'password';
+const ctfFixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf8'));
 
 async function login(page: Page, email: string) {
   await page.context().clearCookies();
@@ -43,6 +45,85 @@ async function verifyThemesAndWidths(page: Page) {
     }
   }
 }
+
+async function expectAccessiblePrimary(action: Locator) {
+  await expect(action).toBeVisible();
+  await expect(action).toBeEnabled();
+
+  const sampleContrast = () => action.evaluate(element => {
+    const parse = (value: string) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const luminance = (rgb: number[]) => {
+      const channels = rgb.map(channel => {
+        const normalized = channel / 255;
+        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    };
+    const style = getComputedStyle(element);
+    const foreground = parse(style.color);
+    const background = parse(style.backgroundColor);
+    const lighter = Math.max(luminance(foreground), luminance(background));
+    const darker = Math.min(luminance(foreground), luminance(background));
+    return {
+      background: style.backgroundColor,
+      foreground: style.color,
+      ratio: (lighter + 0.05) / (darker + 0.05),
+    };
+  });
+
+  await expect.poll(async () => (await sampleContrast()).foreground).toBe('rgb(255, 255, 255)');
+  await expect.poll(async () => (await sampleContrast()).ratio).toBeGreaterThanOrEqual(4.5);
+
+  await action.hover();
+  await expect.poll(async () => (await sampleContrast()).foreground).toBe('rgb(255, 255, 255)');
+  await expect.poll(async () => (await sampleContrast()).ratio).toBeGreaterThanOrEqual(4.5);
+
+  await action.focus();
+  await expect(action).toBeFocused();
+  expect(await action.evaluate(element => {
+    const style = getComputedStyle(element);
+    return style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) >= 2;
+  })).toBe(true);
+}
+
+test('semantic primary actions retain accessible contrast across product surfaces', async ({ page }) => {
+  test.setTimeout(180_000);
+  const browserErrors: string[] = [];
+  page.on('console', message => { if (message.type() === 'error') browserErrors.push(`console: ${message.text()}`); });
+  page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`));
+  page.on('response', response => { if (response.status() >= 500) browserErrors.push(`${response.status()} ${response.url()}`); });
+
+  const verifySurface = async (path: string, prepare?: () => Promise<void>) => {
+    await page.goto(path);
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => localStorage.setItem('theme', value), theme);
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await prepare?.();
+      await expectAccessiblePrimary(page.locator('.base-btn--primary:visible, .btn-primary:visible, .action-primary:visible').first());
+      const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+      expect(axe.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
+      await noOverflow(page);
+    }
+  };
+
+  await page.context().clearCookies();
+  await verifySurface('/');
+
+  await login(page, 'superadmin@platform.local');
+  await verifySurface('/platform/users');
+
+  await login(page, 'admin@e2e.local');
+  await verifySurface('/tenant/users');
+
+  await login(page, ctfFixture.learnerEmail);
+  await verifySurface(
+    `/me/ctf/events/${ctfFixture.activeIndividualEventId}/challenges/${ctfFixture.activeIndividualEventChallengeId}`,
+    async () => page.getByRole('textbox', { name: 'Flag', exact: true }).fill('FLAG{contrast_check}'),
+  );
+
+  expect(browserErrors).toEqual([]);
+});
 
 test('Course-first journey preserves explicit legacy compatibility', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The responsive matrix is controlled explicitly in this authenticated journey.');

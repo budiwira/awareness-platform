@@ -80,7 +80,7 @@ onBeforeUnmount(() => {
                 :style="{ backgroundImage: `url(/storage/${user.avatar_path})` }"
                 aria-hidden="true"
             />
-            <span v-else class="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--action-primary)] text-xs font-bold text-[var(--action-primary-text)] ring-2 ring-[var(--brand)]" aria-hidden="true">
+            <span v-else class="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--identity-accent-bg)] text-xs font-bold text-[var(--identity-accent-fg)] ring-2 ring-[var(--brand)]" aria-hidden="true">
                 {{ initials }}
             </span>
             <span class="hidden max-w-36 text-left leading-tight md:block">

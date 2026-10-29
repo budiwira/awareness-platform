@@ -410,7 +410,7 @@ const logout = () => router.post(route('logout'));
                         <div 
                             v-else
                             class="w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center ring-2" 
-                            style="background: var(--action-primary); color: var(--action-primary-text); ring-color: var(--brand)"
+                            style="background: var(--identity-accent-bg); color: var(--identity-accent-fg); ring-color: var(--brand)"
                         >
                             {{ initials }}
                         </div>
