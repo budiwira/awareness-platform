@@ -56,7 +56,7 @@ async function renderTeachingPage(page: Page, remedialAssigned = true) {
     page,
     '/',
     '/login?view=signup',
-    () => page.getByRole('link', { name: 'Start Free Trial' }).first().click(),
+    () => page.getByRole('link', { name: 'Get Started' }).first().click(),
     data => {
       data.component = 'Public/PhishingTeaching';
       data.props = { campaignTitle: 'Simulasi Kesadaran Q4', remedialAssigned };
@@ -70,8 +70,8 @@ test('landing exposes only truthful Trial and footer affordances across responsi
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
-    const trialLinks = page.getByRole('link', { name: 'Start Free Trial', exact: true });
-    await expect(trialLinks).toHaveCount(5);
+    const trialLinks = page.getByRole('link', { name: 'Get Started', exact: true });
+    await expect(trialLinks).toHaveCount(6);
     for (const link of await trialLinks.all()) await expect(link).toHaveAttribute('href', '/login?view=signup');
     await expect(page.getByText('Contact Admin', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('img', { name: /Facebook|Instagram|LinkedIn|TikTok/ })).toHaveCount(0);

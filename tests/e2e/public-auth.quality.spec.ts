@@ -10,6 +10,13 @@ const viewports = [
 
 const screenshotDir = 'test-results/public-auth-qa';
 const waitForEntrance = async (page: Page) => expect(page.locator('.fade-in')).toHaveCSS('opacity', '1');
+const login = async (page: Page) => {
+  await page.goto('/login');
+  await page.getByLabel('Work Email').fill('admin@e2e.local');
+  await page.locator('input[type="password"]').fill('password');
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  await page.waitForURL('**/dashboard');
+};
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.beforeAll(() => mkdirSync(screenshotDir, { recursive: true }));
@@ -29,7 +36,7 @@ for (const viewport of viewports) {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: /Transforming Human Awareness/ })).toBeVisible();
     await waitForEntrance(page);
-    await expect(page.getByRole('link', { name: 'Start Free Trial' }).first()).toHaveAttribute('href', '/login?view=signup');
+    await expect(page.getByRole('link', { name: 'Get Started' }).first()).toHaveAttribute('href', '/login?view=signup');
     await expect(page.locator('body')).toHaveCSS('overflow-x', 'visible');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.screenshot({ path: `${screenshotDir}/landing-${viewport.name}-${viewport.width}.png`, fullPage: true });
@@ -98,9 +105,9 @@ test('public navigation, theme, keyboard focus, and signup validation work', asy
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/');
 
-  for (const name of ['Features', 'How It Works', 'Plans', 'Security']) {
-    await page.getByRole('button', { name, exact: true }).click();
-    await expect(page.locator(`#${name.toLowerCase().replaceAll(' ', '-').replace('how-it-works', 'how-it-works')}`)).toBeInViewport();
+  for (const [name, id] of [['Features', 'features'], ['How it works', 'how-it-works'], ['Security', 'security'], ['Plans', 'plans']] as const) {
+    await page.getByRole('link', { name, exact: true }).first().click();
+    await expect(page.locator(`#${id}`)).toBeInViewport();
   }
 
   const themeButton = page.getByRole('button', { name: /Switch to dark theme/ });
@@ -127,6 +134,32 @@ test('public navigation, theme, keyboard focus, and signup validation work', asy
   await page.getByRole('tab', { name: 'Sign In' }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Sign Up' })).toBeFocused();
+});
+
+test('landing mobile navigation closes with Escape and restores focus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  const menuButton = page.getByRole('button', { name: 'Toggle navigation' });
+  await menuButton.click();
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+  await expect(menuButton).toBeFocused();
+});
+
+test('authenticated landing routes primary actions to Dashboard', async ({ page }) => {
+  await login(page);
+  await page.goto('/');
+
+  const accountActions = page.getByRole('link', { name: 'Dashboard', exact: true });
+  await expect(accountActions).toHaveCount(3);
+  for (const action of await accountActions.all()) await expect(action).toHaveAttribute('href', '/dashboard');
+  const primaryActions = page.getByRole('link', { name: 'Open Dashboard', exact: true });
+  await expect(primaryActions).toHaveCount(6);
+  for (const action of await primaryActions.all()) await expect(action).toHaveAttribute('href', '/dashboard');
 });
 
 test('successful signup reaches the verification-next state', async ({ page }) => {

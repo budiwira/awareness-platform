@@ -98,8 +98,17 @@ class PublicLandingTest extends TestCase
         $teaching = file_get_contents(resource_path('js/Pages/Public/PhishingTeaching.vue'));
         $locked = file_get_contents(resource_path('js/Pages/Shared/FeatureLocked.vue'));
 
-        $this->assertStringContainsString('{{ trialLabel }}</Link>', $landing);
+        $this->assertStringContainsString('{{ primaryLabel }}', $landing);
+        $this->assertStringContainsString("'/login?view=signup'", $landing);
+        $this->assertStringContainsString('Cybersecurity Awareness &amp; Readiness Platform', $landing);
+        $this->assertStringContainsString('Security by Design', $landing);
+        $this->assertStringContainsString('Private Media Authorization', $landing);
+        $this->assertStringContainsString('Assessment & CTF Integrity', $landing);
         $this->assertStringNotContainsString('Contact Admin', $landing);
+        $this->assertStringNotContainsString('Start Free Trial', $landing);
+        $this->assertStringNotContainsString('Training Module', $landing);
+        $this->assertStringNotContainsString('Learning Gain', $landing);
+        $this->assertStringNotContainsString('Security Labs', $landing);
         $this->assertStringNotContainsString('class="socials"', $landing);
         $this->assertStringContainsString('Platform Admin, Tenant Admin, and Learner', $landing);
         $this->assertStringContainsString('PostgreSQL Row-Level Security', $landing);
