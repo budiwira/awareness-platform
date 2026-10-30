@@ -46,8 +46,20 @@ jobs:
       - run: composer install --prefer-dist --no-progress --no-interaction
       - run: vendor/bin/phpstan analyse --no-progress --error-format=github
 
+  frontend:
+    name: Gate 3 - Frontend Build (Vite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
   tests:
-    name: Gate 3 - Feature Tests (PostgreSQL + RLS)
+    name: Gate 4 - Feature Tests (PostgreSQL + RLS)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -103,5 +115,5 @@ jobs:
           php artisan ctf:provision-db-roles
           php artisan migrate --database=pgsql_owner --force
 
-      - name: Pest suite
-        run: php artisan test
+      - name: Authoritative isolated Pest suite
+        run: composer test

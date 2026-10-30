@@ -191,8 +191,12 @@ Lihat [SECURITY.md](SECURITY.md) untuk detail lengkap.
 
 - Run tests:
   ```bash
-  php artisan test
+  composer test
   ```
+
+  Runner ini memverifikasi identitas database terisolasi sebelum menjalankan
+  seluruh Unit dan Feature suite. Untuk Course-only gunakan
+  `composer test:course`.
 
 - Static analysis:
   ```bash
@@ -235,23 +239,29 @@ Lihat [SECURITY.md](SECURITY.md) untuk detail lengkap.
 
 ### Run All Tests
 ```bash
-php artisan test
+composer test
 ```
 
-Expected output:
-```
-Tests:  252 passed (1133 assertions)
+`php artisan test` langsung bukan command suite yang didukung karena tidak
+menetapkan marker database terisolasi yang diwajibkan Course concurrency dan
+destructive-database guards. Gunakan runner Composer agar `DB_URL` dinonaktifkan,
+identitas runtime/owner diverifikasi, dan `.env.testing` sementara dibersihkan.
+
+Untuk Course-only pada database `awareness_course_testing`:
+
+```bash
+composer test:course
 ```
 
 ### Run Specific Test Suite
 ```bash
-php artisan test --filter=QuizTest
-php artisan test tests/Feature/TenantIsolationTest.php
+composer test -- --filter=QuizTest
+composer test -- tests/Feature/TenantIsolationTest.php
 ```
 
 ### Coverage Report
 ```bash
-php artisan test --coverage --min=80
+composer test -- --coverage --min=80
 ```
 
 ## Static Analysis Instructions
