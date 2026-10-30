@@ -130,4 +130,27 @@ class PublicLandingTest extends TestCase
         $this->assertStringContainsString('class="btn btn-primary min-w-56"', $locked);
         $this->assertStringNotContainsString('bg-blue-', $locked);
     }
+
+    public function test_official_brand_asset_is_shared_across_public_auth_and_authenticated_shells(): void
+    {
+        $logo = file_get_contents(resource_path('js/Components/ApplicationLogo.vue'));
+        $landing = file_get_contents(resource_path('js/Pages/Public/Landing.vue'));
+        $login = file_get_contents(resource_path('js/Pages/Auth/Login.vue'));
+        $guestLayout = file_get_contents(resource_path('js/Layouts/GuestLayout.vue'));
+        $appLayout = file_get_contents(resource_path('js/Layouts/AppLayout.vue'));
+
+        $this->assertFileExists(resource_path('images/brand/securaware-official-logo.png'));
+        $this->assertStringContainsString('securaware-official-logo.png', $logo);
+        $this->assertStringContainsString('width="1112"', $logo);
+        $this->assertStringContainsString('height="162"', $logo);
+
+        foreach ([$landing, $login, $guestLayout, $appLayout] as $surface) {
+            $this->assertStringContainsString('ApplicationLogo', $surface);
+        }
+
+        $retiredRepresentations = $landing.$login.$guestLayout.$appLayout;
+        $this->assertStringNotContainsString('imgSixtyFastTechLogo.svg', $retiredRepresentations);
+        $this->assertStringNotContainsString('imgUimand.svg', $retiredRepresentations);
+        $this->assertStringNotContainsString('>SA<', $retiredRepresentations);
+    }
 }

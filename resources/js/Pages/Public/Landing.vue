@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
+import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 
 const page = usePage();
 const isMenuOpen = ref(false);
@@ -77,7 +78,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
     <div class="public-page fade-in">
         <header class="site-header">
             <nav class="nav-shell shell" aria-label="Primary navigation">
-                <button class="brand" type="button" aria-label="SecurAware home" @click="scrollTo('home')"><img src="/images/securaware/imgSixtyFastTechLogo.svg" alt="" width="34" height="34"><span>SecurAware</span></button>
+                <button class="brand" type="button" aria-label="SecurAware home" @click="scrollTo('home')"><ApplicationLogo class="brand-logo" /></button>
                 <div class="desktop-nav"><a v-for="item in navigation" :key="item[1]" :href="`#${item[1]}`">{{ item[0] }}</a></div>
                 <div class="nav-actions">
                     <button class="theme-button" type="button" :aria-label="`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`" @click="toggleTheme"><img src="/images/securaware/auth-imgMaterialSymbolsLightDarkModeOutlineRounded.svg" alt="" width="24" height="24"></button>
@@ -140,7 +141,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown));
         </main>
 
         <footer>
-            <div class="footer-shell shell"><div class="footer-about"><div class="footer-brand"><img src="/images/securaware/imgUimand.svg" alt="" width="32" height="32"><strong>SecurAware</strong></div><p>Cybersecurity awareness and readiness through structured learning, practical exercises, current Tabletop workflows, and measurable evidence.</p><a href="mailto:ptisisi@sisi.co.id">ptisisi@sisi.co.id</a></div><nav aria-label="Product navigation"><strong>Product</strong><a href="#capabilities">Capabilities</a><a href="#features">Features</a><a href="#security">Security</a></nav><nav aria-label="Plan and access navigation"><strong>Access</strong><a href="#plans">Plans</a><Link :href="accountHref">{{ accountLabel }}</Link><Link :href="primaryHref">{{ primaryLabel }}</Link></nav></div>
+            <div class="footer-shell shell"><div class="footer-about"><div class="footer-brand"><ApplicationLogo class="footer-logo" /></div><p>Cybersecurity awareness and readiness through structured learning, practical exercises, current Tabletop workflows, and measurable evidence.</p><a href="mailto:ptisisi@sisi.co.id">ptisisi@sisi.co.id</a></div><nav aria-label="Product navigation"><strong>Product</strong><a href="#capabilities">Capabilities</a><a href="#features">Features</a><a href="#security">Security</a></nav><nav aria-label="Plan and access navigation"><strong>Access</strong><a href="#plans">Plans</a><Link :href="accountHref">{{ accountLabel }}</Link><Link :href="primaryHref">{{ primaryLabel }}</Link></nav></div>
             <div class="footer-bottom shell"><span>Security Awareness &amp; Incident Readiness Platform</span><span>© 2026 SecurAware</span></div>
         </footer>
     </div>
@@ -164,4 +165,5 @@ footer{padding:68px 0 26px;border-top:1px solid var(--public-border);background:
 .feature-intro>p,.feature-list p{color:var(--public-text)}
 .plans .section-heading>p{color:var(--public-text)}
 @media(prefers-reduced-motion:reduce){.public-page *{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}}
+.brand{gap:0}.brand .brand-logo{display:block;width:188px;height:auto}.footer-brand{gap:0}.footer-logo{display:block;width:176px;height:auto}
 </style>

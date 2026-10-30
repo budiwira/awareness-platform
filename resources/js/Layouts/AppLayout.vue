@@ -3,6 +3,7 @@ import { computed, ref, onBeforeUnmount, onMounted, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import LearnerUserMenu from '@/Components/LearnerUserMenu.vue';
 import NavigationDrawer from '@/Components/NavigationDrawer.vue';
+import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import ToastRegion from '@/Components/ToastRegion.vue';
 import { useToast } from '@/Composables/useToast';
 
@@ -241,12 +242,8 @@ const logout = () => router.post(route('logout'));
     <div class="app-shell min-h-screen w-full min-w-0 flex" :data-surface="surface">
         <!-- Sidebar desktop -->
         <aside v-if="!isLearner" class="hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--shell-sidebar-bg)">
-            <div class="flex items-center gap-3 px-6 h-16 border-b b-line">
-                <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
-                <div>
-                    <div class="font-display font-semibold leading-tight t-ink">SecurAware</div>
-                    <div class="text-[11px] t-muted">Security Platform</div>
-                </div>
+            <div class="flex items-center px-6 h-16 border-b b-line">
+                <ApplicationLogo class="block h-auto w-full max-w-[190px]" />
             </div>
 
             <nav class="flex-1 overflow-y-auto px-4 py-6 space-y-6">
@@ -300,12 +297,8 @@ const logout = () => router.post(route('logout'));
         <NavigationDrawer :show="showNavigation" labelledby="navigation-drawer-title" @close="closeNavigation">
             <template #header="{ close }">
                 <div class="flex h-16 items-center justify-between border-b b-line px-5">
-                    <div class="flex min-w-0 items-center gap-3">
-                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
-                        <div class="min-w-0">
-                            <div id="navigation-drawer-title" class="truncate font-display font-semibold leading-tight t-ink">SecurAware</div>
-                            <div class="text-[11px] t-muted">{{ isLearner ? 'Ruang Belajar' : 'Security Platform' }}</div>
-                        </div>
+                    <div class="flex min-w-0 items-center">
+                        <ApplicationLogo id="navigation-drawer-title" class="block h-auto w-[180px]" />
                     </div>
                     <button type="button" data-navigation-close class="min-h-[44px] min-w-[44px] rounded-xl p-2 t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" aria-label="Tutup menu navigasi" @click="close">
                         <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -360,10 +353,7 @@ const logout = () => router.post(route('logout'));
                         </svg>
                     </button>
                     <template v-if="isLearner">
-                        <div class="flex items-center gap-2">
-                            <div class="flex h-8 w-8 items-center justify-center rounded-xl text-xs font-display font-bold" style="background: var(--nav-active-bg); color: var(--nav-active-text)">SA</div>
-                            <div class="font-display text-base font-bold t-ink sm:text-lg">SecurAware</div>
-                        </div>
+                        <ApplicationLogo class="block h-auto w-[132px] sm:w-[154px]" />
                         <div class="hidden h-6 w-px bg-[var(--line)] sm:block" aria-hidden="true" />
                         <div class="hidden truncate text-sm font-medium t-muted sm:block">{{ title }}</div>
                     </template>

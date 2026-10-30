@@ -10,6 +10,19 @@ const viewports = [
 
 const screenshotDir = 'test-results/public-auth-qa';
 const waitForEntrance = async (page: Page) => expect(page.locator('.fade-in')).toHaveCSS('opacity', '1');
+const expectOfficialLogo = async (page: Page) => {
+  const logo = page.getByRole('img', { name: 'SecurAware' }).first();
+  await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1112);
+  const metrics = await logo.evaluate((image: HTMLImageElement) => ({
+    complete: image.complete,
+    naturalWidth: image.naturalWidth,
+    naturalHeight: image.naturalHeight,
+    renderedRatio: image.getBoundingClientRect().width / image.getBoundingClientRect().height,
+  }));
+  expect(metrics).toMatchObject({ complete: true, naturalWidth: 1112, naturalHeight: 162 });
+  expect(metrics.renderedRatio).toBeCloseTo(1112 / 162, 2);
+};
 const expectCenteredProcessHeading = async (page: Page, expectedColumns: number) => {
   const section = page.locator('#how-it-works');
   const heading = section.locator('.section-heading');
@@ -61,6 +74,7 @@ for (const viewport of viewports) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: /Transforming Human Awareness/ })).toBeVisible();
+    await expectOfficialLogo(page);
     await waitForEntrance(page);
     await expect(page.getByRole('link', { name: 'Get Started' }).first()).toHaveAttribute('href', '/login?view=signup');
     await expect(page.locator('body')).toHaveCSS('overflow-x', 'visible');
@@ -70,6 +84,7 @@ for (const viewport of viewports) {
 
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'Welcome back to SecurAware' })).toBeVisible();
+    await expectOfficialLogo(page);
     await waitForEntrance(page);
     await expect(page.getByLabel('Work Email')).toHaveAttribute('autocomplete', 'username');
     await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('autocomplete', 'current-password');
@@ -106,6 +121,7 @@ for (const viewport of viewports) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
     await expect(page.locator('.public-page')).toHaveCSS('background-color', 'rgb(15, 20, 32)');
+    await expectOfficialLogo(page);
     await waitForEntrance(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.screenshot({ path: `${screenshotDir}/landing-dark-${viewport.name}-${viewport.width}.png`, fullPage: true });
@@ -113,6 +129,7 @@ for (const viewport of viewports) {
     await page.goto('/login');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('.auth-card')).toHaveCSS('background-color', 'rgb(23, 30, 44)');
+    await expectOfficialLogo(page);
     await waitForEntrance(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.screenshot({ path: `${screenshotDir}/signin-dark-${viewport.name}-${viewport.width}.png`, fullPage: true });
