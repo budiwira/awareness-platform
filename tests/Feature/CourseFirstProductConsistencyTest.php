@@ -47,7 +47,7 @@ test('legacy learning pages present Course as primary and terminal evidence as r
         ->not->toContain("route('platform.modules.create')");
 });
 
-test('current dashboards and user management lead to Course workflows without relabeling score history', function () {
+test('current dashboards and user management lead to Course workflows without legacy KPI overload', function () {
     $tenantDashboard = file_get_contents(resource_path('js/Pages/Tenant/Dashboard.vue'));
     $learnerDashboard = file_get_contents(resource_path('js/Pages/User/Dashboard.vue'));
     $tenantUsers = file_get_contents(resource_path('js/Pages/Tenant/Users/Index.vue'));
@@ -57,11 +57,41 @@ test('current dashboards and user management lead to Course workflows without re
         ->toContain('Tugaskan Course terbit ke learner.')
         ->not->toContain("route('tenant.assignments.index')")
         ->and($learnerDashboard)
-        ->toContain("route('user.courses.index')")
-        ->toContain('Lanjutkan pembelajaran')
-        ->not->toContain("route('user.training.index')")
+        ->toContain(':href="dashboard.primary_action.action_url"')
+        ->toContain('dashboard.needs_attention.visible')
+        ->toContain('props.dashboard?.learning_outcome?.learning_gain')
+        ->toContain("route('user.learning-history.index')")
+        ->toContain('legacyLearning.has_active || legacyLearning.has_history')
+        ->not->toContain('dashboard.action_required')
+        ->not->toContain('dashboard.awareness_score')
+        ->not->toContain('dashboard.learning_summary')
+        ->not->toContain('dashboard.recent_achievement')
         ->and($tenantUsers)
         ->toContain('Course diberikan melalui halaman Penugasan Course.');
+});
+
+test('learner Dashboard presentation keeps the locked action first hierarchy and accessible semantics', function () {
+    $dashboard = file_get_contents(resource_path('js/Pages/User/Dashboard.vue'));
+
+    expect(substr_count($dashboard, '<h1'))->toBe(1)
+        ->and(strpos($dashboard, 'data-testid="primary-action"'))->toBeLessThan(strpos($dashboard, 'data-testid="needs-attention"'))
+        ->and(strpos($dashboard, 'data-testid="needs-attention"'))->toBeLessThan(strpos($dashboard, 'data-testid="learning-outcome"'))
+        ->and(strpos($dashboard, 'data-testid="learning-outcome"'))->toBeLessThan(strpos($dashboard, 'data-testid="security-activities"'))
+        ->and($dashboard)
+        ->toContain('role="progressbar"')
+        ->toContain(':aria-valuetext=')
+        ->toContain('gain > 0 ? `+${gain}`')
+        ->toContain("return 'Tidak berubah dari baseline.'")
+        ->toContain('Menurun ${Math.abs(gain)} poin persentase.')
+        ->toContain("return 'Belum tersedia'")
+        ->toContain("entitledFeatures.value.includes('ctf')")
+        ->toContain("entitledFeatures.value.includes('ttx')")
+        ->toContain("route('user.certificates.index')")
+        ->toContain("route('user.badges.index')")
+        ->not->toContain('Phishing')
+        ->not->toContain('Leaderboard')
+        ->not->toContain('Human Risk')
+        ->not->toContain('Awareness Score');
 });
 
 test('Manage Access keeps feature controls primary and marks module overrides as legacy compatibility', function () {

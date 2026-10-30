@@ -8,7 +8,10 @@ const props = defineProps({
     error: { type: String, default: null },
 });
 
-const userName = computed(() => usePage().props.auth?.user?.name?.split(' ')[0] ?? 'Learner');
+const page = usePage();
+const userName = computed(() => page.props.auth?.user?.name?.split(' ')[0] ?? 'Learner');
+const legacyLearning = computed(() => page.props.legacy_learning ?? { has_active: false, has_history: false });
+const entitledFeatures = computed(() => page.props.entitlements?.features ?? []);
 const isLoading = ref(false);
 const stopStart = router.on('start', () => { isLoading.value = true; });
 const stopFinish = router.on('finish', () => { isLoading.value = false; });
@@ -24,6 +27,56 @@ const formatDate = value => new Intl.DateTimeFormat('id-ID', {
     year: 'numeric',
 }).format(new Date(value));
 
+const primaryDomainLabel = computed(() => ({
+    course: 'Course',
+    ctf_event: 'Security Labs (CTF)',
+    tabletop: 'Tabletop',
+    legacy: 'Training Legacy',
+    none: 'Aktivitas berikutnya',
+}[props.dashboard?.primary_action?.kind] ?? 'Aktivitas berikutnya'));
+
+const primaryActionAriaLabel = computed(() => {
+    const action = props.dashboard?.primary_action;
+    return action?.action_label && action?.title ? `${action.action_label} untuk ${action.title}` : undefined;
+});
+
+const securityDomains = computed(() => {
+    if (!props.dashboard) return [];
+
+    return [
+        entitledFeatures.value.includes('ctf') ? {
+            key: 'ctf',
+            label: 'Security Labs (CTF)',
+            emptyMessage: 'Belum ada CTF Event yang memerlukan tindakan.',
+            emptyActionLabel: 'Buka Security Labs',
+            emptyActionUrl: route('user.ctf.index'),
+            activity: props.dashboard.security_activities.ctf,
+        } : null,
+        entitledFeatures.value.includes('ttx') ? {
+            key: 'tabletop',
+            label: 'Tabletop',
+            emptyMessage: 'Belum ada sesi Tabletop yang ditugaskan.',
+            emptyActionLabel: 'Lihat Tabletop',
+            emptyActionUrl: route('user.ttx.index'),
+            activity: props.dashboard.security_activities.tabletop,
+        } : null,
+    ].filter(Boolean);
+});
+
+const gainDisplay = computed(() => {
+    const gain = props.dashboard?.learning_outcome?.learning_gain;
+    if (gain === null || gain === undefined) return 'Belum tersedia';
+    return gain > 0 ? `+${gain}` : `${gain}`;
+});
+
+const gainState = computed(() => {
+    const gain = props.dashboard?.learning_outcome?.learning_gain;
+    if (gain === null || gain === undefined) return 'Belum ada hasil Posttest terbaik untuk dibandingkan.';
+    if (gain > 0) return `Meningkat ${gain} poin persentase.`;
+    if (gain < 0) return `Menurun ${Math.abs(gain)} poin persentase.`;
+    return 'Tidak berubah dari baseline.';
+});
+
 const retry = () => router.reload({ only: ['dashboard', 'error'] });
 </script>
 
@@ -31,35 +84,24 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
     <Head title="Dashboard" />
 
     <AppLayout title="Dashboard Saya">
-        <div data-testid="learner-dashboard" class="mx-auto max-w-6xl space-y-8">
-            <header class="dashboard-intro flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <p class="text-sm font-semibold" style="color: var(--brand-contrast)">{{ dashboard?.tenant_name ?? 'SecurAware' }}</p>
-                    <h1 class="mt-1 font-display text-3xl font-bold leading-tight t-ink sm:text-4xl">Selamat datang, {{ userName }}.</h1>
-                    <p class="mt-2 max-w-2xl text-sm leading-6 t-muted sm:text-base">Mulai dari tindakan belajar berikutnya, lalu tinjau progres Anda.</p>
-                </div>
-                <Link
-                    :href="route('user.courses.index')"
-                    class="inline-flex min-h-[44px] items-center gap-2 self-start rounded-full px-4 py-2 text-sm font-semibold t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 sm:self-auto"
-                >
-                    Pembelajaran Saya
-                    <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                </Link>
+        <div data-testid="learner-dashboard" class="mx-auto w-full max-w-6xl space-y-6 sm:space-y-8">
+            <header class="dashboard-intro fade-in">
+                <p class="text-sm font-semibold" style="color: var(--brand-contrast)">{{ dashboard?.tenant_name ?? 'SecurAware' }}</p>
+                <h1 class="mt-1 break-words font-display text-3xl font-bold leading-tight t-ink sm:text-4xl">Selamat datang, {{ userName }}.</h1>
+                <p class="mt-2 max-w-2xl text-sm leading-6 t-muted sm:text-base">Fokus pada satu langkah berikutnya, lalu pantau hasil pembelajaran Anda.</p>
             </header>
 
-            <div v-if="isLoading" data-testid="dashboard-loading" class="space-y-6" role="status" aria-live="polite" aria-label="Memuat Dashboard">
-                <div class="card grid gap-5 p-5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:p-6">
-                    <div class="skeleton min-h-40 rounded-2xl" />
-                    <div class="space-y-4 py-2">
-                        <div class="skeleton h-4 w-32" />
-                        <div class="skeleton h-8 w-4/5" />
-                        <div class="skeleton h-4 w-3/5" />
-                        <div class="skeleton h-2 w-full" />
-                        <div class="skeleton h-11 w-40" />
-                    </div>
+            <div v-if="isLoading" data-testid="dashboard-loading" class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]" role="status" aria-live="polite" aria-label="Memuat Dashboard">
+                <div class="card space-y-5 p-5 sm:p-7">
+                    <div class="skeleton h-4 w-32 rounded-full" />
+                    <div class="skeleton h-9 w-4/5 rounded-xl" />
+                    <div class="skeleton h-5 w-3/5 rounded-lg" />
+                    <div class="skeleton h-3 w-full rounded-full" />
+                    <div class="skeleton h-11 w-full rounded-full sm:w-48" />
                 </div>
-                <div class="grid gap-4 sm:grid-cols-3">
-                    <div v-for="item in 3" :key="item" class="card space-y-3 p-5"><div class="skeleton h-5 w-24" /><div class="skeleton h-8 w-12" /><div class="skeleton h-4 w-32" /></div>
+                <div class="card space-y-4 p-5">
+                    <div class="skeleton h-5 w-40 rounded-lg" />
+                    <div v-for="item in 3" :key="item" class="skeleton h-16 rounded-xl" />
                 </div>
                 <span class="sr-only">Dashboard sedang dimuat.</span>
             </div>
@@ -76,277 +118,171 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
             </section>
 
             <template v-else>
-                <section v-if="dashboard.action_required.length" aria-labelledby="action-required-title" data-testid="recovery-actions">
-                    <div class="mb-3 flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--warn)">Perlu diperhatikan</p>
-                            <h2 id="action-required-title" class="mt-1 font-display text-xl font-bold t-ink">Tindakan diperlukan</h2>
-                        </div>
-                        <span class="badge badge-warn">{{ dashboard.action_required.length }} tindakan</span>
-                    </div>
-                    <div class="grid gap-4 lg:grid-cols-2">
-                        <article v-for="action in dashboard.action_required" :key="`${action.kind}-${action.title}`" class="recovery-card card flex flex-col gap-4 p-5" :data-kind="action.kind">
+                <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]">
+                    <div class="space-y-6">
+                        <section aria-labelledby="primary-action-title">
+                            <article data-testid="primary-action" class="primary-action-card card overflow-hidden">
+                                <div class="primary-action-accent h-2" aria-hidden="true" />
+                                <div class="p-5 sm:p-7">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">{{ primaryDomainLabel }}</p>
+                                        <span :class="['paused', 'cooldown', 'needs_attention'].includes(dashboard.primary_action.state) ? 'status-paused' : 'status-ready'" class="badge">{{ dashboard.primary_action.status_label }}</span>
+                                    </div>
+                                    <h2 id="primary-action-title" class="mt-3 break-words font-display text-2xl font-bold leading-tight t-ink sm:text-3xl">{{ dashboard.primary_action.title }}</h2>
+
+                                    <div v-if="dashboard.primary_action.contexts.length" class="mt-3 flex flex-wrap gap-2">
+                                        <span v-for="context in dashboard.primary_action.contexts" :key="`${context.type}-${context.label}`" class="chip-brand rounded-full border px-3 py-1 text-xs font-medium">{{ context.type }} · {{ context.label }}</span>
+                                    </div>
+
+                                    <p v-if="dashboard.primary_action.next_step_label" class="mt-4 text-sm leading-6 t-muted">Langkah saat ini: <span class="font-semibold t-ink">{{ dashboard.primary_action.next_step_label }}</span></p>
+                                    <p v-else-if="dashboard.primary_action.message" class="mt-4 max-w-2xl text-sm leading-6 t-muted">{{ dashboard.primary_action.message }}</p>
+                                    <p v-if="dashboard.primary_action.authoritative_due_at" class="mt-3 text-sm t-muted">Tenggat: <span class="font-semibold tabular-nums t-ink">{{ formatDate(dashboard.primary_action.authoritative_due_at) }}</span></p>
+
+                                    <div v-if="dashboard.primary_action.progress?.required_total > 0" class="mt-5">
+                                        <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                                            <span class="t-muted">{{ dashboard.primary_action.progress.required_completed }} dari {{ dashboard.primary_action.progress.required_total }} materi wajib selesai</span>
+                                            <span class="font-semibold tabular-nums t-ink">{{ dashboard.primary_action.progress.percentage }}%</span>
+                                        </div>
+                                        <div
+                                            class="h-2 overflow-hidden rounded-full bg-surface2"
+                                            role="progressbar"
+                                            :aria-label="`Progres ${dashboard.primary_action.title}`"
+                                            :aria-valuenow="dashboard.primary_action.progress.percentage"
+                                            aria-valuemin="0"
+                                            aria-valuemax="100"
+                                            :aria-valuetext="`${dashboard.primary_action.progress.required_completed} dari ${dashboard.primary_action.progress.required_total} materi wajib selesai, ${dashboard.primary_action.progress.percentage} persen`"
+                                        >
+                                            <div class="progress-fill h-full rounded-full transition-[width] duration-150" :style="{ width: `${dashboard.primary_action.progress.percentage}%` }" />
+                                        </div>
+                                    </div>
+
+                                    <p v-else-if="dashboard.primary_action.state === 'paused'" class="mt-5 inline-flex items-center gap-2 rounded-xl bg-surface2 px-3 py-2 text-sm font-semibold t-ink">
+                                        <svg class="h-4 w-4" style="color: var(--brand-contrast)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" /></svg>
+                                        {{ dashboard.primary_action.progress?.required_completed ?? 0 }} materi selesai dan tersimpan
+                                    </p>
+
+                                    <div v-if="dashboard.primary_action.action_url && dashboard.primary_action.state !== 'needs_attention'" class="mt-6">
+                                        <Link :href="dashboard.primary_action.action_url" class="btn btn-primary min-h-[44px] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 sm:w-auto" :aria-label="primaryActionAriaLabel">
+                                            {{ dashboard.primary_action.action_label }}
+                                            <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                                        </Link>
+                                    </div>
+                                </div>
+                            </article>
+                        </section>
+
+                        <section v-if="dashboard.needs_attention.visible" data-testid="needs-attention" class="attention-card card p-5 sm:p-6" aria-labelledby="needs-attention-title">
                             <div class="flex items-start gap-3">
                                 <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl badge-warn" aria-hidden="true">
                                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.7 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z" /></svg>
                                 </div>
-                                <div class="min-w-0">
-                                    <p class="text-xs font-semibold uppercase tracking-wider" style="color: var(--warn)">{{ action.label }}</p>
-                                    <h3 class="mt-1 font-display text-lg font-semibold t-ink">{{ action.title }}</h3>
-                                    <p v-if="action.context" class="mt-0.5 text-xs t-muted">{{ action.context }}</p>
-                                    <p class="mt-2 text-sm leading-6 t-muted">{{ action.message }}</p>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--warn)">Perlu perhatian</p>
+                                    <h2 id="needs-attention-title" class="mt-1 font-display text-xl font-bold t-ink">Tinjau status pembelajaran</h2>
+                                    <p class="mt-2 text-sm leading-6 t-muted">{{ dashboard.needs_attention.message }}</p>
+                                    <Link v-if="dashboard.needs_attention.recovery_action" :href="dashboard.needs_attention.recovery_action.url" class="btn btn-primary mt-4 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" :aria-label="`${dashboard.needs_attention.recovery_action.label} untuk ${dashboard.primary_action.title}`">{{ dashboard.needs_attention.recovery_action.label }}</Link>
+                                    <p v-else class="mt-3 text-sm font-medium t-ink" role="status">Belum ada tindakan mandiri yang tersedia. Progres Anda tetap tersimpan.</p>
                                 </div>
                             </div>
-                            <Link v-if="action.action_url" :href="action.action_url" class="btn btn-primary min-h-[44px] self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">
-                                {{ action.action_label }}
-                                <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                            </Link>
-                            <p v-else class="rounded-xl border px-3 py-2 text-sm t-muted" style="border-color:var(--line);background:var(--surface-2)" role="status">Akses tindakan belum tersedia. Progres Anda tetap tersimpan.</p>
-                        </article>
+                        </section>
                     </div>
-                </section>
 
-                <section aria-labelledby="continue-learning-title">
-                    <article v-if="dashboard.primary_action.state !== 'empty'" class="continue-card card overflow-hidden" data-testid="primary-action">
-                        <div class="grid min-w-0 md:grid-cols-[13rem_minmax(0,1fr)]">
-                            <div class="course-visual relative flex min-h-44 items-end overflow-hidden p-5 md:min-h-full" aria-hidden="true">
-                                <svg class="absolute -right-10 -top-10 h-44 w-44 opacity-60" viewBox="0 0 176 176" fill="none">
-                                    <circle cx="88" cy="88" r="54" stroke="currentColor" stroke-width="18" opacity=".22" />
-                                    <path d="M20 102c24-50 59-76 104-76" stroke="currentColor" stroke-width="10" stroke-linecap="round" opacity=".34" />
-                                </svg>
-                                <div class="relative flex h-12 w-12 items-center justify-center rounded-2xl font-display text-lg font-bold" style="background: var(--hero-overlay-1); color: var(--on-hero)">SA</div>
-                            </div>
-
-                            <div class="min-w-0 p-5 sm:p-7">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <p id="continue-learning-title" class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Lanjutkan pembelajaran</p>
-                                    <span :class="['paused', 'cooldown', 'needs_attention'].includes(dashboard.primary_action.state) ? 'status-paused' : 'status-ready'" class="badge">
-                                        {{ dashboard.primary_action.status_label }}
-                                    </span>
-                                </div>
-                                <h2 class="mt-3 font-display text-2xl font-bold leading-tight t-ink sm:text-3xl">{{ dashboard.primary_action.title }}</h2>
-
-                                <div v-if="dashboard.primary_action.contexts.length" class="mt-3 flex flex-wrap gap-2">
-                                    <span v-for="context in dashboard.primary_action.contexts" :key="`${context.type}-${context.label}`" class="chip-brand rounded-full border px-3 py-1 text-xs font-medium">
-                                        {{ context.type }} · {{ context.label }}
-                                    </span>
-                                </div>
-
-                                <p v-if="dashboard.primary_action.next_step_label" class="mt-4 flex items-start gap-2 text-sm leading-6 t-muted">
-                                    <svg class="mt-0.5 h-5 w-5 shrink-0" style="color: var(--brand-contrast)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" /></svg>
-                                    Berikutnya: <span class="font-semibold t-ink">{{ dashboard.primary_action.next_step_label }}</span>
-                                </p>
-                                <p v-else-if="dashboard.primary_action.message" class="mt-4 max-w-2xl text-sm leading-6 t-muted">{{ dashboard.primary_action.message }}</p>
-
-                                <p v-if="dashboard.primary_action.authoritative_due_at" class="mt-3 text-sm t-muted">
-                                    Tenggat Program: <span class="font-semibold tabular-nums t-ink">{{ formatDate(dashboard.primary_action.authoritative_due_at) }}</span>
-                                </p>
-
-                                <div v-if="dashboard.primary_action.progress?.required_total > 0" class="mt-5">
-                                    <div class="mb-2 flex items-center justify-between gap-4 text-sm">
-                                        <span class="t-muted">Progres Course</span>
-                                        <span class="font-semibold tabular-nums t-ink">{{ dashboard.primary_action.progress.percentage }}%</span>
-                                    </div>
-                                    <div
-                                        class="h-2 overflow-hidden rounded-full bg-surface2"
-                                        role="progressbar"
-                                        :aria-label="`Progres ${dashboard.primary_action.title}`"
-                                        :aria-valuenow="dashboard.primary_action.progress.percentage"
-                                        aria-valuemin="0"
-                                        aria-valuemax="100"
-                                    >
-                                        <div class="h-full rounded-full transition-[width] duration-150" :style="{ width: `${dashboard.primary_action.progress.percentage}%`, background: 'var(--brand)' }" />
-                                    </div>
-                                    <p class="mt-2 text-xs t-muted">{{ dashboard.primary_action.progress.required_completed }} dari {{ dashboard.primary_action.progress.required_total }} materi wajib selesai</p>
-                                </div>
-                                <p
-                                    v-else-if="dashboard.primary_action.state === 'paused'"
-                                    class="mt-5 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold t-ink"
-                                    style="background: var(--surface-2)"
-                                >
-                                    <svg class="h-4 w-4" style="color: var(--brand-contrast)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" /></svg>
-                                    {{ dashboard.primary_action.progress?.required_completed ?? 0 }} materi selesai dan tersimpan
-                                </p>
-
-                                <div class="mt-6 flex justify-end">
-                                    <Link
-                                        v-if="dashboard.primary_action.action_url"
-                                        :href="dashboard.primary_action.action_url"
-                                        class="btn btn-primary min-h-[44px] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 sm:w-auto"
-                                    >
-                                        {{ dashboard.primary_action.action_label }}
-                                        <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                                    </Link>
-                                </div>
-                            </div>
+                    <section data-testid="learning-outcome" class="card overflow-hidden" aria-labelledby="learning-outcome-title">
+                        <div class="border-b b-line p-5">
+                            <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Hasil pembelajaran</p>
+                            <h2 id="learning-outcome-title" class="mt-1 font-display text-xl font-bold t-ink">Perkembangan Course</h2>
+                            <p class="mt-2 text-xs leading-5 t-muted">Perubahan antara baseline dan hasil Posttest terbaik.</p>
                         </div>
-                    </article>
+                        <dl class="divide-y divide-[var(--line)]">
+                            <div class="p-5"><dt class="text-sm t-muted">Baseline Pretest</dt><dd class="mt-1 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.baseline_pretest_score ?? 'Belum tersedia' }}</dd></div>
+                            <div class="p-5"><dt class="text-sm t-muted">Best Posttest</dt><dd class="mt-1 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.best_posttest_score ?? 'Belum tersedia' }}</dd></div>
+                            <div class="p-5"><dt class="text-sm t-muted">Learning Gain</dt><dd><span class="mt-1 block font-display text-2xl font-bold tabular-nums t-ink">{{ gainDisplay }}</span><span class="mt-1 block text-xs leading-5 t-muted">{{ gainState }}</span></dd></div>
+                        </dl>
+                    </section>
+                </div>
 
-                    <article v-else class="card flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-7">
-                        <div class="flex items-start gap-4">
-                            <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl badge-ok" aria-hidden="true">
-                                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" /></svg>
-                            </div>
-                            <div>
-                                <p id="continue-learning-title" class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Pembelajaran berikutnya</p>
-                                <h2 class="mt-2 font-display text-2xl font-bold t-ink">{{ dashboard.empty_state.title }}</h2>
-                                <p class="mt-1 max-w-2xl text-sm leading-6 t-muted">{{ dashboard.empty_state.message }}</p>
-                            </div>
-                        </div>
-                        <Link v-if="dashboard.empty_state.action_url" :href="dashboard.empty_state.action_url" class="btn btn-secondary min-h-[44px] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">Buka Pembelajaran Saya</Link>
-                    </article>
-                </section>
-
-                <section aria-labelledby="learning-outcome-title" data-testid="learning-outcome">
+                <section v-if="securityDomains.length" data-testid="security-activities" aria-labelledby="security-activities-title">
                     <div class="mb-3">
-                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Hasil belajar</p>
-                        <h2 id="learning-outcome-title" class="mt-1 font-display text-xl font-bold t-ink">Perkembangan Course</h2>
-                    </div>
-                    <div class="card grid divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                        <div class="p-5">
-                            <p class="text-sm t-muted">Baseline Pretest</p>
-                            <p class="mt-2 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.baseline_pretest_score ?? 'Belum tersedia' }}</p>
-                        </div>
-                        <div class="p-5">
-                            <p class="text-sm t-muted">Best Posttest</p>
-                            <p class="mt-2 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.best_posttest_score ?? 'Belum tersedia' }}</p>
-                        </div>
-                        <div class="p-5">
-                            <p class="text-sm t-muted">Learning Gain</p>
-                            <p class="mt-2 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.learning_gain === null ? 'Belum tersedia' : (dashboard.learning_outcome.learning_gain > 0 ? `+${dashboard.learning_outcome.learning_gain}` : dashboard.learning_outcome.learning_gain) }}</p>
-                        </div>
-                    </div>
-                </section>
-
-                <section v-if="dashboard.security_activities.ctf || dashboard.security_activities.tabletop" aria-labelledby="security-activities-title" data-testid="security-activities">
-                    <div class="mb-3">
-                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Latihan</p>
-                        <h2 id="security-activities-title" class="mt-1 font-display text-xl font-bold t-ink">Aktivitas Keamanan</h2>
+                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Aktivitas keamanan</p>
+                        <h2 id="security-activities-title" class="mt-1 font-display text-xl font-bold t-ink">Latihan keamanan Anda</h2>
                     </div>
                     <div class="grid gap-4 md:grid-cols-2">
-                        <article v-for="activity in dashboard.security_activities" :key="activity?.kind" v-show="activity" class="card p-5">
-                            <p class="text-xs font-semibold uppercase tracking-wider t-muted">{{ activity?.kind === 'ctf_event' ? 'CTF Event' : 'Tabletop' }}</p>
-                            <h3 class="mt-2 font-display text-lg font-semibold t-ink">{{ activity?.title }}</h3>
-                            <p class="mt-1 text-sm t-muted">{{ activity?.status_label }}</p>
-                            <Link v-if="activity?.action_url" :href="activity.action_url" class="mt-4 inline-flex min-h-[44px] items-center rounded-full px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" style="color: var(--brand-contrast)">
-                                {{ activity.action_label }}
-                            </Link>
+                        <article v-for="domain in securityDomains" :key="domain.key" class="card flex flex-col p-5">
+                            <p class="text-xs font-semibold uppercase tracking-wider t-muted">{{ domain.label }}</p>
+                            <template v-if="domain.activity">
+                                <h3 class="mt-2 break-words font-display text-lg font-semibold t-ink">{{ domain.activity.title }}</h3>
+                                <p class="mt-1 text-sm font-medium t-ink">{{ domain.activity.status_label }}</p>
+                                <p v-if="domain.activity.progress?.total > 0" class="mt-2 text-sm t-muted">{{ domain.activity.progress.completed }} dari {{ domain.activity.progress.total }} challenge selesai</p>
+                                <Link v-if="domain.activity.action_url" :href="domain.activity.action_url" class="mt-4 inline-flex min-h-[44px] items-center self-start rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-surface2 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" style="color: var(--brand-contrast)" :aria-label="`${domain.activity.action_label} untuk ${domain.activity.title}`">{{ domain.activity.action_label }}</Link>
+                            </template>
+                            <template v-else>
+                                <h3 class="mt-2 font-display text-lg font-semibold t-ink">Belum ada aktivitas</h3>
+                                <p class="mt-1 text-sm leading-6 t-muted">{{ domain.emptyMessage }}</p>
+                                <Link :href="domain.emptyActionUrl" class="mt-4 inline-flex min-h-[44px] items-center self-start rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-surface2 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" style="color: var(--brand-contrast)">{{ domain.emptyActionLabel }}</Link>
+                            </template>
                         </article>
                     </div>
                 </section>
 
-                <section aria-labelledby="learning-summary-title">
+                <section aria-labelledby="evidence-links-title">
                     <div class="mb-3">
-                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Ringkasan</p>
-                        <h2 id="learning-summary-title" class="mt-1 font-display text-xl font-bold t-ink">Pembelajaran Anda</h2>
+                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Progres dan bukti</p>
+                        <h2 id="evidence-links-title" class="mt-1 font-display text-xl font-bold t-ink">Tinjau hasil Anda</h2>
                     </div>
-                    <div class="card grid divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                        <component
-                            :is="summary.url ? Link : 'div'"
-                            v-for="summary in dashboard.learning_summary"
-                            :key="summary.label"
-                            :href="summary.url || undefined"
-                            class="group min-w-0 p-5 transition-colors duration-150"
-                            :class="summary.url ? 'hover:bg-surface2 active:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)]' : ''"
-                        >
-                            <div class="flex items-start justify-between gap-3">
-                                <div>
-                                    <p class="text-sm font-medium t-muted">{{ summary.label }}</p>
-                                    <p class="mt-2 text-right font-display text-3xl font-bold tabular-nums t-ink">{{ summary.total }}</p>
-                                </div>
-                                <svg v-if="summary.url" class="mt-1 h-4 w-4 t-muted transition-transform duration-150 group-hover:translate-x-1" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                            </div>
-                            <p class="mt-3 text-xs t-muted"><span class="font-semibold t-ink">{{ summary.active }}</span> aktif · <span class="font-semibold t-ink">{{ summary.completed }}</span> selesai</p>
-                        </component>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <Link :href="route('user.learning-history.index')" class="evidence-link card flex min-h-[72px] items-center justify-between gap-3 p-4 font-semibold t-ink transition-colors duration-150 hover:bg-surface2 active:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">Hasil &amp; Progres<svg class="h-4 w-4 shrink-0 t-muted" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg></Link>
+                        <Link :href="route('user.certificates.index')" class="evidence-link card flex min-h-[72px] items-center justify-between gap-3 p-4 font-semibold t-ink transition-colors duration-150 hover:bg-surface2 active:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">Sertifikat<svg class="h-4 w-4 shrink-0 t-muted" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg></Link>
+                        <Link :href="route('user.badges.index')" class="evidence-link card flex min-h-[72px] items-center justify-between gap-3 p-4 text-sm font-medium t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">Badge<svg class="h-4 w-4 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg></Link>
                     </div>
                 </section>
 
-                <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,.75fr)]">
-                    <div class="space-y-6">
-                        <section v-if="dashboard.due_soon.length" aria-labelledby="due-soon-title">
-                            <h2 id="due-soon-title" class="font-display text-xl font-bold t-ink">Segera jatuh tempo</h2>
-                            <div class="mt-3 card divide-y divide-[var(--line)] overflow-hidden">
-                                <Link v-for="program in dashboard.due_soon" :key="program.title" :href="program.action_url" class="flex min-h-[72px] items-center justify-between gap-4 p-4 transition-colors duration-150 hover:bg-surface2 active:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)] sm:p-5">
-                                    <div class="min-w-0">
-                                        <div class="flex flex-wrap items-center gap-2">
-                                            <h3 class="truncate font-semibold t-ink">{{ program.title }}</h3>
-                                            <span v-if="program.is_overdue" class="badge badge-warn">Melewati jatuh tempo</span>
-                                        </div>
-                                        <p class="mt-1 text-sm t-muted">{{ program.completed_courses }} dari {{ program.total_courses }} Course selesai</p>
-                                    </div>
-                                    <div class="shrink-0 text-right">
-                                        <p class="text-xs t-muted">{{ program.is_overdue ? 'Jatuh tempo' : 'Tenggat' }}</p>
-                                        <p class="mt-1 text-sm font-semibold tabular-nums t-ink">{{ formatDate(program.due_at) }}</p>
-                                    </div>
-                                </Link>
-                            </div>
-                        </section>
-
-                        <section v-if="dashboard.recent_achievement" aria-labelledby="achievement-title">
-                            <h2 id="achievement-title" class="font-display text-xl font-bold t-ink">Pencapaian terbaru</h2>
-                            <article class="mt-3 card flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-                                <div class="flex items-start gap-3">
-                                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl badge-ok" aria-hidden="true">
-                                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15 8.5 17l1-4-3-2.7 4.1-.3L12 6l1.4 4 4.1.3-3 2.7 1 4-3.5-2Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14v16H5z" opacity=".35" /></svg>
-                                    </div>
-                                    <div>
-                                        <h3 class="font-display text-lg font-semibold t-ink">{{ dashboard.recent_achievement.title }}</h3>
-                                        <p class="mt-1 text-sm t-muted">Selesai {{ formatDate(dashboard.recent_achievement.completed_at) }}</p>
-                                    </div>
-                                </div>
-                                <Link v-if="dashboard.recent_achievement.action_url" :href="dashboard.recent_achievement.action_url" class="inline-flex min-h-[44px] items-center gap-2 self-start rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-surface2 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 sm:self-auto" style="color: var(--brand-contrast)">
-                                    {{ dashboard.recent_achievement.action_label }}
-                                    <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                                </Link>
-                            </article>
-                        </section>
-                    </div>
-
-                    <aside class="card p-5" aria-labelledby="awareness-score-title">
-                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Progres Anda</p>
-                        <div class="mt-3 flex items-end justify-between gap-4">
-                            <div>
-                                <h2 id="awareness-score-title" class="text-sm font-medium t-muted">Awareness Score</h2>
-                                <p class="mt-1 font-display text-4xl font-bold tabular-nums t-ink">{{ dashboard.awareness_score.overall }}</p>
-                            </div>
-                            <div class="flex h-12 w-12 items-center justify-center rounded-2xl chip-brand" aria-hidden="true">
-                                <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V9m5 10V5m5 14v-7m5 7V3" /></svg>
-                            </div>
-                        </div>
-                        <p class="mt-3 text-sm leading-6 t-muted">Ringkasan perkembangan kebiasaan keamanan Anda.</p>
-                        <Link :href="dashboard.awareness_score.action_url" class="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-surface2 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" style="color: var(--brand-contrast)">
-                            Lihat progres
-                            <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
-                        </Link>
-                    </aside>
-                </div>
+                <section v-if="legacyLearning.has_active || legacyLearning.has_history" class="legacy-link border-t b-line pt-5" aria-labelledby="legacy-link-title">
+                    <p class="text-xs font-bold uppercase tracking-[0.16em] t-muted">Riwayat kompatibilitas</p>
+                    <h2 id="legacy-link-title" class="mt-1 font-display text-lg font-semibold t-ink">Training Legacy</h2>
+                    <p class="mt-1 max-w-2xl text-sm leading-6 t-muted">{{ legacyLearning.has_active ? 'Lanjutkan aktivitas yang ditugaskan sebelum transisi Course atau tinjau riwayatnya.' : 'Tinjau bukti pembelajaran sebelum transisi Course.' }}</p>
+                    <Link :href="route('user.training.index')" class="mt-3 inline-flex min-h-[44px] items-center rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 hover:bg-surface2 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" style="color: var(--brand-contrast)">{{ legacyLearning.has_active ? 'Buka Riwayat Training Legacy' : 'Lihat Riwayat Training Legacy' }}</Link>
+                </section>
             </template>
         </div>
     </AppLayout>
 </template>
 
 <style scoped>
-.course-visual {
-    background: linear-gradient(145deg, var(--brand-strong), var(--brand));
-    color: var(--on-hero);
+.primary-action-card {
+    border-color: color-mix(in srgb, var(--brand) 36%, var(--line));
+    box-shadow: var(--shadow-md);
 }
-.recovery-card { border-color: var(--warn); transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
-.recovery-card:hover { box-shadow: var(--shadow-md); transform: translateY(-1px); }
-.recovery-card:focus-within { box-shadow: var(--glow); }
-.recovery-card:active { transform: translateY(0); }
 
-@media (min-width: 768px) {
-    .continue-card {
-        box-shadow: 0 18px 44px -32px var(--brand);
-    }
+.primary-action-accent,
+.progress-fill {
+    background: var(--action-primary);
+}
+
+.attention-card {
+    border-color: var(--warn);
+}
+
+.evidence-link svg {
+    transition: transform 160ms ease;
+}
+
+.evidence-link:hover svg {
+    transform: translateX(2px);
 }
 
 @media (prefers-reduced-motion: reduce) {
     .dashboard-intro,
-    .continue-card {
+    .primary-action-card {
         animation: none;
     }
-    .recovery-card { transition: none; }
-    .recovery-card:hover { transform: none; }
+
+    .progress-fill,
+    .evidence-link svg {
+        transition: none;
+    }
+
+    .evidence-link:hover svg {
+        transform: none;
+    }
 }
 </style>
