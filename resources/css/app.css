@@ -20,8 +20,8 @@
     --public-brand-hover: #1264e8;
     --public-brand-soft: #20365e;
     --public-brand-on-soft: #c5d8ff;
-    --public-button-primary: #1264e8;
-    --public-button-primary-text: #ffffff;
+    --public-button-primary: var(--action-primary);
+    --public-button-primary-text: var(--action-primary-text);
     --public-input-bg: #151c29;
     --public-input-border: #3b465b;
     --public-outline-button-border: #3b465b;
@@ -121,8 +121,8 @@
     --public-brand-hover: #0652cc;
     --public-brand-soft: #dae8ff;
     --public-brand-on-soft: #0052cc;
-    --public-button-primary: #0866ff;
-    --public-button-primary-text: #ffffff;
+    --public-button-primary: var(--action-primary);
+    --public-button-primary-text: var(--action-primary-text);
     --public-input-bg: #ffffff;
     --public-input-border: #e5e6ef;
     --public-outline-button-border: #95918a;

@@ -17,6 +17,8 @@ const expectCenteredProcessHeading = async (page: Page, expectedColumns: number)
 
   await expect(heading).toHaveClass(/\bcentered\b/);
   await expect(heading).toHaveCSS('text-align', 'center');
+  await expect(heading.locator('.section-kicker')).toHaveText('Process');
+  await expect(heading.locator('.section-kicker')).toHaveCSS('text-transform', 'uppercase');
   expect(shellBox).not.toBeNull();
 
   for (const element of [
@@ -140,6 +142,10 @@ test('public navigation, theme, keyboard focus, and signup validation work', asy
   expect(signIn).not.toBeNull();
   expect(Math.abs((desktopNav!.x + desktopNav!.width / 2) - (navShell!.x + navShell!.width / 2))).toBeLessThanOrEqual(1);
   expect(themeControl!.x + themeControl!.width).toBeLessThanOrEqual(signIn!.x);
+
+  const primaryAction = page.getByRole('link', { name: 'Get Started', exact: true }).first();
+  await expect(primaryAction).toHaveCSS('background-color', 'rgb(18, 100, 232)');
+  await expect(primaryAction).toHaveCSS('color', 'rgb(255, 255, 255)');
 
   for (const [name, id] of [['Features', 'features'], ['How it works', 'how-it-works'], ['Pricing', 'plans'], ['Security', 'security']] as const) {
     await page.getByRole('link', { name, exact: true }).first().click();

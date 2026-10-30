@@ -95,6 +95,7 @@ class PublicLandingTest extends TestCase
     public function test_public_and_phishing_ui_contracts_keep_truthful_semantic_affordances(): void
     {
         $landing = file_get_contents(resource_path('js/Pages/Public/Landing.vue'));
+        $styles = file_get_contents(resource_path('css/app.css'));
         $teaching = file_get_contents(resource_path('js/Pages/Public/PhishingTeaching.vue'));
         $locked = file_get_contents(resource_path('js/Pages/Shared/FeatureLocked.vue'));
 
@@ -117,6 +118,8 @@ class PublicLandingTest extends TestCase
         $this->assertStringContainsString('Platform Admin, Tenant Admin, and Learner', $landing);
         $this->assertStringContainsString('PostgreSQL Row-Level Security', $landing);
         $this->assertStringContainsString('<header class="section-heading centered"><span class="section-kicker">Process</span><h2>How It Works</h2><p>Build awareness and readiness in four clear steps.</p></header><ol class="process-grid">', $landing);
+        $this->assertStringContainsString('--public-button-primary: var(--action-primary);', $styles);
+        $this->assertStringContainsString('--public-button-primary-text: var(--action-primary-text);', $styles);
 
         $this->assertStringContainsString('background:var(--danger-bg)', $teaching);
         $this->assertStringContainsString('color:var(--ok)', $teaching);
