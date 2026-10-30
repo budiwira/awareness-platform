@@ -18,7 +18,7 @@ class CourseReportExportRequest extends CourseReportRequest
     {
         return [
             ...parent::rules(),
-            'report_type' => ['required', Rule::in(['needs_attention'])],
+            'report_type' => ['required', Rule::in(['needs_attention', 'course_learning', 'legacy_history'])],
         ];
     }
 

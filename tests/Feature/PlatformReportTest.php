@@ -5,7 +5,7 @@ use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
 
-test('platform reports renders report page with rows and platform average', function () {
+test('platform reports renders source-separated Course and legacy rows', function () {
     $super = User::factory()->superAdmin()->create();
     $acme = Tenant::factory()->create(['name' => 'Acme Corp']);
     $beta = Tenant::factory()->create(['name' => 'Beta Corp']);
@@ -33,10 +33,13 @@ test('platform reports renders report page with rows and platform average', func
             ->has('rows', 2)
             ->where('rows.0.name', 'Acme Corp')
             ->where('rows.0.users', 2)
-            ->where('rows.0.assignments', 2)
-            ->where('rows.0.completion_rate', 50)
-            ->where('rows.0.avg_awareness', 80)
-            ->where('platform_avg', 60)
+            ->where('rows.0.course.total_assignments', 0)
+            ->where('rows.0.legacy.total_assignments', 2)
+            ->where('rows.0.legacy.completion_rate', 50)
+            ->where('rows.0.legacy.average_historical_score', 80)
+            ->where('learning_sources.course.assignments', 0)
+            ->where('learning_sources.legacy.average_historical_score', 60)
+            ->missing('platform_avg')
         );
 });
 

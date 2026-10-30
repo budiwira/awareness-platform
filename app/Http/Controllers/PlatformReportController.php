@@ -31,7 +31,7 @@ class PlatformReportController extends Controller
     {
         return Inertia::render('Platform/Reports/Index', [
             'rows' => $this->analyticsService->getTenantReportRows(),
-            'platform_avg' => $this->analyticsService->getPlatformAwarenessAverage(),
+            'learning_sources' => $this->analyticsService->platformLearningSources(),
         ]);
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Services\Reporting\Course;
 
+use App\Services\Reporting\LearningEvidenceReconciliation;
+
 final class CourseReportingReadModel
 {
     public function __construct(
@@ -13,6 +15,7 @@ final class CourseReportingReadModel
         private PathPerformanceReadModel $pathPerformance,
         private RemediationPerformanceReadModel $remediationPerformance,
         private NeedsAttentionReportReadModel $needsAttention,
+        private LearningEvidenceReconciliation $learningEvidence,
     ) {}
 
     /**
@@ -69,6 +72,7 @@ final class CourseReportingReadModel
                 $filters['unit'],
                 $filters['attention_remediation_state'],
             ),
+            'learning_evidence' => $this->learningEvidence->forTenant($tenantId),
         ];
     }
 }

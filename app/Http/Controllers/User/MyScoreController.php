@@ -8,6 +8,7 @@ use App\Models\ModuleAssignment;
 use App\Models\PhishingTarget;
 use App\Models\QuizAttempt;
 use App\Models\TtxScore;
+use App\Services\Reporting\LearningEvidenceReconciliation;
 use App\Services\TenantEntitlement;
 use App\Support\Scoring\AwarenessScore;
 use App\Support\Scoring\CtfAwarenessProjection;
@@ -17,7 +18,8 @@ use Inertia\Inertia;
 class MyScoreController extends Controller
 {
     public function __construct(
-        private CtfAwarenessProjection $ctfAwarenessProjection
+        private CtfAwarenessProjection $ctfAwarenessProjection,
+        private LearningEvidenceReconciliation $learningEvidence,
     ) {}
 
     public function index(Request $request)
@@ -43,6 +45,7 @@ class MyScoreController extends Controller
         $entitlement = $tenant ? app(TenantEntitlement::class)->getEntitledFeatures($tenant) : null;
 
         $score = (new AwarenessScore)->compute($assignments, $attempts, $cases, $ctfContributions, $ttx, $totalCtfAwarenessWeight, $entitlement, $phishingTargets);
+        $learning = $this->learningEvidence->forLearner($request->user());
 
         $stats = [
             'assigned' => $assignments->count(),
@@ -67,6 +70,7 @@ class MyScoreController extends Controller
                     'title' => $attempt->quiz->title,
                 ] : null,
             ]),
+            'learning' => $learning,
         ]);
     }
 }

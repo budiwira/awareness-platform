@@ -2,6 +2,7 @@
 
 namespace App\Services\Reporting\Course;
 
+use App\Services\Reporting\LearningEvidenceReconciliation;
 use Illuminate\Validation\ValidationException;
 use Normalizer;
 use RuntimeException;
@@ -12,6 +13,7 @@ final class SecureCsvExporter
 
     public function __construct(
         private NeedsAttentionReportReadModel $needsAttention,
+        private LearningEvidenceReconciliation $learningEvidence,
         private int $rowLimit = self::ROW_LIMIT,
     ) {}
 
@@ -21,8 +23,16 @@ final class SecureCsvExporter
      */
     public function export(string $tenantId, string $reportType, array $filters): array
     {
-        if ($reportType !== 'needs_attention') {
+        if (! in_array($reportType, ['needs_attention', 'course_learning', 'legacy_history'], true)) {
             throw ValidationException::withMessages(['report_type' => 'Jenis laporan CSV tidak didukung.']);
+        }
+
+        if ($reportType === 'course_learning') {
+            return $this->courseLearningExport($tenantId);
+        }
+
+        if ($reportType === 'legacy_history') {
+            return $this->legacyHistoryExport($tenantId);
         }
 
         $rows = $this->needsAttention->exportRows(
@@ -92,5 +102,77 @@ final class SecureCsvExporter
         }
 
         return preg_match('/^\s*[=+\-@]/u', $normalized) === 1 ? "'".$normalized : $normalized;
+    }
+
+    /** @return array{content:string, filename:string, row_count:int, normalized_filters:array<string, int|string|null>} */
+    private function courseLearningExport(string $tenantId): array
+    {
+        $rows = $this->learningEvidence->courseExportRows($tenantId);
+
+        return $this->writeCsv(
+            ['Sumber', 'Learner', 'Email', 'Course', 'Versi', 'Status', 'Pretest', 'Best Posttest', 'Learning Gain', 'Percobaan digunakan', 'Percobaan tersisa', 'Attempts exhausted', 'Selesai pada'],
+            array_map(fn (array $row): array => [
+                'Course', $row['learner'], $row['email'], $row['course'], $row['course_version'], $row['status'],
+                $row['baseline_pretest_score'], $row['best_posttest_score'], $row['learning_gain'],
+                $row['posttest_attempts_used'], $row['posttest_attempts_remaining'], $row['attempts_exhausted'] ? 'Ya' : 'Tidak',
+                $row['completed_at'],
+            ], $rows),
+            'course-learning-',
+            ['source' => 'canonical_course'],
+        );
+    }
+
+    /** @return array{content:string, filename:string, row_count:int, normalized_filters:array<string, int|string|null>} */
+    private function legacyHistoryExport(string $tenantId): array
+    {
+        $rows = $this->learningEvidence->legacyExportRows($tenantId);
+
+        return $this->writeCsv(
+            ['Sumber', 'Learner', 'Email', 'Modul legacy', 'Status', 'Skor historis', 'Pretest historis', 'Learning Gain', 'Ditugaskan pada', 'Selesai pada', 'Dibatalkan pada'],
+            array_map(fn (array $row): array => [
+                'Legacy Training', $row['learner'], $row['email'], $row['module'], $row['status'],
+                $row['historical_score'], $row['historical_pretest_score'], '', $row['assigned_at'],
+                $row['completed_at'], $row['cancelled_at'],
+            ], $rows),
+            'legacy-training-history-',
+            ['source' => 'legacy_training'],
+        );
+    }
+
+    /**
+     * @param  list<string>  $headers
+     * @param  list<list<mixed>>  $rows
+     * @param  array<string, int|string|null>  $filters
+     * @return array{content:string, filename:string, row_count:int, normalized_filters:array<string, int|string|null>}
+     */
+    private function writeCsv(array $headers, array $rows, string $filenamePrefix, array $filters): array
+    {
+        if (count($rows) > $this->rowLimit) {
+            throw ValidationException::withMessages(['export' => 'Ekspor melebihi batas aman baris.']);
+        }
+
+        $stream = fopen('php://temp', 'w+b');
+        if ($stream === false) {
+            throw new RuntimeException('CSV export stream could not be opened.');
+        }
+
+        fwrite($stream, "\xEF\xBB\xBF");
+        fputcsv($stream, $headers);
+        foreach ($rows as $row) {
+            fputcsv($stream, array_map($this->neutralizeCell(...), $row));
+        }
+        rewind($stream);
+        $content = stream_get_contents($stream);
+        fclose($stream);
+        if ($content === false) {
+            throw new RuntimeException('CSV export stream could not be read.');
+        }
+
+        return [
+            'content' => $content,
+            'filename' => $filenamePrefix.now('UTC')->format('Y-m-d').'.csv',
+            'row_count' => count($rows),
+            'normalized_filters' => $filters,
+        ];
     }
 }

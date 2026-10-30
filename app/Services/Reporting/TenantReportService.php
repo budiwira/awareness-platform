@@ -10,6 +10,8 @@ use App\Models\User;
 
 class TenantReportService
 {
+    public function __construct(private LearningEvidenceReconciliation $learningEvidence) {}
+
     /**
      * Get executive summary for a tenant
      */
@@ -194,30 +196,13 @@ class TenantReportService
      */
     public function getUserDetailReport(User $user): array
     {
-        $assignments = ModuleAssignment::where('user_id', $user->id)
-            ->with('module')
-            ->get();
-
-        $quizAttempts = QuizAttempt::where('user_id', $user->id)
-            ->whereNull('course_assignment_id')
-            ->with('quiz')
-            ->orderBy('submitted_at', 'desc')
-            ->get();
-
         $phishingHistory = PhishingTarget::where('user_id', $user->id)
+            ->whereHas('campaign', fn ($query) => $query->where('tenant_id', $user->tenant_id))
             ->with('campaign')
             ->orderBy('created_at', 'desc')
             ->get();
 
-        $totalAssignments = $assignments->count();
-        $completedAssignments = $assignments->where('status', 'completed')->count();
-        $completionRate = $totalAssignments > 0
-            ? round(($completedAssignments / $totalAssignments) * 100, 1)
-            : 0;
-
-        $avgScore = $assignments->where('status', 'completed')
-            ->whereNotNull('score')
-            ->avg('score') ?? 0;
+        $learning = $this->learningEvidence->forLearner($user);
 
         return [
             'user' => [
@@ -227,32 +212,12 @@ class TenantReportService
                 'role' => $user->role->value,
             ],
             'summary' => [
-                'total_assignments' => $totalAssignments,
-                'completed_assignments' => $completedAssignments,
-                'completion_rate' => $completionRate,
-                'avg_awareness_score' => round($avgScore, 1),
                 'phishing_received' => $phishingHistory->count(),
                 'phishing_clicked' => $phishingHistory->whereNotNull('clicked_at')->count(),
                 'tier' => $this->calculateUserTier($user),
             ],
-            'assignments' => $assignments->map(function ($assignment) {
-                return [
-                    'id' => $assignment->id,
-                    'module_title' => $assignment->module->title ?? 'N/A',
-                    'status' => $assignment->status,
-                    'score' => $assignment->score,
-                    'completed_at' => $assignment->completed_at?->format('d M Y'),
-                ];
-            }),
-            'quiz_attempts' => $quizAttempts->map(function ($attempt) {
-                return [
-                    'id' => $attempt->id,
-                    'quiz_title' => $attempt->quiz->title ?? 'N/A',
-                    'score' => $attempt->score,
-                    'passed' => $attempt->passed,
-                    'submitted_at' => $attempt->submitted_at?->format('d M Y H:i'),
-                ];
-            }),
+            'course_learning' => $learning['course'],
+            'legacy_training' => $learning['legacy'],
             'phishing_history' => $phishingHistory->map(function ($target) {
                 return [
                     'id' => $target->id,

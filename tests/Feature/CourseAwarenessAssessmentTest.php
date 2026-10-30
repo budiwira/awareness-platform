@@ -17,6 +17,7 @@ use App\Models\CourseModule;
 use App\Models\CourseQuizAttemptGrant;
 use App\Models\CourseVersion;
 use App\Models\LearningItem;
+use App\Models\ModuleAssignment;
 use App\Models\Package;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
@@ -24,6 +25,7 @@ use App\Models\QuizPlacement;
 use App\Models\QuizQuestion;
 use App\Models\Subscription;
 use App\Models\Tenant;
+use App\Models\TrainingModule;
 use App\Models\User;
 use App\Services\AwarenessProgramLearnerReadModel;
 use App\Services\AwarenessProgramService;
@@ -37,6 +39,7 @@ use App\Services\LearningPathAssignmentService;
 use App\Services\LearningPathService;
 use App\Services\Reporting\Course\CoursePerformanceReadModel;
 use App\Services\Reporting\Course\CourseReportRange;
+use App\Services\Reporting\LearningEvidenceReconciliation;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -449,6 +452,68 @@ test('Learning Gain preserves zero and negative percentage-point values', functi
     'zero gain' => [4, 4, 0],
     'negative gain' => [4, 3, -25],
 ]);
+
+test('reconciled reporting preserves null zero and negative Course metrics', function (?int $baselineCorrect, ?int $posttestCorrect, ?int $expectedBaseline, ?int $expectedPosttest, ?int $expectedGain) {
+    $fixture = courseAwarenessAssessmentFixture();
+
+    if ($baselineCorrect !== null) {
+        unlockAwarenessPosttest($this, $fixture, $baselineCorrect);
+    }
+    if ($posttestCorrect !== null) {
+        $posttest = startAwarenessQuiz($this, $fixture, 'posttestItem');
+        submitAwarenessQuiz($this, $fixture, 'posttestItem', 'posttestQuestions', $posttest, $posttestCorrect)->assertOk();
+    }
+
+    $report = app(LearningEvidenceReconciliation::class)->forLearner($fixture['learner']);
+    expect($report['course']['assignments'][0]['baseline_pretest_score'])->toBe($expectedBaseline)
+        ->and($report['course']['assignments'][0]['best_posttest_score'])->toBe($expectedPosttest)
+        ->and($report['course']['assignments'][0]['learning_gain'])->toBe($expectedGain)
+        ->and($report['course']['summary']['average_learning_gain'])->toEqual($expectedGain);
+})->with([
+    'unavailable evidence remains null' => [null, null, null, null, null],
+    'zero remains evidence' => [0, 0, 0, 0, 0],
+    'negative remains evidence' => [4, 3, 100, 75, -25],
+]);
+
+test('mixed tenant reporting keeps canonical Course and legacy history separate', function () {
+    $fixture = courseAwarenessAssessmentFixture();
+    $legacyOnlyLearner = User::factory()->create(['tenant_id' => $fixture['tenant']->id, 'role' => UserRole::User]);
+    $legacyModule = TrainingModule::forceCreate([
+        'title' => 'Legacy Security', 'content' => 'Historical', 'duration_minutes' => 10,
+    ]);
+    ModuleAssignment::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'user_id' => $fixture['learner']->id,
+        'training_module_id' => $legacyModule->id,
+        'status' => 'completed',
+        'score' => 80,
+        'completed_at' => now(),
+    ]);
+    ModuleAssignment::forceCreate([
+        'tenant_id' => $fixture['tenant']->id,
+        'user_id' => $legacyOnlyLearner->id,
+        'training_module_id' => $legacyModule->id,
+        'status' => 'cancelled',
+        'cancelled_at' => now(),
+        'cancelled_by' => $fixture['admin']->id,
+        'cancellation_reason' => 'Riwayat dibatalkan',
+    ]);
+
+    $report = app(LearningEvidenceReconciliation::class)->forTenant($fixture['tenant']->id);
+    $learner = app(LearningEvidenceReconciliation::class)->forLearner($fixture['learner']);
+
+    expect($report['course']['total_assignments'])->toBe(1)
+        ->and($report['course']['completed'])->toBe(0)
+        ->and($report['course']['average_learning_gain'])->toBeNull()
+        ->and($report['legacy']['total_assignments'])->toBe(2)
+        ->and($report['legacy']['completed'])->toBe(1)
+        ->and($report['legacy']['cancelled'])->toBe(1)
+        ->and($report['legacy']['average_historical_score'])->toBe(80.0)
+        ->and($report['legacy']['learning_gain'])->toBeNull()
+        ->and($learner['course']['assignments'][0]['source'])->toBe('canonical_course')
+        ->and($learner['legacy']['assignments'][0]['source'])->toBe('legacy_training')
+        ->and($learner['legacy']['assignments'][0]['learning_gain'])->toBeNull();
+});
 
 test('awareness assessment rejects forged authority fields IDOR and database invariant bypasses', function () {
     $fixture = courseAwarenessAssessmentFixture();

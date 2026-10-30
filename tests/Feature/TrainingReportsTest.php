@@ -35,6 +35,10 @@ test('user sees own score page with stats', function () {
             ->where('stats.avg_score', 80)
             ->has('attempts', 1)
             ->where('attempts.0.review_allowed', true)
+            ->has('learning.course.summary')
+            ->has('learning.course.assignments')
+            ->has('learning.legacy.summary')
+            ->has('learning.legacy.attempts', 1)
             ->missing('attempts.0.answers')
             ->missing('attempts.0.option_orders')
         );

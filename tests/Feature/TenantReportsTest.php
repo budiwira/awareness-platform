@@ -161,10 +161,44 @@ test('tenant admin can view user detail from own tenant', function () {
         ->has('report')
         ->has('report.user')
         ->has('report.summary')
-        ->has('report.assignments')
-        ->has('report.quiz_attempts')
+        ->has('report.course_learning.summary')
+        ->has('report.course_learning.assignments')
+        ->has('report.legacy_training.summary')
+        ->has('report.legacy_training.assignments')
+        ->has('report.legacy_training.attempts')
         ->has('report.phishing_history')
     );
+});
+
+test('learning exports label source and neutralize legacy formula cells', function () {
+    $package = Package::create([
+        'name' => 'Export Learning', 'slug' => 'export-learning-'.uniqid(), 'price_monthly' => 100,
+        'max_users' => 100, 'features' => ['training', 'reports_export'],
+        'includes_all_modules' => true, 'is_active' => true,
+    ]);
+    $tenant = Tenant::factory()->create();
+    Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $package->id, 'status' => 'active', 'started_at' => now()]);
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id, 'name' => '=HYPERLINK("bad")']);
+    $module = TrainingModule::forceCreate(['title' => '+Legacy', 'content' => 'x', 'duration_minutes' => 10]);
+    ModuleAssignment::forceCreate([
+        'tenant_id' => $tenant->id, 'user_id' => $learner->id, 'training_module_id' => $module->id,
+        'status' => 'completed', 'score' => 0, 'completed_at' => now(),
+    ]);
+
+    $legacy = $this->actingAs($admin)->get(route('tenant.reports.export', ['report_type' => 'legacy_history']))
+        ->assertOk()
+        ->getContent();
+    $course = $this->actingAs($admin)->get(route('tenant.reports.export', ['report_type' => 'course_learning']))
+        ->assertOk()
+        ->getContent();
+
+    expect($legacy)->toContain('Legacy Training')
+        ->toContain("'=HYPERLINK")
+        ->toContain("'+Legacy")
+        ->toContain(',0,')
+        ->not->toContain('canonical_course')
+        ->and($course)->toContain('Sumber,Learner,Email,Course,Versi,Status,Pretest,"Best Posttest","Learning Gain"');
 });
 
 test('tenant Course reports do not mix legacy phishing risk semantics', function () {

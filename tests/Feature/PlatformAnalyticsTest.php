@@ -30,7 +30,9 @@ test('platform dashboard shows aggregate summary', function () {
         ->has('summary.total_tenants')
         ->has('summary.active_tenants')
         ->has('summary.total_users')
-        ->has('summary.avg_platform_awareness_score')
+        ->has('summary.course_learning')
+        ->has('summary.legacy_history')
+        ->missing('summary.avg_platform_awareness_score')
     );
 });
 

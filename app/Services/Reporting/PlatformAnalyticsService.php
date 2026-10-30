@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\DB;
 
 class PlatformAnalyticsService
 {
+    public function __construct(private LearningEvidenceReconciliation $learningEvidence) {}
+
     /**
      * Get platform-wide analytics summary
      */
@@ -26,27 +28,43 @@ class PlatformAnalyticsService
         // Total users across all tenants
         $totalUsers = User::whereNull('deleted_at')->count();
 
-        // Average platform awareness score
+        $learning = $this->platformLearningSources();
+
         return [
             'total_tenants' => $totalTenants,
             'active_tenants' => $activeTenants,
             'total_users' => $totalUsers,
-            'avg_platform_awareness_score' => $this->getPlatformAwarenessAverage(),
+            'course_learning' => $learning['course'],
+            'legacy_history' => $learning['legacy'],
         ];
     }
 
-    public function getPlatformAwarenessAverage(): float
+    /** @return array{course: array<string, mixed>, legacy: array<string, mixed>} */
+    public function platformLearningSources(): array
     {
-        $average = DB::table('module_assignments')
-            ->where('status', 'completed')
-            ->whereNotNull('score')
-            ->avg('score') ?? 0;
+        $sources = $this->learningEvidence->forPlatform();
 
-        return round((float) $average, 1);
+        return [
+            'course' => [
+                'source' => 'canonical_course',
+                'assignments' => $sources['course']['total_assignments'],
+                'completed' => $sources['course']['completed'],
+                'needs_attention' => $sources['course']['needs_attention'],
+                'average_pretest' => $sources['course']['average_pretest'],
+                'average_best_posttest' => $sources['course']['average_best_posttest'],
+                'average_learning_gain' => $sources['course']['average_learning_gain'],
+            ],
+            'legacy' => [
+                'source' => 'legacy_training',
+                'assignments' => $sources['legacy']['total_assignments'],
+                'completed' => $sources['legacy']['completed'],
+                'average_historical_score' => $sources['legacy']['average_historical_score'],
+            ],
+        ];
     }
 
     /**
-     * @return array<int, array{id: string, name: string, users: int, assignments: int, completion_rate: float, avg_awareness: float}>
+     * @return array<int, array<string, mixed>>
      */
     public function getTenantReportRows(): array
     {
@@ -57,36 +75,31 @@ class PlatformAnalyticsService
             ->whereNull('deleted_at')
             ->groupBy('tenant_id');
 
-        $assignmentStats = DB::table('module_assignments')
-            ->select('tenant_id')
-            ->selectRaw('COUNT(*) AS assignments_count')
-            ->selectRaw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_count")
-            ->selectRaw("AVG(CASE WHEN status = 'completed' AND score IS NOT NULL THEN score END) AS avg_awareness")
-            ->groupBy('tenant_id');
-
         return DB::table('tenants')
             ->leftJoinSub($userCounts, 'user_counts', 'user_counts.tenant_id', '=', 'tenants.id')
-            ->leftJoinSub($assignmentStats, 'assignment_stats', 'assignment_stats.tenant_id', '=', 'tenants.id')
             ->orderBy('tenants.name')
             ->get([
                 'tenants.id',
                 'tenants.name',
                 DB::raw('COALESCE(user_counts.users_count, 0) AS users'),
-                DB::raw('COALESCE(assignment_stats.assignments_count, 0) AS assignments'),
-                DB::raw('COALESCE(assignment_stats.completed_count, 0) AS completed'),
-                DB::raw('COALESCE(assignment_stats.avg_awareness, 0) AS avg_awareness'),
             ])
             ->map(function ($tenant): array {
-                $assignments = (int) $tenant->assignments;
-                $completed = (int) $tenant->completed;
+                $sources = $this->learningEvidence->forTenant((string) $tenant->id);
+                $courseAssignments = (int) $sources['course']['total_assignments'];
+                $courseCompleted = (int) $sources['course']['completed'];
+                $legacyAssignments = (int) $sources['legacy']['total_assignments'];
+                $legacyCompleted = (int) $sources['legacy']['completed'];
 
                 return [
                     'id' => (string) $tenant->id,
                     'name' => (string) $tenant->name,
                     'users' => (int) $tenant->users,
-                    'assignments' => $assignments,
-                    'completion_rate' => $assignments > 0 ? round(($completed / $assignments) * 100, 1) : 0.0,
-                    'avg_awareness' => round((float) $tenant->avg_awareness, 1),
+                    'course' => $sources['course'] + [
+                        'completion_rate' => $courseAssignments > 0 ? round(($courseCompleted / $courseAssignments) * 100, 1) : null,
+                    ],
+                    'legacy' => $sources['legacy'] + [
+                        'completion_rate' => $legacyAssignments > 0 ? round(($legacyCompleted / $legacyAssignments) * 100, 1) : null,
+                    ],
                 ];
             })
             ->all();
