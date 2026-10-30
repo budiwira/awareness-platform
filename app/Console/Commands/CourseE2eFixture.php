@@ -158,7 +158,7 @@ class CourseE2eFixture extends Command
                 $quizItem = LearningItem::forceCreate(['course_module_id' => $module->id, 'type' => 'quiz', 'title' => 'Evaluasi Akhir', 'position' => 3, 'is_required' => true, 'estimated_duration_seconds' => 120]);
                 $quiz = Quiz::forceCreate(['training_module_id' => null, 'course_version_id' => $version->id, 'purpose' => null, 'title' => 'Evaluasi Akhir', 'passing_score' => 100, 'duration_minutes' => 5, 'is_active' => true]);
                 $quiz->questions()->create(['position' => 1, 'question' => 'Apa langkah pertama saat menerima tautan mencurigakan?', 'options' => ['Klik segera', 'Verifikasi pengirim dan laporkan'], 'correct_index' => 1, 'explanation' => 'Verifikasi mencegah interaksi dengan tautan berbahaya.']);
-                QuizPlacement::forceCreate(['learning_item_id' => $quizItem->id, 'quiz_id' => $quiz->id, 'purpose' => 'posttest', 'base_attempt_limit' => 1, 'learner_instructions' => 'Selesaikan evaluasi untuk menutup Course.']);
+                QuizPlacement::forceCreate(['learning_item_id' => $quizItem->id, 'quiz_id' => $quiz->id, 'purpose' => 'module_quiz', 'base_attempt_limit' => 1, 'learner_instructions' => 'Selesaikan evaluasi untuk menutup Course.']);
 
                 DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
                 DB::statement('SET CONSTRAINTS ALL DEFERRED');

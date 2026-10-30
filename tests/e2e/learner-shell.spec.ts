@@ -57,10 +57,10 @@ test('learner shell uses one accessible drawer across supported widths and theme
       await expect(drawer.getByText('Latihan', { exact: true })).toBeVisible();
       await expect(drawer.getByText('Progres', { exact: true })).toBeVisible();
       await expect(drawer.getByRole('link', { name: 'Learning Paths' })).toHaveCount(0);
-      await expect(drawer.getByRole('link', { name: 'Training Legacy' })).toBeVisible();
+      await expect(drawer.getByRole('link', { name: 'Training Legacy' })).toHaveCount(0);
       await expect(drawer.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
 
-      await drawer.getByRole('link', { name: 'Training Legacy' }).focus();
+      await drawer.getByRole('link', { name: 'Leaderboard' }).focus();
       await page.keyboard.press('Tab');
       await expect(drawer.getByRole('button', { name: 'Tutup menu navigasi' })).toBeFocused();
 

@@ -112,6 +112,13 @@ const externalUrl = computed(() => {
 const quiz = computed(() => runtime.value.requested_item?.type === 'quiz' ? runtime.value.requested_item.quiz : null);
 const assessment = computed(() => quizResult.value?.assessment ?? quiz.value?.assessment ?? runtime.value.awareness_assessment ?? {});
 const isAwarenessAssessment = computed(() => ['pretest', 'posttest'].includes(quiz.value?.purpose));
+const quizResultHeading = computed(() => {
+    if (quiz.value?.purpose === 'pretest') return 'Baseline Pretest ditetapkan';
+
+    const label = quiz.value?.purpose === 'posttest' ? 'Posttest' : 'Quiz';
+
+    return `${label} ${quizResult.value?.passed ? 'lulus' : 'belum lulus'}`;
+});
 const formatAssessmentScore = (score) => score === null || score === undefined ? '—' : `${score}%`;
 const formatLearningGain = (gain) => gain === null || gain === undefined ? '—' : `${gain > 0 ? '+' : ''}${gain} pp`;
 const formatAssessmentTime = (value) => value ? new Intl.DateTimeFormat('id-ID', {
@@ -736,7 +743,7 @@ onBeforeUnmount(() => {
                         </div>
 
                         <div v-else-if="quizResult" class="rounded-2xl border p-5 b-line" aria-live="polite">
-                            <h3 class="font-display text-lg font-semibold t-ink">{{ quiz.purpose === 'pretest' ? 'Baseline Pretest ditetapkan' : quizResult.passed ? 'Posttest lulus' : 'Posttest belum lulus' }}</h3>
+                            <h3 class="font-display text-lg font-semibold t-ink">{{ quizResultHeading }}</h3>
                             <p class="mt-2 text-sm t-muted">Nilai Anda <strong class="tabular-nums t-ink">{{ quizResult.score ?? '—' }}</strong>. {{ quizResult.message }}</p>
                             <p v-if="quizResult.cooldown_until" class="mt-2 text-sm font-semibold t-ink">Percobaan berikutnya tersedia {{ formatAssessmentTime(quizResult.cooldown_until) }}.</p>
                             <div class="mt-5 flex flex-wrap gap-3">

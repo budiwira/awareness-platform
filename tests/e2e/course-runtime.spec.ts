@@ -469,7 +469,7 @@ test('Course Detail and focused player separate overview from accessible runtime
   await expect(contents).toBeFocused();
 
   await contents.click();
-  await page.getByTestId('navigation-drawer').locator(':scope > div').first().click({ position: { x: 5, y: 5 } });
+  await page.mouse.click((page.viewportSize()?.width ?? 1440) - 5, 100);
   await expect(drawer).not.toBeVisible();
   await expect(contents).toBeFocused();
 
