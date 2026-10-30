@@ -25,6 +25,6 @@
     "dependencies": {
         "@vueup/vue-quill": "^1.5.5",
         "nprogress": "^0.2.0",
-        "quill": "^2.0.3"
+        "quill": "2.0.2"
     }
 }
