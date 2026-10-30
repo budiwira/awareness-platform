@@ -1,194 +1,64 @@
 <script setup>
 import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import EmptyState from '@/Components/EmptyState.vue';
 
-const props = defineProps({ 
-    report: Object,
-});
+defineProps({ report: { type: Object, required: true } });
 
-const getTierLabel = (tier) => {
-    const labels = {
-        'baik': 'Baik',
-        'cukup': 'Cukup',
-        'perlu_perbaikan': 'Perlu Perbaikan',
-        'belum_mengerjakan': 'Belum Mengerjakan',
-    };
-    return labels[tier] || tier;
-};
-
-const getTierColor = (tier) => {
-    if (tier === 'baik') return 'var(--brand-contrast)';
-    if (tier === 'cukup') return 'var(--warn)';
-    if (tier === 'perlu_perbaikan') return 'var(--danger)';
-    return 'var(--muted)';
-};
-
-const getAssignmentStatusLabel = (status) => {
-    const labels = {
-        'completed': 'Selesai',
-        'in_progress': 'Sedang Berjalan',
-        'assigned': 'Ditugaskan',
-        'cancelled': 'Dibatalkan',
-    };
-    return labels[status] || status;
-};
-
-const getAssignmentStatusClass = (status) => ({
-    assigned: 'status-draft',
-    in_progress: 'status-active',
-    completed: 'status-completed',
-    cancelled: 'badge-danger',
-}[status] ?? 'badge-neutral');
+const statusLabels = { assigned: 'Ditugaskan', in_progress: 'Sedang berjalan', needs_attention: 'Perlu perhatian', completed: 'Selesai', cancelled: 'Dibatalkan' };
+const statusClass = status => ({ assigned: 'status-draft', in_progress: 'status-active', needs_attention: 'badge-warn', completed: 'status-completed', cancelled: 'badge-danger' }[status] ?? 'badge-neutral');
+const metric = value => value === null || value === undefined ? '—' : Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+const date = value => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value)) : '—';
 </script>
 
 <template>
-    <Head :title="`Detail Laporan: ${report.user.name}`" />
+    <Head :title="`Detail Pembelajaran: ${report.user.name}`" />
+    <AppLayout :title="`Detail Pembelajaran: ${report.user.name}`">
+        <main class="fade-in space-y-8">
+            <Link :href="route('tenant.reports')" class="inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold t-brand transition duration-150 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+                Kembali ke laporan
+            </Link>
 
-    <AppLayout :title="`Detail Laporan: ${report.user.name}`">
-        <Link :href="route('tenant.reports')" class="inline-flex items-center gap-2 text-sm mb-6 t-muted transition-colors hover:t-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
-            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-            </svg>
-            Kembali ke semua laporan
-        </Link>
+            <header class="card p-6 sm:p-8">
+                <p class="text-xs font-semibold uppercase tracking-[0.14em] t-brand">Learner detail</p>
+                <h1 class="mt-2 font-display text-3xl font-bold t-ink">{{ report.user.name }}</h1>
+                <p class="mt-1 text-sm t-muted">{{ report.user.email }} · {{ report.user.role }}</p>
+                <p class="mt-4 max-w-3xl text-sm leading-6 t-muted">Aktivitas Course saat ini dan riwayat Training legacy ditampilkan sebagai sumber evidence yang terpisah. Learning Gain hanya berasal dari assessment Course yang authoritative.</p>
+            </header>
 
-        <!-- User Profile Summary -->
-        <div class="card p-6 mb-8 bg-app">
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-5">
-                <div>
-                    <div class="text-sm font-medium t-muted mb-2">Ringkasan profil pengguna</div>
-                    <h2 class="font-display text-2xl font-bold mb-1 t-ink">{{ report.user.name }}</h2>
-                    <div class="text-sm t-muted mb-2">{{ report.user.email }}</div>
-                    <div class="text-xs t-muted">Peran: {{ report.user.role }}</div>
+            <section aria-labelledby="course-learning-heading">
+                <div class="mb-4"><p class="text-xs font-semibold uppercase tracking-[0.14em] t-brand">Current / Canonical</p><h2 id="course-learning-heading" class="mt-1 font-display text-2xl font-semibold t-ink">Course Learning</h2></div>
+                <div class="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                    <article class="card p-5"><p class="text-xs t-muted">Total siklus</p><p class="mt-2 text-right font-display text-3xl font-semibold t-ink">{{ report.course_learning.summary.total_assignments }}</p></article>
+                    <article class="card p-5"><p class="text-xs t-muted">Selesai</p><p class="mt-2 text-right font-display text-3xl font-semibold t-ink">{{ report.course_learning.summary.completed }}</p></article>
+                    <article class="card p-5"><p class="text-xs t-muted">Perlu perhatian</p><p class="mt-2 text-right font-display text-3xl font-semibold" style="color: var(--warn)">{{ report.course_learning.summary.needs_attention }}</p></article>
+                    <article class="card p-5"><p class="text-xs t-muted">Rata-rata Pretest</p><p class="mt-2 text-right font-display text-3xl font-semibold t-ink">{{ metric(report.course_learning.summary.average_pretest) }}</p></article>
+                    <article class="card p-5"><p class="text-xs t-muted">Rata-rata Learning Gain</p><p class="mt-2 text-right font-display text-3xl font-semibold t-ink">{{ metric(report.course_learning.summary.average_learning_gain) }}</p></article>
                 </div>
-                <div class="sm:text-right">
-                    <div class="text-xs t-muted mb-1">Tingkat risiko</div>
-                    <div class="font-display text-2xl font-bold" :style="{ color: getTierColor(report.summary.tier) }">
-                        {{ getTierLabel(report.summary.tier) }}
+                <div class="card overflow-hidden">
+                    <div class="border-b b-line px-5 py-4"><h3 class="font-display text-lg font-semibold t-ink">Siklus Course</h3><p class="mt-1 text-sm t-muted">Pretest, Best Posttest, gain, dan percobaan berasal dari assignment yang sama.</p></div>
+                    <div v-if="report.course_learning.assignments.length" class="overflow-x-auto">
+                        <table class="w-full min-w-[900px] text-sm"><thead><tr class="border-b b-line text-left t-muted"><th class="px-5 py-3">Course / versi</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Pretest</th><th class="px-3 py-3 text-right">Best Posttest</th><th class="px-3 py-3 text-right">Learning Gain</th><th class="px-3 py-3 text-right">Percobaan</th><th class="px-5 py-3">Selesai</th></tr></thead>
+                            <tbody><tr v-for="assignment in report.course_learning.assignments" :key="assignment.id" class="border-b b-line last:border-0"><td class="px-5 py-4 font-medium t-ink">{{ assignment.course }} <span class="text-xs t-muted">v{{ assignment.course_version }}</span></td><td class="px-3 py-4"><span class="badge" :class="statusClass(assignment.status)">{{ statusLabels[assignment.status] ?? assignment.status }}</span></td><td class="px-3 py-4 text-right tabular-nums t-ink">{{ metric(assignment.baseline_pretest_score) }}</td><td class="px-3 py-4 text-right tabular-nums t-ink">{{ metric(assignment.best_posttest_score) }}</td><td class="px-3 py-4 text-right font-semibold tabular-nums t-ink">{{ metric(assignment.learning_gain) }}</td><td class="px-3 py-4 text-right tabular-nums t-muted">{{ assignment.posttest_attempts_used }} digunakan · {{ assignment.posttest_attempts_remaining }} tersisa</td><td class="px-5 py-4 t-muted">{{ date(assignment.completed_at) }}</td></tr></tbody></table>
                     </div>
-                    <div class="text-xs t-muted mt-1">Berdasarkan aktivitas pelatihan dan simulasi</div>
+                    <EmptyState v-else title="Belum ada Course" message="Aktivitas Course learner akan muncul di bagian authoritative ini." />
                 </div>
-            </div>
-        </div>
+            </section>
 
-        <!-- Summary Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-            <div class="card p-6">
-                <div class="text-xs mb-2 t-muted">Skor Kesadaran</div>
-                <div class="font-display text-4xl font-bold t-ink">{{ report.summary.avg_awareness_score }}</div>
-            </div>
-            <div class="card p-6">
-                <div class="text-xs mb-2 t-muted">Tingkat Penyelesaian</div>
-                <div class="font-display text-4xl font-bold t-ink">{{ report.summary.completion_rate }}%</div>
-            </div>
-            <div class="card p-6">
-                <div class="text-xs mb-2 t-muted">Pelatihan Selesai</div>
-                <div class="font-display text-4xl font-bold t-ink">
-                    {{ report.summary.completed_assignments }}<span class="text-xl t-muted">/{{ report.summary.total_assignments }}</span>
+            <section aria-labelledby="legacy-learning-heading">
+                <div class="mb-4"><p class="text-xs font-semibold uppercase tracking-[0.14em] t-muted">Compatibility / Historical</p><h2 id="legacy-learning-heading" class="mt-1 font-display text-2xl font-semibold t-ink">Legacy Training History</h2><p class="mt-1 text-sm t-muted">{{ report.legacy_training.summary.evidence_note }}</p></div>
+                <div class="card overflow-hidden">
+                    <div v-if="report.legacy_training.assignments.length" class="overflow-x-auto"><table class="w-full min-w-[680px] text-sm"><thead><tr class="border-b b-line text-left t-muted"><th class="px-5 py-3">Modul legacy</th><th class="px-3 py-3">Status</th><th class="px-3 py-3 text-right">Skor historis</th><th class="px-5 py-3">Selesai</th></tr></thead><tbody><tr v-for="assignment in report.legacy_training.assignments" :key="assignment.id" class="border-b b-line last:border-0"><td class="px-5 py-4 font-medium t-ink">{{ assignment.module }}</td><td class="px-3 py-4"><span class="badge" :class="statusClass(assignment.status)">{{ statusLabels[assignment.status] ?? assignment.status }}</span></td><td class="px-3 py-4 text-right tabular-nums t-ink">{{ metric(assignment.historical_score) }}</td><td class="px-5 py-4 t-muted">{{ date(assignment.completed_at) }}</td></tr></tbody></table></div>
+                    <EmptyState v-else title="Tidak ada riwayat legacy" message="Learner ini tidak memiliki evidence Training legacy." />
                 </div>
-            </div>
-            <div class="card p-6">
-                <div class="text-xs mb-2 t-muted">Phishing Diklik</div>
-                <div class="font-display text-4xl font-bold" style="color: var(--danger)">
-                    {{ report.summary.phishing_clicked }}<span class="text-xl t-muted">/{{ report.summary.phishing_received }}</span>
-                </div>
-            </div>
-        </div>
+            </section>
 
-        <!-- Penugasan Pelatihan -->
-        <div class="card overflow-hidden mb-8">
-            <div class="px-6 py-4 border-b b-line">
-                <div class="font-semibold t-ink">Penugasan Pelatihan</div>
-                <p class="text-sm t-muted mt-1">Status modul yang ditugaskan kepada pengguna ini.</p>
-            </div>
-            <table v-if="report.assignments.length > 0" class="w-full text-sm">
-                <thead>
-                    <tr class="text-left border-b b-line t-muted">
-                        <th class="px-6 py-3 font-medium">Modul</th>
-                        <th class="px-6 py-3 font-medium">Status</th>
-                        <th class="px-6 py-3 font-medium text-right">Nilai</th>
-                        <th class="px-6 py-3 font-medium">Tanggal Selesai</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="assignment in report.assignments" :key="assignment.id" class="border-b b-line">
-                        <td class="px-6 py-3 font-medium t-ink">{{ assignment.module_title }}</td>
-                        <td class="px-6 py-3">
-                            <span class="badge" :class="getAssignmentStatusClass(assignment.status)">{{ getAssignmentStatusLabel(assignment.status) }}</span>
-                        </td>
-                        <td class="px-6 py-3 text-right font-semibold t-ink">{{ assignment.score ?? '-' }}</td>
-                        <td class="px-6 py-3 t-muted">{{ assignment.completed_at ?? '-' }}</td>
-                    </tr>
-                </tbody>
-            </table>
-            <div v-else class="px-6 py-12 text-center t-muted">
-                <div class="font-medium t-ink">Belum ada penugasan pelatihan</div>
-                <div class="text-sm mt-1">Penugasan baru akan muncul di sini setelah diberikan kepada pengguna.</div>
-            </div>
-        </div>
-
-        <!-- Percobaan Kuis -->
-        <div class="card overflow-hidden mb-8">
-            <div class="px-6 py-4 border-b b-line">
-                <div class="font-semibold t-ink">Percobaan Kuis</div>
-                <p class="text-sm t-muted mt-1">Riwayat nilai dan status kelulusan setiap percobaan.</p>
-            </div>
-            <table v-if="report.quiz_attempts.length > 0" class="w-full text-sm">
-                <thead>
-                    <tr class="text-left border-b b-line t-muted">
-                        <th class="px-6 py-3 font-medium">Quiz</th>
-                        <th class="px-6 py-3 font-medium text-right">Nilai</th>
-                        <th class="px-6 py-3 font-medium">Status Kelulusan</th>
-                        <th class="px-6 py-3 font-medium">Tanggal Pengumpulan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="attempt in report.quiz_attempts" :key="attempt.id" class="border-b b-line">
-                        <td class="px-6 py-3 font-medium t-ink">{{ attempt.quiz_title }}</td>
-                        <td class="px-6 py-3 text-right font-semibold t-ink">{{ attempt.score }}</td>
-                        <td class="px-6 py-3">
-                            <span v-if="attempt.passed" class="badge badge-ok">Lulus</span>
-                            <span v-else class="badge badge-warn">Belum Lulus</span>
-                        </td>
-                        <td class="px-6 py-3 t-muted">{{ attempt.submitted_at }}</td>
-                    </tr>
-                </tbody>
-            </table>
-            <div v-else class="px-6 py-12 text-center t-muted">
-                <div class="font-medium t-ink">Belum ada percobaan kuis</div>
-                <div class="text-sm mt-1">Hasil kuis akan muncul setelah pengguna mengumpulkan jawaban.</div>
-            </div>
-        </div>
-
-        <!-- Riwayat Simulasi Phishing -->
-        <div class="card overflow-hidden">
-            <div class="px-6 py-4 border-b b-line">
-                <div class="font-semibold t-ink">Riwayat Simulasi Phishing</div>
-                <p class="text-sm t-muted mt-1">Respons pengguna terhadap setiap simulasi yang diterima.</p>
-            </div>
-            <table v-if="report.phishing_history.length > 0" class="w-full text-sm">
-                <thead>
-                    <tr class="text-left border-b b-line t-muted">
-                        <th class="px-6 py-3 font-medium">Kampanye</th>
-                        <th class="px-6 py-3 font-medium">Status</th>
-                        <th class="px-6 py-3 font-medium">Waktu Klik</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="target in report.phishing_history" :key="target.id" class="border-b b-line">
-                        <td class="px-6 py-3 font-medium t-ink">{{ target.campaign_title }}</td>
-                        <td class="px-6 py-3">
-                            <span v-if="target.clicked_at" class="badge badge-warn">Diklik</span>
-                            <span v-else class="badge badge-ok">Tidak Diklik</span>
-                        </td>
-                        <td class="px-6 py-3 t-muted">{{ target.clicked_at ?? '-' }}</td>
-                    </tr>
-                </tbody>
-            </table>
-            <div v-else class="px-6 py-12 text-center t-muted">
-                <div class="font-medium t-ink">Belum ada riwayat simulasi phishing</div>
-                <div class="text-sm mt-1">Riwayat akan muncul setelah pengguna menerima simulasi.</div>
-            </div>
-        </div>
+            <section class="card overflow-hidden" aria-labelledby="phishing-history-heading">
+                <div class="border-b b-line px-5 py-4"><h2 id="phishing-history-heading" class="font-display text-lg font-semibold t-ink">Riwayat simulasi phishing</h2><p class="mt-1 text-sm t-muted">Tetap terpisah dari metrik Learning Gain.</p></div>
+                <div v-if="report.phishing_history.length" class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="border-b b-line text-left t-muted"><th class="px-5 py-3">Kampanye</th><th class="px-3 py-3">Status</th><th class="px-5 py-3">Waktu klik</th></tr></thead><tbody><tr v-for="target in report.phishing_history" :key="target.id" class="border-b b-line last:border-0"><td class="px-5 py-4 font-medium t-ink">{{ target.campaign_title }}</td><td class="px-3 py-4"><span class="badge" :class="target.clicked_at ? 'badge-warn' : 'badge-ok'">{{ target.clicked_at ? 'Diklik' : 'Tidak diklik' }}</span></td><td class="px-5 py-4 t-muted">{{ date(target.clicked_at) }}</td></tr></tbody></table></div>
+                <EmptyState v-else title="Belum ada simulasi" message="Riwayat akan muncul setelah learner menerima simulasi phishing." />
+            </section>
+        </main>
     </AppLayout>
 </template>

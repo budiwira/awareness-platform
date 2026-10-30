@@ -60,7 +60,7 @@ const quickLinks = [
                 </article>
                 <article class="metric-card">
                     <div class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" /></svg></div>
-                    <div class="min-w-0"><p class="metric-label">Rata-rata awareness</p><p class="metric-value">{{ formatScore(summary.avg_platform_awareness_score) }}</p><p class="metric-note">Skor penyelesaian gabungan</p></div>
+                    <div class="min-w-0"><p class="metric-label">Course assignments</p><p class="metric-value">{{ formatNumber(summary.course_learning.assignments) }}</p><p class="metric-note">Adopsi pembelajaran canonical</p></div>
                 </article>
             </div>
         </section>
@@ -69,11 +69,11 @@ const quickLinks = [
             <section class="min-w-0 fade-in" aria-labelledby="risk-heading">
                 <BaseTableContainer labelled-by="risk-heading">
                     <div class="flex flex-col gap-3 border-b px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6" style="border-color: var(--line)">
-                        <div><h2 id="risk-heading" class="font-display text-lg font-bold t-ink">Organisasi berisiko tertinggi</h2><p class="mt-1 text-xs t-muted">Urutan berdasarkan skor risiko platform saat ini.</p></div>
+                        <div><h2 id="risk-heading" class="font-display text-lg font-bold t-ink">Indikator risiko historis</h2><p class="mt-1 text-xs t-muted">Metodologi legacy Module + phishing; tidak mencakup Course Learning Gain.</p></div>
                         <Link :href="route('platform.tenants.index')" class="dashboard-link">Lihat tenants</Link>
                     </div>
                     <table v-if="top_tenants_by_risk.length" class="w-full text-sm">
-                        <thead><tr class="border-b text-left t-muted" style="border-color: var(--line)"><th class="px-6 py-3">Organisasi</th><th class="px-6 py-3 text-right">Pengguna</th><th class="px-6 py-3 text-right">Penyelesaian</th><th class="px-6 py-3 text-right">Skor rata-rata</th><th class="px-6 py-3 text-right">Klik phishing</th><th class="px-6 py-3 text-right">Skor risiko</th><th class="px-6 py-3">Paket</th></tr></thead>
+                        <thead><tr class="border-b text-left t-muted" style="border-color: var(--line)"><th class="px-6 py-3">Organisasi</th><th class="px-6 py-3 text-right">Pengguna</th><th class="px-6 py-3 text-right">Legacy completion</th><th class="px-6 py-3 text-right">Legacy score</th><th class="px-6 py-3 text-right">Klik phishing</th><th class="px-6 py-3 text-right">Indikator historis</th><th class="px-6 py-3">Paket</th></tr></thead>
                         <tbody>
                             <tr v-for="(tenant, index) in top_tenants_by_risk" :key="tenant.tenant_id" class="border-b last:border-b-0" style="border-color: var(--line)">
                                 <td class="px-6 py-4"><div class="flex items-center gap-3"><span class="rank" :class="{ 'rank--first': index === 0 }">{{ index + 1 }}</span><span class="font-medium t-ink">{{ tenant.tenant_name }}</span></div></td>

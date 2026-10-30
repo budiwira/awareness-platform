@@ -44,6 +44,7 @@ const topics = computed(() => props.report.topic_performance);
 const paths = computed(() => props.report.path_performance);
 const remediations = computed(() => props.report.remediation_performance);
 const attention = computed(() => props.report.needs_attention_report);
+const learningEvidence = computed(() => props.report.learning_evidence);
 const canExport = computed(() => page.props.entitlements?.features?.includes('reports_export') ?? false);
 const trendMaximum = computed(() => Math.max(
     1,
@@ -238,6 +239,10 @@ const exportAttentionUrl = computed(() => route('tenant.reports.export', {
     unit: form.unit || undefined,
     attention_remediation_state: form.attention_remediation_state || undefined,
 }));
+const exportCourseLearningUrl = computed(() => route('tenant.reports.export', { report_type: 'course_learning' }));
+const exportLegacyHistoryUrl = computed(() => route('tenant.reports.export', { report_type: 'legacy_history' }));
+
+const metricLabel = (value, suffix = '') => value === null || value === undefined ? '—' : `${Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 })}${suffix}`;
 </script>
 
 <template>
@@ -329,6 +334,37 @@ const exportAttentionUrl = computed(() => route('tenant.reports.export', {
                     <article class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide t-muted">Course selesai</p><p class="mt-3 text-right font-display text-4xl font-bold t-ink">{{ report.overview.completions }}</p><p class="mt-2 text-xs leading-5 t-muted">Volume penyelesaian dalam rentang</p></article>
                     <article class="card p-5"><p class="text-xs font-semibold uppercase tracking-wide t-muted">Perlu perhatian</p><p class="mt-3 text-right font-display text-4xl font-bold" style="color: var(--warn)">{{ report.overview.needs_attention }}</p><p class="mt-2 text-xs leading-5 t-muted">CourseAssignment aktif saat ini</p></article>
                 </div>
+            </section>
+
+            <section v-if="form.view === 'overview'" class="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.8fr)]" aria-label="Rekonsiliasi sumber pembelajaran">
+                <article class="card p-5 sm:p-6">
+                    <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                        <div><p class="text-xs font-semibold uppercase tracking-[0.14em] t-brand">Current Course Learning</p><h2 class="mt-1 font-display text-xl font-semibold t-ink">Metrik assessment authoritative</h2><p class="mt-1 text-sm t-muted">Pretest, Best Posttest, dan Learning Gain berasal dari siklus Course yang sama.</p></div>
+                        <a v-if="canExport" :href="exportCourseLearningUrl" class="btn btn-secondary min-h-11 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)">Ekspor Course</a>
+                    </div>
+                    <dl class="mt-5 grid gap-3 sm:grid-cols-3">
+                        <div class="rounded-xl bg-surface2 p-4"><dt class="text-xs t-muted">Rata-rata Pretest</dt><dd class="mt-2 text-right font-display text-2xl font-semibold t-ink">{{ metricLabel(learningEvidence.course.average_pretest) }}</dd></div>
+                        <div class="rounded-xl bg-surface2 p-4"><dt class="text-xs t-muted">Rata-rata Best Posttest</dt><dd class="mt-2 text-right font-display text-2xl font-semibold t-ink">{{ metricLabel(learningEvidence.course.average_best_posttest) }}</dd></div>
+                        <div class="rounded-xl bg-surface2 p-4"><dt class="text-xs t-muted">Rata-rata Learning Gain</dt><dd class="mt-2 text-right font-display text-2xl font-semibold t-ink">{{ metricLabel(learningEvidence.course.average_learning_gain) }}</dd></div>
+                        <div class="rounded-xl bg-surface2 p-4"><dt class="text-xs t-muted">Selesai</dt><dd class="mt-2 text-right font-display text-2xl font-semibold t-ink">{{ learningEvidence.course.completed }}</dd></div>
+                        <div class="rounded-xl bg-surface2 p-4"><dt class="text-xs t-muted">Perlu perhatian</dt><dd class="mt-2 text-right font-display text-2xl font-semibold" style="color: var(--warn)">{{ learningEvidence.course.needs_attention }}</dd></div>
+                        <div class="rounded-xl bg-surface2 p-4"><dt class="text-xs t-muted">Pass rate Posttest</dt><dd class="mt-2 text-right font-display text-2xl font-semibold t-ink">{{ metricLabel(learningEvidence.course.pass_rate, '%') }}</dd></div>
+                    </dl>
+                    <p class="mt-4 text-xs t-muted">{{ learningEvidence.course.overdue_note }}</p>
+                </article>
+
+                <article class="card p-5 sm:p-6">
+                    <p class="text-xs font-semibold uppercase tracking-[0.14em] t-muted">Legacy Training History</p>
+                    <h2 class="mt-1 font-display text-xl font-semibold t-ink">Bukti historis terpisah</h2>
+                    <p class="mt-2 text-sm leading-6 t-muted">{{ learningEvidence.legacy.evidence_note }}</p>
+                    <dl class="mt-5 space-y-3">
+                        <div class="flex items-center justify-between gap-4"><dt class="text-sm t-muted">Aktif kompatibilitas</dt><dd class="text-right font-semibold tabular-nums t-ink">{{ learningEvidence.legacy.active_compatibility }}</dd></div>
+                        <div class="flex items-center justify-between gap-4"><dt class="text-sm t-muted">Selesai historis</dt><dd class="text-right font-semibold tabular-nums t-ink">{{ learningEvidence.legacy.completed }}</dd></div>
+                        <div class="flex items-center justify-between gap-4"><dt class="text-sm t-muted">Dibatalkan</dt><dd class="text-right font-semibold tabular-nums t-ink">{{ learningEvidence.legacy.cancelled }}</dd></div>
+                        <div class="flex items-center justify-between gap-4"><dt class="text-sm t-muted">Skor historis rata-rata</dt><dd class="text-right font-semibold tabular-nums t-ink">{{ metricLabel(learningEvidence.legacy.average_historical_score) }}</dd></div>
+                    </dl>
+                    <a v-if="canExport" :href="exportLegacyHistoryUrl" class="btn btn-secondary mt-5 min-h-11 w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)">Ekspor riwayat legacy</a>
+                </article>
             </section>
 
             <section v-if="form.view === 'overview'" class="card p-5 sm:p-6" aria-labelledby="activity-title">
