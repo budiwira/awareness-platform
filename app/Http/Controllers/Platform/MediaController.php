@@ -79,7 +79,7 @@ class MediaController extends Controller
                     return false;
                 }
 
-                if ($assignment->status === 'completed') {
+                if ($compatibility->isHistorical($assignment)) {
                     return true;
                 }
 

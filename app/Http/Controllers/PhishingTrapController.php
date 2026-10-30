@@ -13,6 +13,7 @@ class PhishingTrapController extends Controller
     public function show(Request $request, string $token)
     {
         abort_unless(strlen($token) === 64 && ctype_alnum($token), 404);
+        $this->clearDatabaseActorContext();
 
         $redemption = DB::selectOne('SELECT * FROM redeem_phishing_target(?)', [$token]);
 
@@ -25,12 +26,21 @@ class PhishingTrapController extends Controller
             (string) $redemption->tenant_id,
         ]);
 
-        $target = PhishingTarget::query()->findOrFail((int) $redemption->target_id);
-        $remedialAssigned = app(PhishingCourseRemediationService::class)->assign($target);
+        try {
+            $target = PhishingTarget::query()->findOrFail((int) $redemption->target_id);
+            $remedialAssigned = app(PhishingCourseRemediationService::class)->assign($target);
+        } finally {
+            $this->clearDatabaseActorContext();
+        }
 
         return Inertia::render('Public/PhishingTeaching', [
             'campaignTitle' => (string) $redemption->campaign_title,
             'remedialAssigned' => $remedialAssigned,
         ]);
+    }
+
+    private function clearDatabaseActorContext(): void
+    {
+        DB::statement("SELECT set_config('app.user_id', '', false), set_config('app.role', '', false), set_config('app.tenant_id', '', false)");
     }
 }

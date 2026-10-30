@@ -161,16 +161,20 @@ test('private module images require authentication', function () {
     $this->get($this->url)->assertRedirect(route('login'));
 });
 
-test('completed pre-cutover history retains exact private media after entitlement removal', function () {
+test('terminal pre-cutover history retains exact private media after entitlement removal', function (string $status) {
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $this->tenant->id]);
     $this->assignment->forceFill([
-        'status' => 'completed',
-        'completed_at' => now(),
+        'status' => $status,
+        'completed_at' => $status === 'completed' ? now() : null,
+        'cancelled_at' => $status === 'cancelled' ? now() : null,
+        'cancelled_by' => $status === 'cancelled' ? $admin->id : null,
+        'cancellation_reason' => $status === 'cancelled' ? 'Riwayat pembatalan tetap dapat diaudit.' : null,
         'created_at' => now()->subDay(),
     ])->save();
     $this->subscription->delete();
 
     $this->actingAs($this->learner)->get($this->url)->assertOk();
-});
+})->with(['completed', 'cancelled']);
 
 test('post-cutover manufactured assignment cannot authorize private media', function () {
     config()->set('securaware.legacy_learning.cutover_at', now()->subMinute()->toIso8601String());

@@ -61,6 +61,12 @@ test('klik phishing trap membuat CourseAssignment yang dipin ke versi terbit ser
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('Public/PhishingTeaching')->where('remedialAssigned', true));
 
+    $context = DB::selectOne("SELECT current_setting('app.user_id', true) AS user_id, current_setting('app.role', true) AS role, current_setting('app.tenant_id', true) AS tenant_id");
+    expect($context->user_id)->toBe('')
+        ->and($context->role)->toBe('')
+        ->and($context->tenant_id)->toBe('');
+    DB::statement("SELECT set_config('app.role', 'super_admin', false)");
+
     $assignment = CourseAssignment::query()->sole();
     expect($assignment->tenant_id)->toBe($fixture['tenant']->id)
         ->and($assignment->learner_id)->toBe($fixture['learner']->id)
