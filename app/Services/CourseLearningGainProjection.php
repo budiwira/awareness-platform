@@ -15,6 +15,7 @@ final class CourseLearningGainProjection
      *   best_posttest_score: int|null,
      *   learning_gain: int|null,
      *   pretest_submitted_at: string|null,
+     *   best_posttest_submitted_at: string|null,
      *   posttest_attempts_used: int,
      *   posttest_attempts_remaining: int,
      *   cooldown_until: string|null,
@@ -31,7 +32,7 @@ final class CourseLearningGainProjection
      * Resolve assessment evidence in a fixed query count for reporting/export callers.
      *
      * @param  Collection<int, CourseAssignment>  $assignments
-     * @return array<int, array{baseline_pretest_score:int|null, best_posttest_score:int|null, learning_gain:int|null, pretest_submitted_at:string|null, posttest_attempts_used:int, posttest_attempts_remaining:int, cooldown_until:string|null, posttest_passed:bool, attempts_exhausted:bool}>
+     * @return array<int, array{baseline_pretest_score:int|null, best_posttest_score:int|null, learning_gain:int|null, pretest_submitted_at:string|null, best_posttest_submitted_at:string|null, posttest_attempts_used:int, posttest_attempts_remaining:int, cooldown_until:string|null, posttest_passed:bool, attempts_exhausted:bool}>
      */
     public function forAssignments(Collection $assignments): array
     {
@@ -75,6 +76,10 @@ final class CourseLearningGainProjection
                 ? collect()
                 : $assignmentAttempts->where('learning_item_id', $posttest->learning_item_id)->values();
             $best = $posttests->whereNotNull('score')->max('score');
+            /** @var QuizAttempt|null $bestAttempt */
+            $bestAttempt = $best === null
+                ? null
+                : $posttests->first(fn (QuizAttempt $attempt): bool => $attempt->score === $best);
             $baselineScore = $baseline?->score;
             $used = $posttests->count();
             $passed = $posttests->contains(fn (QuizAttempt $attempt): bool => $attempt->passed === true);
@@ -92,6 +97,7 @@ final class CourseLearningGainProjection
                 'best_posttest_score' => $best,
                 'learning_gain' => $baselineScore !== null && $best !== null ? $best - $baselineScore : null,
                 'pretest_submitted_at' => $baseline?->submitted_at?->toIso8601String(),
+                'best_posttest_submitted_at' => $bestAttempt?->submitted_at?->toIso8601String(),
                 'posttest_attempts_used' => $used,
                 'posttest_attempts_remaining' => max(0, CourseAssessmentPolicy::POSTTEST_MAX_SUBMISSIONS - $used),
                 'cooldown_until' => $cooldown?->toIso8601String(),

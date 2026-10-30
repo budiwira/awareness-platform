@@ -107,7 +107,7 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
                 </section>
 
                 <section aria-labelledby="continue-learning-title">
-                    <article v-if="dashboard.continue_learning" class="continue-card card overflow-hidden">
+                    <article v-if="dashboard.primary_action.state !== 'empty'" class="continue-card card overflow-hidden" data-testid="primary-action">
                         <div class="grid min-w-0 md:grid-cols-[13rem_minmax(0,1fr)]">
                             <div class="course-visual relative flex min-h-44 items-end overflow-hidden p-5 md:min-h-full" aria-hidden="true">
                                 <svg class="absolute -right-10 -top-10 h-44 w-44 opacity-60" viewBox="0 0 176 176" fill="none">
@@ -120,57 +120,61 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
                             <div class="min-w-0 p-5 sm:p-7">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <p id="continue-learning-title" class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Lanjutkan pembelajaran</p>
-                                    <span :class="dashboard.continue_learning.state === 'paused' ? 'status-paused' : 'status-ready'" class="badge">
-                                        {{ dashboard.continue_learning.status_label }}
+                                    <span :class="['paused', 'cooldown', 'needs_attention'].includes(dashboard.primary_action.state) ? 'status-paused' : 'status-ready'" class="badge">
+                                        {{ dashboard.primary_action.status_label }}
                                     </span>
                                 </div>
-                                <h2 class="mt-3 font-display text-2xl font-bold leading-tight t-ink sm:text-3xl">{{ dashboard.continue_learning.title }}</h2>
+                                <h2 class="mt-3 font-display text-2xl font-bold leading-tight t-ink sm:text-3xl">{{ dashboard.primary_action.title }}</h2>
 
-                                <div v-if="dashboard.continue_learning.contexts.length" class="mt-3 flex flex-wrap gap-2">
-                                    <span v-for="context in dashboard.continue_learning.contexts" :key="`${context.type}-${context.label}`" class="chip-brand rounded-full border px-3 py-1 text-xs font-medium">
+                                <div v-if="dashboard.primary_action.contexts.length" class="mt-3 flex flex-wrap gap-2">
+                                    <span v-for="context in dashboard.primary_action.contexts" :key="`${context.type}-${context.label}`" class="chip-brand rounded-full border px-3 py-1 text-xs font-medium">
                                         {{ context.type }} · {{ context.label }}
                                     </span>
                                 </div>
 
-                                <p v-if="dashboard.continue_learning.next_item" class="mt-4 flex items-start gap-2 text-sm leading-6 t-muted">
+                                <p v-if="dashboard.primary_action.next_step_label" class="mt-4 flex items-start gap-2 text-sm leading-6 t-muted">
                                     <svg class="mt-0.5 h-5 w-5 shrink-0" style="color: var(--brand-contrast)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" /></svg>
-                                    Berikutnya: <span class="font-semibold t-ink">{{ dashboard.continue_learning.next_item }}</span>
+                                    Berikutnya: <span class="font-semibold t-ink">{{ dashboard.primary_action.next_step_label }}</span>
                                 </p>
-                                <p v-else-if="dashboard.continue_learning.message" class="mt-4 max-w-2xl text-sm leading-6 t-muted">{{ dashboard.continue_learning.message }}</p>
+                                <p v-else-if="dashboard.primary_action.message" class="mt-4 max-w-2xl text-sm leading-6 t-muted">{{ dashboard.primary_action.message }}</p>
 
-                                <div v-if="dashboard.continue_learning.progress.required_total > 0" class="mt-5">
+                                <p v-if="dashboard.primary_action.authoritative_due_at" class="mt-3 text-sm t-muted">
+                                    Tenggat Program: <span class="font-semibold tabular-nums t-ink">{{ formatDate(dashboard.primary_action.authoritative_due_at) }}</span>
+                                </p>
+
+                                <div v-if="dashboard.primary_action.progress?.required_total > 0" class="mt-5">
                                     <div class="mb-2 flex items-center justify-between gap-4 text-sm">
                                         <span class="t-muted">Progres Course</span>
-                                        <span class="font-semibold tabular-nums t-ink">{{ dashboard.continue_learning.progress.percentage }}%</span>
+                                        <span class="font-semibold tabular-nums t-ink">{{ dashboard.primary_action.progress.percentage }}%</span>
                                     </div>
                                     <div
                                         class="h-2 overflow-hidden rounded-full bg-surface2"
                                         role="progressbar"
-                                        :aria-label="`Progres ${dashboard.continue_learning.title}`"
-                                        :aria-valuenow="dashboard.continue_learning.progress.percentage"
+                                        :aria-label="`Progres ${dashboard.primary_action.title}`"
+                                        :aria-valuenow="dashboard.primary_action.progress.percentage"
                                         aria-valuemin="0"
                                         aria-valuemax="100"
                                     >
-                                        <div class="h-full rounded-full transition-[width] duration-150" :style="{ width: `${dashboard.continue_learning.progress.percentage}%`, background: 'var(--brand)' }" />
+                                        <div class="h-full rounded-full transition-[width] duration-150" :style="{ width: `${dashboard.primary_action.progress.percentage}%`, background: 'var(--brand)' }" />
                                     </div>
-                                    <p class="mt-2 text-xs t-muted">{{ dashboard.continue_learning.progress.required_completed }} dari {{ dashboard.continue_learning.progress.required_total }} materi wajib selesai</p>
+                                    <p class="mt-2 text-xs t-muted">{{ dashboard.primary_action.progress.required_completed }} dari {{ dashboard.primary_action.progress.required_total }} materi wajib selesai</p>
                                 </div>
                                 <p
-                                    v-else-if="dashboard.continue_learning.state === 'paused'"
+                                    v-else-if="dashboard.primary_action.state === 'paused'"
                                     class="mt-5 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold t-ink"
                                     style="background: var(--surface-2)"
                                 >
                                     <svg class="h-4 w-4" style="color: var(--brand-contrast)" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" /></svg>
-                                    {{ dashboard.continue_learning.saved_progress.completed_items }} materi selesai dan tersimpan
+                                    {{ dashboard.primary_action.progress?.required_completed ?? 0 }} materi selesai dan tersimpan
                                 </p>
 
                                 <div class="mt-6 flex justify-end">
                                     <Link
-                                        v-if="dashboard.continue_learning.action_url"
-                                        :href="dashboard.continue_learning.action_url"
+                                        v-if="dashboard.primary_action.action_url"
+                                        :href="dashboard.primary_action.action_url"
                                         class="btn btn-primary min-h-[44px] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 sm:w-auto"
                                     >
-                                        {{ dashboard.continue_learning.action_label }}
+                                        {{ dashboard.primary_action.action_label }}
                                         <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
                                     </Link>
                                 </div>
@@ -189,8 +193,46 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
                                 <p class="mt-1 max-w-2xl text-sm leading-6 t-muted">{{ dashboard.empty_state.message }}</p>
                             </div>
                         </div>
-                        <Link :href="dashboard.empty_state.action_url" class="btn btn-secondary min-h-[44px] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">Buka Pembelajaran Saya</Link>
+                        <Link v-if="dashboard.empty_state.action_url" :href="dashboard.empty_state.action_url" class="btn btn-secondary min-h-[44px] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">Buka Pembelajaran Saya</Link>
                     </article>
+                </section>
+
+                <section aria-labelledby="learning-outcome-title" data-testid="learning-outcome">
+                    <div class="mb-3">
+                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Hasil belajar</p>
+                        <h2 id="learning-outcome-title" class="mt-1 font-display text-xl font-bold t-ink">Perkembangan Course</h2>
+                    </div>
+                    <div class="card grid divide-y divide-[var(--line)] overflow-hidden sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                        <div class="p-5">
+                            <p class="text-sm t-muted">Baseline Pretest</p>
+                            <p class="mt-2 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.baseline_pretest_score ?? 'Belum tersedia' }}</p>
+                        </div>
+                        <div class="p-5">
+                            <p class="text-sm t-muted">Best Posttest</p>
+                            <p class="mt-2 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.best_posttest_score ?? 'Belum tersedia' }}</p>
+                        </div>
+                        <div class="p-5">
+                            <p class="text-sm t-muted">Learning Gain</p>
+                            <p class="mt-2 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.learning_gain === null ? 'Belum tersedia' : (dashboard.learning_outcome.learning_gain > 0 ? `+${dashboard.learning_outcome.learning_gain}` : dashboard.learning_outcome.learning_gain) }}</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section v-if="dashboard.security_activities.ctf || dashboard.security_activities.tabletop" aria-labelledby="security-activities-title" data-testid="security-activities">
+                    <div class="mb-3">
+                        <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Latihan</p>
+                        <h2 id="security-activities-title" class="mt-1 font-display text-xl font-bold t-ink">Aktivitas Keamanan</h2>
+                    </div>
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <article v-for="activity in dashboard.security_activities" :key="activity?.kind" v-show="activity" class="card p-5">
+                            <p class="text-xs font-semibold uppercase tracking-wider t-muted">{{ activity?.kind === 'ctf_event' ? 'CTF Event' : 'Tabletop' }}</p>
+                            <h3 class="mt-2 font-display text-lg font-semibold t-ink">{{ activity?.title }}</h3>
+                            <p class="mt-1 text-sm t-muted">{{ activity?.status_label }}</p>
+                            <Link v-if="activity?.action_url" :href="activity.action_url" class="mt-4 inline-flex min-h-[44px] items-center rounded-full px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" style="color: var(--brand-contrast)">
+                                {{ activity.action_label }}
+                            </Link>
+                        </article>
+                    </div>
                 </section>
 
                 <section aria-labelledby="learning-summary-title">
