@@ -56,11 +56,18 @@ test('learner shell uses one accessible drawer across supported widths and theme
       await expect(drawer.getByText('Pembelajaran', { exact: true })).toBeVisible();
       await expect(drawer.getByText('Latihan', { exact: true })).toBeVisible();
       await expect(drawer.getByText('Progres', { exact: true })).toBeVisible();
+      await expect(drawer.getByRole('link', { name: 'Security Labs (CTF)' })).toBeVisible();
+      await expect(drawer.getByRole('link', { name: 'Hasil & Progres' })).toBeVisible();
+      await expect(drawer.getByRole('link', { name: 'Program Saya' })).toHaveCount(0);
+      await expect(drawer.getByRole('link', { name: 'Studi Kasus' })).toHaveCount(0);
+      await expect(drawer.getByRole('link', { name: 'CTF Events Saya' })).toHaveCount(0);
+      await expect(drawer.getByRole('link', { name: 'Skor Saya' })).toHaveCount(0);
+      await expect(drawer.getByRole('link', { name: 'Leaderboard' })).toHaveCount(0);
       await expect(drawer.getByRole('link', { name: 'Learning Paths' })).toHaveCount(0);
-      await expect(drawer.getByRole('link', { name: 'Training Legacy' })).toHaveCount(0);
+      await expect(drawer.getByRole('link', { name: 'Riwayat Training Legacy' })).toHaveCount(0);
       await expect(drawer.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
 
-      await drawer.getByRole('link', { name: 'Leaderboard' }).focus();
+      await drawer.getByRole('link', { name: 'Badge' }).focus();
       await page.keyboard.press('Tab');
       await expect(drawer.getByRole('button', { name: 'Tutup menu navigasi' })).toBeFocused();
 

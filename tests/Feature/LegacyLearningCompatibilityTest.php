@@ -6,6 +6,7 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
+use App\Models\UserModuleAccess;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -49,7 +50,9 @@ test('a pre-cutover active assignment can finish through the compatibility runti
 
     $this->actingAs($this->learner)->get(route('user.training.index'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('legacy_learning.has_records', true));
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('legacy_learning.has_active', true)
+            ->where('legacy_learning.has_history', false));
     $this->actingAs($this->learner)->get(route('user.training.show', $assignment))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -61,6 +64,12 @@ test('a pre-cutover active assignment can finish through the compatibility runti
     $assignment->refresh();
     expect($assignment->status)->toBe('completed')
         ->and($assignment->completed_at)->not->toBeNull();
+
+    $this->get(route('user.training.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('legacy_learning.has_active', false)
+            ->where('legacy_learning.has_history', true));
 });
 
 test('a manufactured post-cutover assignment is hidden and every runtime mutation is blocked', function () {
@@ -76,7 +85,8 @@ test('a manufactured post-cutover assignment is hidden and every runtime mutatio
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('assignments', 0)
-            ->where('legacy_learning.has_records', false));
+            ->where('legacy_learning.has_active', false)
+            ->where('legacy_learning.has_history', false));
     $this->get(route('user.training.show', $assignment))->assertNotFound();
     $this->patchJson(route('user.training.complete', $assignment))->assertNotFound();
     $this->postJson(route('user.training.quiz.start', $assignment))->assertNotFound();
@@ -109,7 +119,9 @@ test('completed and cancelled legacy history remains readable but cannot be reop
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('assignments', 1)
-            ->where('assignments.0.id', $assignment->id));
+            ->where('assignments.0.id', $assignment->id)
+            ->where('legacy_learning.has_active', false)
+            ->where('legacy_learning.has_history', true));
     $this->get(route('user.training.show', $assignment))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('compatibility.read_only', true));
@@ -140,4 +152,79 @@ test('another learner and another tenant cannot read legacy history', function (
 
     $this->actingAs($otherLearner)->get(route('user.training.show', $assignment))->assertForbidden();
     $this->actingAs($foreignLearner)->get(route('user.training.show', $assignment))->assertForbidden();
+});
+
+test('legacy navigation projection distinguishes active and historical records without cross tenant leakage', function () {
+    $activeModule = TrainingModule::create([
+        'title' => 'Legacy active compatibility',
+        'content_html' => '<p>Materi aktif</p>',
+        'duration_minutes' => 10,
+        'status' => 'published',
+        'is_active' => true,
+    ]);
+    $active = ModuleAssignment::forceCreate([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->learner->id,
+        'training_module_id' => $activeModule->id,
+        'status' => 'in_progress',
+        'created_at' => now()->subHours(2),
+        'updated_at' => now()->subHour(),
+    ]);
+    ModuleAssignment::forceCreate([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->learner->id,
+        'training_module_id' => $this->module->id,
+        'status' => 'completed',
+        'completed_at' => now()->subMinutes(30),
+        'created_at' => now()->subHours(3),
+        'updated_at' => now()->subMinutes(30),
+    ]);
+
+    $this->actingAs($this->learner)->get(route('user.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('legacy_learning.has_active', true)
+            ->where('legacy_learning.has_history', true));
+
+    UserModuleAccess::create([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->learner->id,
+        'training_module_id' => $active->training_module_id,
+        'is_allowed' => false,
+        'granted_by' => $this->admin->id,
+        'granted_at' => now(),
+    ]);
+
+    $this->get(route('user.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('legacy_learning.has_active', false)
+            ->where('legacy_learning.has_history', true));
+
+    $foreignTenant = Tenant::factory()->create();
+    $foreignLearner = User::factory()->create(['tenant_id' => $foreignTenant->id]);
+
+    $this->actingAs($foreignLearner)->get(route('user.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('legacy_learning.has_active', false)
+            ->where('legacy_learning.has_history', false));
+});
+
+test('wrong learner role receives no legacy navigation projection', function () {
+    ModuleAssignment::forceCreate([
+        'tenant_id' => $this->tenant->id,
+        'user_id' => $this->learner->id,
+        'training_module_id' => $this->module->id,
+        'status' => 'completed',
+        'completed_at' => now()->subMinute(),
+        'created_at' => now()->subHour(),
+        'updated_at' => now()->subMinute(),
+    ]);
+
+    $this->actingAs($this->admin)->get(route('tenant.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('legacy_learning.has_active', false)
+            ->where('legacy_learning.has_history', false));
 });

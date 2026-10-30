@@ -162,29 +162,24 @@ const menus = computed(() => {
     }
 
     return [
-        { section: 'Utama', visuallyHiddenSection: true, items: [
+        { section: 'Beranda', items: [
             { label: 'Dashboard', route: 'user.dashboard', icon: 'dashboard' },
         ]},
         { section: 'Pembelajaran', items: [
             { label: 'Pembelajaran Saya', route: 'user.courses.index', icon: 'courses' },
-            { label: 'Program Saya', route: 'user.programs.index', icon: 'paths' },
         ]},
         { section: 'Latihan', items: [
-            { label: 'Studi Kasus', route: 'user.cases.index', icon: 'cases', locked: !entitlements?.features?.includes('case_studies') },
-            { label: 'CTF', route: 'user.ctf.index', icon: 'ctf', locked: !entitlements?.features?.includes('ctf') },
-            { label: 'CTF Events Saya', route: 'user.ctf.events.index', activePrefix: '/me/ctf/events', icon: 'ctf', locked: !entitlements?.features?.includes('ctf') },
-            { label: 'Tabletop', route: 'user.ttx.index', icon: 'tabletop', locked: !entitlements?.features?.includes('ttx') },
+            { label: 'Security Labs (CTF)', route: 'user.ctf.index', activePrefixes: ['/me/ctf'], icon: 'ctf', locked: !entitlements?.features?.includes('ctf') },
+            { label: 'Tabletop', route: 'user.ttx.index', activePrefixes: ['/me/tabletop', '/ttx/sessions'], icon: 'tabletop', locked: !entitlements?.features?.includes('ttx') },
         ]},
         { section: 'Progres', items: [
+            { label: 'Hasil & Progres', route: 'user.learning-history.index', icon: 'history' },
             { label: 'Sertifikat', route: 'user.certificates.index', icon: 'certificate' },
-            { label: 'Riwayat Pembelajaran', route: 'user.learning-history.index', icon: 'history' },
-            { label: 'Skor Saya', route: 'user.score', icon: 'score' },
-            { label: 'Badge', route: 'user.badges.index', icon: 'badge' },
-            { label: 'Leaderboard', route: 'user.leaderboard.index', icon: 'leaderboard' },
+            { label: 'Badge', route: 'user.badges.index', icon: 'badge', secondary: true },
         ]},
-        ...(page.props.legacy_learning?.has_records ? [
-            { section: 'Kompatibilitas', subdued: true, items: [
-                { label: 'Training Legacy', route: 'user.training.index', icon: 'legacy' },
+        ...(page.props.legacy_learning?.has_active || page.props.legacy_learning?.has_history ? [
+            { section: 'Riwayat', subdued: true, items: [
+                { label: 'Riwayat Training Legacy', route: 'user.training.index', activePrefixes: ['/me/training', '/me/quiz', '/me/quiz-result'], icon: 'legacy' },
             ]},
         ] : []),
     ];
@@ -192,26 +187,24 @@ const menus = computed(() => {
 
 const currentPath = computed(() => page.url.split(/[?#]/, 1)[0]);
 const itemPath = (item) => route(item.route).replace(/^https?:\/\/[^/]+/, '');
+const itemActivePrefixes = (item) => item.activePrefixes ?? [item.activePrefix ?? itemPath(item)];
+const matchingPrefix = (item) => itemActivePrefixes(item)
+    .filter(prefix => currentPath.value === prefix || currentPath.value.startsWith(prefix + '/'))
+    .sort((left, right) => right.length - left.length)[0] ?? null;
 
 const isActive = (item) => {
     if (!item.route) return false;
-    const path = itemPath(item);
-    const matches = item.activePrefix
-        ? currentPath.value === item.activePrefix || currentPath.value.startsWith(item.activePrefix + '/')
-        : currentPath.value === path || currentPath.value.startsWith(path + '/');
-    if (!matches) return false;
+    const prefix = matchingPrefix(item);
+    if (!prefix) return false;
 
     // Longest-prefix wins: hitung semua item yang cocok, aktifkan yang path-nya terpanjang
-    const allMatches = menus.value.flatMap(g => g.items).filter(it => {
-        if (!it.route) return false;
-        const p = it.activePrefix ?? itemPath(it);
-        return currentPath.value === p || currentPath.value.startsWith(p + '/');
-    });
+    const allMatches = menus.value.flatMap(group => group.items)
+        .filter(candidate => candidate.route && matchingPrefix(candidate));
 
     if (allMatches.length === 0) return false;
     const longest = allMatches.reduce((max, it) => {
-        const candidatePath = it.activePrefix ?? itemPath(it);
-        const maximumPath = max.activePrefix ?? itemPath(max);
+        const candidatePath = matchingPrefix(it);
+        const maximumPath = matchingPrefix(max);
         return candidatePath.length > maximumPath.length ? it : max;
     });
 
@@ -274,7 +267,7 @@ const logout = () => router.post(route('logout'));
                             :key="item.route"
                             :href="route(item.route)"
                             class="app-nav-item relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
-                            :class="[isActive(item) ? 'is-active font-medium' : '', group.collapsible ? 'pl-5' : '', group.subdued ? 'text-xs' : '']"
+                            :class="[isActive(item) ? 'is-active font-medium' : '', group.collapsible ? 'pl-5' : '', group.subdued || item.secondary ? 'text-xs' : '', item.secondary ? 'ml-8' : '']"
                             :aria-current="isActive(item) ? 'page' : undefined"
                         >
                             <svg v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -328,7 +321,7 @@ const logout = () => router.post(route('logout'));
                             :key="item.route"
                             :href="route(item.route)"
                             class="app-nav-item flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
-                            :class="[isActive(item) ? 'is-active font-semibold' : '', group.collapsible ? 'pl-5' : '', group.subdued ? 'text-xs' : '']"
+                            :class="[isActive(item) ? 'is-active font-semibold' : '', group.collapsible ? 'pl-5' : '', group.subdued || item.secondary ? 'text-xs' : '', item.secondary ? 'ml-8' : '']"
                             :aria-current="isActive(item) ? 'page' : undefined"
                             @click="closeNavigation"
                         >

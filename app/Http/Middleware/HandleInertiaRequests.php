@@ -3,8 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\UserRole;
-use App\Models\ModuleAssignment;
-use App\Services\LegacyLearningCompatibility;
+use App\Services\LegacyLearningNavigationReadModel;
 use App\Services\TenantEntitlement;
 use App\Services\TrialLifecycleReadModel;
 use Illuminate\Http\Request;
@@ -23,7 +22,10 @@ class HandleInertiaRequests extends Middleware
     {
         $entitlements = null;
         $trialLifecycle = null;
-        $legacyLearning = ['has_records' => false];
+        $legacyLearning = [
+            'has_active' => false,
+            'has_history' => false,
+        ];
 
         if ($request->user() && $request->user()->tenant) {
             $entitlement = app(TenantEntitlement::class);
@@ -37,11 +39,8 @@ class HandleInertiaRequests extends Middleware
         }
 
         if ($request->user()?->role === UserRole::User) {
-            $legacyQuery = ModuleAssignment::query()
-                ->where('tenant_id', $request->user()->tenant_id)
-                ->where('user_id', $request->user()->id);
-            app(LegacyLearningCompatibility::class)->constrainToPreCutover($legacyQuery);
-            $legacyLearning['has_records'] = $legacyQuery->exists();
+            $legacyLearning = app(LegacyLearningNavigationReadModel::class)
+                ->forUser($request->user());
         }
 
         return array_merge(parent::share($request), [

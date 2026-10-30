@@ -2,7 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 
-test('primary authenticated navigation is Course first with explicit legacy compatibility paths', function () {
+test('primary authenticated navigation uses the consolidated learner information architecture', function () {
     $layout = file_get_contents(resource_path('js/Layouts/AppLayout.vue'));
 
     expect($layout)
@@ -11,11 +11,20 @@ test('primary authenticated navigation is Course first with explicit legacy comp
         ->not->toContain("label: 'Quizzes', route: 'platform.quizzes.index'")
         ->toContain("{ label: 'Penugasan Course', route: 'tenant.course-assignments.index' }")
         ->toContain("{ label: 'Pembelajaran Saya', route: 'user.courses.index', icon: 'courses' }")
-        ->toContain("{ label: 'Program Saya', route: 'user.programs.index', icon: 'paths' }")
         ->toContain("{ section: 'Kompatibilitas', items: [")
         ->toContain("{ label: 'Training Legacy', route: 'tenant.assignments.index' }")
-        ->toContain("{ label: 'Training Legacy', route: 'user.training.index', icon: 'legacy' }")
-        ->toContain('page.props.legacy_learning?.has_records')
+        ->toContain("{ section: 'Beranda', items: [")
+        ->toContain("{ label: 'Security Labs (CTF)', route: 'user.ctf.index', activePrefixes: ['/me/ctf']")
+        ->toContain("{ label: 'Hasil & Progres', route: 'user.learning-history.index', icon: 'history' }")
+        ->toContain("{ label: 'Badge', route: 'user.badges.index', icon: 'badge', secondary: true }")
+        ->toContain("{ section: 'Riwayat', subdued: true, items: [")
+        ->toContain("{ label: 'Riwayat Training Legacy', route: 'user.training.index'")
+        ->toContain('page.props.legacy_learning?.has_active || page.props.legacy_learning?.has_history')
+        ->not->toContain("{ label: 'Program Saya', route: 'user.programs.index'")
+        ->not->toContain("{ label: 'Studi Kasus', route: 'user.cases.index'")
+        ->not->toContain("{ label: 'CTF Events Saya', route: 'user.ctf.events.index'")
+        ->not->toContain("{ label: 'Skor Saya', route: 'user.score'")
+        ->not->toContain("{ label: 'Leaderboard', route: 'user.leaderboard.index'")
         ->not->toContain("{ label: 'Penugasan Pelatihan'")
         ->not->toContain("{ label: 'Training', route: 'user.training.index' }");
 });
@@ -72,6 +81,20 @@ test('legacy Training routes remain registered for compatibility', function () {
         ->and(Route::has('tenant.assignments.index'))->toBeTrue()
         ->and(Route::has('user.training.index'))->toBeTrue()
         ->and(Route::has('user.training.quiz'))->toBeTrue();
+});
+
+test('destinations removed from primary navigation retain their contextual routes', function () {
+    $ctfIndex = file_get_contents(resource_path('js/Pages/User/Ctf/Index.vue'));
+
+    expect(Route::has('user.programs.index'))->toBeTrue()
+        ->and(Route::has('user.cases.index'))->toBeTrue()
+        ->and(Route::has('user.score'))->toBeTrue()
+        ->and(Route::has('user.leaderboard.index'))->toBeTrue()
+        ->and(Route::has('user.ctf.events.index'))->toBeTrue()
+        ->and(Route::has('user.ctf.leaderboard'))->toBeTrue()
+        ->and(Route::has('user.badges.index'))->toBeTrue()
+        ->and($ctfIndex)->toContain("route('user.ctf.events.index')")
+        ->toContain("route('user.ctf.leaderboard')");
 });
 
 test('Course assignment UI has deterministic success and failure feedback contracts', function () {
