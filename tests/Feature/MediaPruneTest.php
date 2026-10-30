@@ -17,21 +17,17 @@ function setFakePrivateMtime(string $path, int $timestamp): void
     clearstatcache(true, $fullPath);
 }
 
-test('invariant: upload module-agnostic ke private disk', function () {
+test('invariant: upload module-agnostic diblokir setelah cutover legacy', function () {
     Storage::fake('private');
 
     $admin = User::factory()->create(['role' => UserRole::SuperAdmin, 'tenant_id' => null]);
     $file = UploadedFile::fake()->create('test.jpg', 1024, 'image/jpeg');
 
-    $response = $this->actingAs($admin)
+    $this->actingAs($admin)
         ->postJson(route('platform.media.store'), ['file' => $file])
-        ->assertOk()
-        ->assertJsonStructure(['url']);
+        ->assertConflict();
 
-    expect($response->json('url'))->toStartWith('/platform/media/')
-        ->not->toContain('://');
-
-    Storage::disk('private')->assertExists('module-media/'.basename(parse_url($response->json('url'), PHP_URL_PATH)));
+    expect(Storage::disk('private')->allFiles('module-media'))->toBeEmpty();
 });
 
 test('invariant: prune command hapus file yatim tua', function () {

@@ -10,7 +10,7 @@ use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;
 
-test('super admin can create module with draft status', function () {
+test('super admin cannot create a new legacy module after cutover', function () {
     $super = User::factory()->superAdmin()->create();
 
     $this->actingAs($super)
@@ -20,11 +20,11 @@ test('super admin can create module with draft status', function () {
             'duration_minutes' => 15,
             'status' => 'draft',
         ])
-        ->assertRedirect();
+        ->assertConflict();
 
     $module = TrainingModule::where('title', 'Password Security')->first();
-    expect($module->status)->toBe('draft');
-    $this->assertDatabaseHas('audit_logs', ['action' => 'module.created']);
+    expect($module)->toBeNull();
+    $this->assertDatabaseHas('audit_logs', ['action' => 'legacy_module.creation_blocked']);
 });
 
 test('super admin can publish a draft module', function () {
@@ -61,7 +61,7 @@ test('super admin can archive a published module', function () {
     $this->assertDatabaseHas('audit_logs', ['action' => 'module.archived']);
 });
 
-test('draft modules are not visible to tenant admin in assignment dropdown', function () {
+test('legacy assignment page exposes history without new module options', function () {
     $tenant = Tenant::factory()->create();
     $Package = Package::create(['name' => 'Dr-'.uniqid(), 'slug' => 'dr-'.uniqid(), 'price_monthly' => 100, 'max_users' => 100, 'features' => ['training'], 'includes_all_modules' => true, 'is_active' => true]);
     Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $Package->id, 'status' => 'active', 'started_at' => now()]);
@@ -72,9 +72,12 @@ test('draft modules are not visible to tenant admin in assignment dropdown', fun
 
     $response = $this->actingAs($admin)->get(route('tenant.assignments.index'));
 
-    $modules = $response->viewData('page')['props']['modules'];
-    expect($modules)->toHaveCount(1);
-    expect($modules[0]['title'])->toBe('Published Module');
+    $response->assertOk()->assertInertia(fn ($page) => $page
+        ->component('Tenant/Assignments/Index')
+        ->has('assignments')
+        ->missing('modules')
+        ->missing('users')
+    );
 });
 
 test('tenant admin cannot access platform modules routes', function () {

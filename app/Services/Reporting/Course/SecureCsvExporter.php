@@ -13,8 +13,8 @@ final class SecureCsvExporter
 
     public function __construct(
         private NeedsAttentionReportReadModel $needsAttention,
-        private LearningEvidenceReconciliation $learningEvidence,
         private int $rowLimit = self::ROW_LIMIT,
+        private ?LearningEvidenceReconciliation $learningEvidence = null,
     ) {}
 
     /**
@@ -107,7 +107,7 @@ final class SecureCsvExporter
     /** @return array{content:string, filename:string, row_count:int, normalized_filters:array<string, int|string|null>} */
     private function courseLearningExport(string $tenantId): array
     {
-        $rows = $this->learningEvidence->courseExportRows($tenantId);
+        $rows = $this->learningEvidence()->courseExportRows($tenantId);
 
         return $this->writeCsv(
             ['Sumber', 'Learner', 'Email', 'Course', 'Versi', 'Status', 'Pretest', 'Best Posttest', 'Learning Gain', 'Percobaan digunakan', 'Percobaan tersisa', 'Attempts exhausted', 'Selesai pada'],
@@ -125,7 +125,7 @@ final class SecureCsvExporter
     /** @return array{content:string, filename:string, row_count:int, normalized_filters:array<string, int|string|null>} */
     private function legacyHistoryExport(string $tenantId): array
     {
-        $rows = $this->learningEvidence->legacyExportRows($tenantId);
+        $rows = $this->learningEvidence()->legacyExportRows($tenantId);
 
         return $this->writeCsv(
             ['Sumber', 'Learner', 'Email', 'Modul legacy', 'Status', 'Skor historis', 'Pretest historis', 'Learning Gain', 'Ditugaskan pada', 'Selesai pada', 'Dibatalkan pada'],
@@ -174,5 +174,10 @@ final class SecureCsvExporter
             'row_count' => count($rows),
             'normalized_filters' => $filters,
         ];
+    }
+
+    private function learningEvidence(): LearningEvidenceReconciliation
+    {
+        return $this->learningEvidence ??= app(LearningEvidenceReconciliation::class);
     }
 }
