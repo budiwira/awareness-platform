@@ -186,6 +186,23 @@ test('submitted low and zero Pretest establishes one baseline and unlocks protec
         ->and($projection['learning_gain'])->toBeNull();
 });
 
+test('learning gain batch projection keeps reporting query count constant', function () {
+    $first = courseAwarenessAssessmentFixture();
+    $second = courseAwarenessAssessmentFixture();
+    $assignments = collect([$first['assignment']->fresh(), $second['assignment']->fresh()]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $projections = app(CourseLearningGainProjection::class)->forAssignments($assignments);
+    $queryCount = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    expect($projections)->toHaveCount(2)
+        ->and($projections[$first['assignment']->id]['baseline_pretest_score'])->toBeNull()
+        ->and($projections[$second['assignment']->id]['baseline_pretest_score'])->toBeNull()
+        ->and($queryCount)->toBe(2);
+});
+
 test('expired Pretest is preserved without baseline or unlock and permits a replacement attempt', function () {
     $fixture = courseAwarenessAssessmentFixture();
     $expired = startAwarenessQuiz($this, $fixture, 'pretestItem');

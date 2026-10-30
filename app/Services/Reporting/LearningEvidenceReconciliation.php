@@ -146,8 +146,10 @@ final class LearningEvidenceReconciliation
      */
     private function courseRows(Collection $assignments): array
     {
-        return $assignments->map(function (CourseAssignment $assignment): array {
-            $metrics = $this->learningGain->forAssignment($assignment);
+        $metricsByAssignment = $this->learningGain->forAssignments($assignments);
+
+        return $assignments->map(function (CourseAssignment $assignment) use ($metricsByAssignment): array {
+            $metrics = $metricsByAssignment[$assignment->id];
             $version = $assignment->courseVersion;
             $learner = $assignment->learner;
 
