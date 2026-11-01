@@ -15,7 +15,7 @@ use App\Models\CtfEventTeam;
 use App\Models\User;
 use App\Services\CtfEventLeaderboardProjection;
 use App\Services\CtfEventService;
-use App\Services\UserAccessManager;
+use App\Services\TenantEntitlement;
 use App\Support\Ctf\CtfCategory;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -31,7 +31,7 @@ class CtfEventController extends Controller
     public function __construct(
         private readonly CtfEventService $events,
         private readonly CtfEventLeaderboardProjection $leaderboard,
-        private readonly UserAccessManager $access,
+        private readonly TenantEntitlement $entitlement,
     ) {}
 
     public function index(Request $request): Response
@@ -131,9 +131,17 @@ class CtfEventController extends Controller
             ->where('is_active', true)
             ->whereNull('deleted_at')
             ->whereNotIn('id', $participantUserIds)
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('user_feature_access as feature_access')
+                    ->whereColumn('feature_access.tenant_id', 'users.tenant_id')
+                    ->whereColumn('feature_access.user_id', 'users.id')
+                    ->where('feature_access.feature_key', 'ctf')
+                    ->where('feature_access.is_allowed', false);
+            })
+            ->when(! $this->entitlement->hasFeature($actor->tenant, 'ctf'), fn ($query) => $query->whereRaw('1 = 0'))
             ->orderBy('name')
             ->get(['id', 'name', 'email', 'tenant_id', 'role', 'is_active'])
-            ->filter(fn (User $learner): bool => $this->access->hasFeatureAccess($learner, 'ctf'))
             ->map(fn (User $learner): array => $learner->only(['id', 'name', 'email']))
             ->values();
 
