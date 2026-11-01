@@ -47,7 +47,7 @@ const refresh = () => router.reload({ only: ['challenges'] });
                     <h1 class="font-display mt-2 text-3xl font-semibold t-ink">Kelola challenge tanpa mengubah riwayat</h1>
                     <p class="mt-3 text-sm leading-6 t-muted">Draft dapat diedit. Versi yang sudah terbit bersifat tetap; perubahan berikutnya dibuat sebagai versi baru.</p>
                 </div>
-                <Link :href="route('platform.ctf.create')" class="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[var(--brand)] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:opacity-90 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2">
+                <Link :href="route('platform.ctf.create')" class="btn btn-primary min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)">
                     Buat challenge
                 </Link>
             </div>

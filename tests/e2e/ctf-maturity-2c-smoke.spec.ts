@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'fs';
 
 const fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
@@ -14,6 +15,11 @@ async function login(page: Page, email: string) {
 
 async function expectNoPageOverflow(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
+
+async function expectNoSeriousAxeViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(results.violations.filter(item => ['serious', 'critical'].includes(item.impact ?? ''))).toEqual([]);
 }
 
 test.beforeEach(async ({}, testInfo) => {
@@ -45,6 +51,7 @@ test('learner CTF surfaces remain coherent at 390, 768, and 1440 pixels', async 
     await expect(page.getByRole('navigation', { name: 'Halaman leaderboard Event' })).toBeVisible();
     await expect(page.getByText('Halaman 1 dari 2', { exact: true })).toBeVisible();
     await expectNoPageOverflow(page);
+    if (width === 1440) await expectNoSeriousAxeViolations(page);
   }
 });
 
@@ -71,6 +78,7 @@ test('Tenant Admin reporting and Platform challenge recovery surfaces stay disti
   await expect(page.getByText('Standing ini terpisah dari roster administratif.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'CTF Pagination Learner 01', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'CTF Pagination Learner 01', exact: true })).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
   await page.getByRole('button', { name: 'Berikutnya' }).click();
   await expect(page.getByText('Halaman 2 dari 2', { exact: true })).toBeVisible();
 
@@ -81,5 +89,6 @@ test('Tenant Admin reporting and Platform challenge recovery surfaces stay disti
     await expect(page.getByRole('heading', { name: 'Kelola challenge tanpa mengubah riwayat' })).toBeVisible();
     await expect(page.getByRole('table')).toBeVisible();
     await expectNoPageOverflow(page);
+    if (width === 1440) await expectNoSeriousAxeViolations(page);
   }
 });
