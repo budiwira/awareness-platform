@@ -31,10 +31,10 @@ test('learner sees readable category filters, challenge detail, and pinned Event
   await expect(page.getByRole('heading', { name: 'CTF Authoritative E2E' })).toBeVisible();
   await page.getByRole('article').filter({ hasText: 'CTF Authoritative E2E' }).getByRole('link', { name: /challenge|ringkasan/i }).click();
   await expect(page).toHaveURL(new RegExp(`/me/ctf/${fixture.challengeId}$`));
-  await expect(page.getByText('Web Security · Versi', { exact: false })).toBeVisible();
+  await expect(page.getByText('Web Security', { exact: true })).toBeVisible();
 
   await page.goto('/me/ctf/events');
-  await expect(page.getByRole('heading', { name: 'My CTF Events' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Event CTF Saya' })).toBeVisible();
   await page.goto(`/me/ctf/events/${fixture.scheduledEventId}`);
   await expect(page.getByRole('heading', { name: 'Event Terjadwal: Siaga Phishing' })).toBeVisible();
   await expect(page.getByText('375 poin', { exact: true })).toBeVisible();

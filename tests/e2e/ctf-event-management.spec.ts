@@ -148,11 +148,11 @@ test("Tenant Admin completes Individual Event flow with validation, cancellation
         page.getByRole("note", { name: "Ketentuan Event terjadwal" }),
     ).toContainText("Konfigurasi Challenge terkunci");
     await expect(
-        page.getByRole("heading", { name: "Leaderboard" }),
+        page.getByRole("heading", { name: "Leaderboard kompetitif Event" }),
     ).toBeVisible();
     await expect(
         page.getByText(
-            "Event belum dimulai. Standing akan diperbarui setelah Event aktif.",
+            "Event belum dimulai. Peserta yang memilih tampil tetap terlihat dengan skor nol.",
         ),
     ).toBeVisible();
     await expect(
@@ -273,7 +273,7 @@ test("Tenant Admin completes Team Event composition and sees zero-score Team lea
     ).toContainText("Konfigurasi Challenge terkunci");
     await expect(
         page.getByText(
-            "Event belum dimulai. Standing akan diperbarui setelah Event aktif.",
+            "Event belum dimulai. Peserta yang memilih tampil tetap terlihat dengan skor nol.",
         ),
     ).toBeVisible();
     await expect(

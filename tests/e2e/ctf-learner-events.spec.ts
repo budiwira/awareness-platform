@@ -70,7 +70,7 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
 
   await login(page, String(fixture.learnerEmail));
   await page.goto('/me/ctf/events');
-  await expect(page.getByRole('heading', { name: 'My CTF Events' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Event CTF Saya' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(5);
   await expect(page.getByText('FLAG{ctf_event_e2e_exact_version}')).toHaveCount(0);
   await assertResponsiveAndAccessible(page);

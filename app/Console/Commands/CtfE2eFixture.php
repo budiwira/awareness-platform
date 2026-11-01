@@ -328,6 +328,27 @@ class CtfE2eFixture extends Command
         };
 
         $scheduledEvent = $createLearnerEvent('Event Terjadwal: Siaga Phishing', 'scheduled', 'individual', $databaseNow->addHours(2), $databaseNow->addHours(4));
+        foreach (range(1, 22) as $number) {
+            $paginationLearner = User::updateOrCreate(
+                ['email' => "ctf-pagination-{$number}@e2e.local"],
+                [
+                    'name' => sprintf('CTF Pagination Learner %02d', $number),
+                    'password' => 'password',
+                    'role' => UserRole::User,
+                    'tenant_id' => $tenant->id,
+                    'is_active' => true,
+                    'show_on_leaderboard' => true,
+                ],
+            );
+            $owner->table('ctf_event_participants')->insert([
+                'tenant_id' => $tenant->id,
+                'event_id' => $scheduledEvent['eventId'],
+                'user_id' => $paginationLearner->id,
+                'added_by' => $analyticsAdmin->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
         $activeIndividualEvent = $createLearnerEvent('Event Aktif: Investigasi Individu', 'active', 'individual', $databaseNow->subHour(), $databaseNow->addHours(2));
         $activeTeamEvent = $createLearnerEvent('Event Aktif: Respons Team', 'active', 'team', $databaseNow->subHour(), $databaseNow->addHours(2));
         $completedEvent = $createLearnerEvent('Event Selesai: Review Exact Version', 'completed', 'individual', $databaseNow->subHours(4), $databaseNow->subHours(2));

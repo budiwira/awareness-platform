@@ -12,6 +12,7 @@ const props = defineProps({
 const current = ref(props.leaderboard);
 const loading = ref(false);
 const loadError = ref('');
+const failedPage = ref(null);
 
 watch(() => props.leaderboard, (value) => { current.value = value; }, { deep: true });
 
@@ -35,6 +36,7 @@ const loadPage = async (page) => {
 
     loading.value = true;
     loadError.value = '';
+    failedPage.value = null;
     try {
         const url = new URL(props.endpoint, window.location.origin);
         url.searchParams.set('page', String(page));
@@ -45,6 +47,7 @@ const loadPage = async (page) => {
         if (!response.ok) throw new Error('leaderboard_request_failed');
         current.value = await response.json();
     } catch {
+        failedPage.value = page;
         loadError.value = 'Leaderboard belum berhasil dimuat. Coba lagi tanpa meninggalkan halaman.';
     } finally {
         loading.value = false;
@@ -77,7 +80,7 @@ const loadPage = async (page) => {
 
         <div v-if="loadError" class="flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6" role="alert" style="border-color: var(--line)">
             <p class="text-sm t-ink">{{ loadError }}</p>
-            <button type="button" class="btn btn-secondary min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)" @click="loadPage(pagination.current_page)">Coba lagi</button>
+            <button type="button" class="btn btn-secondary min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)" @click="loadPage(failedPage ?? pagination.current_page)">Coba lagi</button>
         </div>
 
         <div v-if="loading" class="space-y-3 px-5 py-5 sm:px-6" role="status" aria-live="polite" aria-label="Memuat halaman leaderboard Event">

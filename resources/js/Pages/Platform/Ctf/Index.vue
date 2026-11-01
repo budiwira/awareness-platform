@@ -66,7 +66,7 @@ const refresh = () => router.reload({ only: ['challenges'] });
         <div v-if="loading" class="space-y-3" role="status" aria-live="polite" aria-label="Memuat daftar challenge" aria-busy="true">
             <div v-for="i in 4" :key="i" class="skeleton h-16 rounded-xl" />
         </div>
-        <BaseTableContainer v-else aria-label="Daftar challenge CTF" tabindex="0" role="region">
+        <BaseTableContainer v-else aria-label="Daftar challenge CTF">
             <table class="w-full min-w-[760px] text-sm">
                 <thead><tr class="border-b b-line text-left t-muted">
                     <th class="px-5 py-3 font-medium">Challenge</th><th class="px-5 py-3 font-medium">Versi saat ini</th>

@@ -48,7 +48,7 @@ test('learner opens dedicated leaderboard with authoritative Top 20 and own rank
   await expect(topRows.filter({ hasText: 'CTF E2E Learner' })).toHaveCount(0);
   await expect(page.getByText(String(fixture.leaderboardForeignName), { exact: true })).toHaveCount(0);
   await expect(page.getByText(Number(fixture.leaderboardForeignPoints).toLocaleString('id-ID'), { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Leaderboard hanya menampilkan learner yang memilih untuk berpartisipasi.')).toBeVisible();
+  await expect(page.getByText('Leaderboard kompetitif hanya menampilkan learner yang memilih untuk tampil.', { exact: false })).toBeVisible();
 
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
