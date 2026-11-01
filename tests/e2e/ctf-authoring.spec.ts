@@ -50,7 +50,7 @@ test('platform authors ordered hints and required review before immutable public
 
   await page.getByLabel('Judul').fill(title);
   await page.getByLabel('Deskripsi tantangan').fill('Challenge browser untuk membuktikan authoring learning-domain yang aman.');
-  await page.getByLabel('Kategori').selectOption('web');
+  await page.getByLabel('Kategori').selectOption('web_security');
   await page.getByLabel('Kesulitan').selectOption('intermediate');
   await page.getByLabel('Poin').fill('250');
   await page.getByLabel('Flag rahasia').fill(candidate);
@@ -76,7 +76,8 @@ test('platform authors ordered hints and required review before immutable public
   await page.getByLabel('Flag rahasia').fill(candidate);
   await page.getByRole('button', { name: 'Buat Draft v1' }).click();
   await expect(page).toHaveURL(/\/platform\/ctf\/\d+\/edit$/);
-  await expect(page.getByText('Masukkan flag setiap kali menyimpan untuk memvalidasi konten')).toBeVisible();
+  await expect(page.getByText('nilai lama tidak pernah ditampilkan kembali', { exact: false })).toBeVisible();
+  await expect(page.getByLabel('Flag rahasia')).toHaveValue('');
   expect(await page.content()).not.toContain(candidate);
 
   await page.getByRole('button', { name: 'Tambah Hint' }).click();

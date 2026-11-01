@@ -37,7 +37,7 @@ test('learner opens dedicated leaderboard with authoritative Top 20 and own rank
   await expect(page).toHaveURL(/\/me\/ctf\/leaderboard$/);
   await expect(page.getByRole('heading', { name: 'Security Lab Leaderboard', exact: true })).toBeVisible();
   await expect(page.getByText('#21', { exact: true })).toBeVisible();
-  await expect(page.getByText('5 pts', { exact: true })).toBeVisible();
+  await expect(page.getByText('5 poin', { exact: true })).toBeVisible();
   await expect(page.getByText('1', { exact: true }).first()).toBeVisible();
 
   const topRows = page.getByRole('article');
@@ -70,13 +70,13 @@ test('leaderboard shows distinct no-result and privacy opt-out states', async ({
   await login(page, String(fixture.leaderboardNoResultEmail));
   await page.goto('/me/ctf/leaderboard');
   await expect(page.getByRole('heading', { name: 'Belum berperingkat' })).toBeVisible();
-  await expect(page.getByText('0 points')).toBeVisible();
+  await expect(page.getByText('0 poin')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Mulai Security Lab' }).first()).toBeVisible();
 
   await login(page, String(fixture.leaderboardOptOutEmail));
   await page.goto('/me/ctf/leaderboard');
   await expect(page.getByRole('heading', { name: 'Privasi leaderboard aktif' })).toBeVisible();
-  await expect(page.getByText('Anda memilih untuk tidak tampil di leaderboard.')).toBeVisible();
+  await expect(page.getByText('Anda disembunyikan dari leaderboard kompetitif yang dilihat learner lain.', { exact: false })).toBeVisible();
   await expect(page.getByText(/^#\d+$/)).toHaveCount(20);
   await expect(page.getByText('9999', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Kelola preferensi profil' })).toBeVisible();

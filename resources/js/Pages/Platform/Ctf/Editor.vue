@@ -62,7 +62,10 @@ const reviewError = (field) => form.errors[`review.${field}`] ?? null;
 const save = () => {
     normalizeHintPositions();
     if (props.challenge === null) {
-        form.post(route('platform.ctf.store'), { onError: () => { form.flag = ''; } });
+        form.post(route('platform.ctf.store'), {
+            onSuccess: () => { form.flag = ''; },
+            onError: () => { form.flag = ''; },
+        });
         return;
     }
     form.patch(route('platform.ctf.versions.update', [props.challenge.id, draft.value.id]), {

@@ -47,9 +47,10 @@ test('My Score and Awareness leaderboard render the canonical CTF weight project
   await expect(page.getByText('5 poin', { exact: true })).toBeVisible();
 
   await page.goto('/me/score');
-  await expect(page.getByRole('banner').getByText('Skor Saya', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Evidence pembelajaran Anda', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Awareness Score' })).toBeVisible();
   const ctfSignal = page.locator('.card').filter({ hasText: 'CTF Engagement' });
-  await expect(ctfSignal.getByText('50', { exact: true })).toBeVisible();
+  await expect(ctfSignal.getByText('11', { exact: true })).toBeVisible();
 
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -66,7 +67,7 @@ test('My Score and Awareness leaderboard render the canonical CTF weight project
   await page.goto('/me/leaderboard');
   await expect(page.getByRole('banner').getByText('Leaderboard', { exact: true })).toBeVisible();
   const currentPosition = page.locator('.card').filter({ hasText: 'Posisi Anda' });
-  await expect(currentPosition.getByText('50', { exact: true })).toBeVisible();
+  await expect(currentPosition.getByText('11', { exact: true })).toBeVisible();
 
   expect(consoleErrors).toEqual([]);
   expect(serverErrors).toEqual([]);

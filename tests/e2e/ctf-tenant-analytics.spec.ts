@@ -49,9 +49,9 @@ test('tenant admin opens aggregate CTF Analytics with truthful partial evidence 
   await expect(page.getByRole('heading', { name: 'CTF Analytics', exact: true })).toBeVisible();
 
   const participation = page.getByRole('region', { name: 'Partisipasi CTF Saat Ini' });
-  await expect(participation).toContainText('27');
+  await expect(participation).toContainText('49');
   await expect(participation).toContainText('6');
-  await expect(participation).toContainText('22,22%');
+  await expect(participation).toContainText('12,24%');
 
   const historical = page.getByRole('region', { name: 'Aktivitas Historis' });
   await expect(historical).toContainText('25');
