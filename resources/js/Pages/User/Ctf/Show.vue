@@ -28,6 +28,7 @@ const reveal = (hint) => {
     }, { preserveScroll: true, onFinish: () => { revealing.value = null; } });
 };
 const difficultyBadge = (difficulty) => ({ beginner: 'success', intermediate: 'warning', advanced: 'danger' }[difficulty] ?? 'neutral');
+const difficultyLabel = (difficulty) => ({ beginner: 'Pemula', intermediate: 'Menengah', advanced: 'Lanjutan' }[difficulty] ?? difficulty);
 const hintMessage = (hint) => {
     if (hint.availability === 'sequence_locked') return 'Buka hint sebelumnya terlebih dahulu.';
     if (hint.availability === 'threshold_locked') return `Tersedia setelah ${hint.unlock_after_incorrect_attempts} percobaan salah.`;
@@ -43,15 +44,15 @@ const hintMessage = (hint) => {
             <Link :href="route('user.ctf.index')" class="inline-flex min-h-11 items-center text-sm font-semibold t-muted transition hover:t-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="outline-color: var(--brand)">← Kembali ke katalog</Link>
             <section class="card p-5 sm:p-7">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div><p class="mb-2 text-sm t-muted">{{ challenge.category_label }} · Versi {{ challenge.version_number }}</p><h1 id="ctf-title" class="font-display text-2xl t-ink sm:text-3xl">{{ challenge.title }}</h1></div>
-                    <BaseBadge :variant="difficultyBadge(challenge.difficulty)">{{ challenge.difficulty }}</BaseBadge>
+                    <div><p class="mb-2 text-sm t-muted">{{ challenge.category_label }}</p><h1 id="ctf-title" class="font-display text-2xl t-ink sm:text-3xl">{{ challenge.title }}</h1></div>
+                    <BaseBadge :variant="difficultyBadge(challenge.difficulty)">{{ difficultyLabel(challenge.difficulty) }}</BaseBadge>
                 </div>
                 <p class="mt-4 t-muted">{{ challenge.description }}</p>
                 <div class="mt-4 flex flex-wrap gap-4 text-sm font-semibold t-ink"><span>{{ challenge.solved ? challenge.awarded_points_snapshot : challenge.points }} poin</span><span>{{ challenge.attempt_count }} percobaan</span></div>
             </section>
             <section v-if="challenge.solved" class="card p-5 sm:p-7" aria-labelledby="solve-summary-title">
                 <h2 id="solve-summary-title" class="font-display text-xl t-ink">Challenge selesai</h2>
-                <p class="mt-2 t-muted">Hasil tersimpan pada versi {{ challenge.version_number }} dengan {{ challenge.awarded_points_snapshot }} poin.</p>
+                <p class="mt-2 t-muted">Hasil dan poin saat penyelesaian tersimpan sebagai bukti historis.</p>
             </section>
             <section v-else class="card p-5 sm:p-7" aria-labelledby="submit-title">
                 <h2 id="submit-title" class="font-display text-xl t-ink">Kirim flag</h2>

@@ -11,6 +11,7 @@ const props = defineProps({ event: { type: Object, required: true }, challenge: 
 const pageErrors = computed(() => usePage().props.errors ?? {});
 const form = useForm({ flag: '' });
 const canSubmit = computed(() => props.event.status === 'active' && !props.challenge.solved);
+const difficultyLabel = (difficulty) => ({ beginner: 'Pemula', intermediate: 'Menengah', advanced: 'Lanjutan' }[difficulty] ?? difficulty);
 const statusCopy = computed(() => {
     if (props.event.status === 'scheduled') return 'Submission belum tersedia sebelum Event dimulai.';
     if (props.event.status === 'completed') return 'Event telah selesai. Challenge ini hanya dapat dibaca.';
@@ -34,7 +35,7 @@ const submit = () => form.post(route('user.ctf.events.challenges.submit', [props
             </Link>
 
             <section class="hero-brand overflow-hidden rounded-2xl px-6 py-8 shadow-sm sm:px-8" aria-labelledby="challenge-title">
-                <div class="flex flex-wrap items-start justify-between gap-4"><div><p class="text-sm font-semibold uppercase tracking-wider t-on-hero">{{ challenge.category_label }} · {{ challenge.difficulty }}</p><h1 id="challenge-title" class="mt-2 font-display text-3xl t-on-hero sm:text-4xl">{{ challenge.title }}</h1></div><BaseBadge :variant="challenge.solved ? 'success' : 'neutral'">{{ challenge.solved ? 'Selesai' : `${challenge.points_snapshot} poin` }}</BaseBadge></div>
+                <div class="flex flex-wrap items-start justify-between gap-4"><div><p class="text-sm font-semibold uppercase tracking-wider t-on-hero">{{ challenge.category_label }} · {{ difficultyLabel(challenge.difficulty) }}</p><h1 id="challenge-title" class="mt-2 font-display text-3xl t-on-hero sm:text-4xl">{{ challenge.title }}</h1></div><BaseBadge :variant="challenge.solved ? 'success' : 'neutral'">{{ challenge.solved ? 'Selesai' : `${challenge.points_snapshot} poin` }}</BaseBadge></div>
                 <p class="mt-4 max-w-3xl text-sm leading-6 t-on-hero-muted">{{ challenge.description }}</p>
             </section>
 

@@ -11,6 +11,7 @@ const errors = computed(() => usePage().props.errors ?? {});
 const statusLabel = computed(() => ({ scheduled: 'Terjadwal', active: 'Aktif', completed: 'Selesai', cancelled: 'Dibatalkan' }[props.event.status] ?? props.event.status));
 const statusVariant = computed(() => ({ scheduled: 'ready', active: 'active', completed: 'completed', cancelled: 'danger' }[props.event.status] ?? 'neutral'));
 const formatDate = (value) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+const difficultyLabel = (difficulty) => ({ beginner: 'Pemula', intermediate: 'Menengah', advanced: 'Lanjutan' }[difficulty] ?? difficulty);
 const challengeAction = (challenge) => {
     if (props.event.status === 'active') return challenge.solved ? 'Lihat status solve' : 'Buka Challenge';
     if (props.event.status === 'completed') return 'Lihat review';
@@ -51,10 +52,10 @@ const challengeAction = (challenge) => {
             </section>
 
             <section class="space-y-4" aria-labelledby="challenges-title">
-                <div><p class="text-xs font-semibold uppercase tracking-wider t-muted">Pinned content</p><h2 id="challenges-title" class="mt-1 font-display text-2xl t-ink">Challenge Event</h2></div>
+                <div><p class="text-xs font-semibold uppercase tracking-wider t-muted">Konten Event</p><h2 id="challenges-title" class="mt-1 font-display text-2xl t-ink">Challenge Event</h2></div>
                 <div v-if="event.challenges.length" class="grid gap-4 md:grid-cols-2">
                     <article v-for="challenge in event.challenges" :key="challenge.id" class="card flex flex-col p-5 sm:p-6">
-                        <div class="flex items-start justify-between gap-3"><div><p class="text-xs uppercase tracking-wide t-muted">{{ challenge.category_label }} · {{ challenge.difficulty }}</p><h3 class="mt-1 font-display text-lg t-ink">{{ challenge.title }}</h3></div><BaseBadge :variant="challenge.solved ? 'success' : 'neutral'">{{ challenge.solved ? 'Selesai' : `${challenge.points_snapshot} poin` }}</BaseBadge></div>
+                        <div class="flex items-start justify-between gap-3"><div><p class="text-xs uppercase tracking-wide t-muted">{{ challenge.category_label }} · {{ difficultyLabel(challenge.difficulty) }}</p><h3 class="mt-1 font-display text-lg t-ink">{{ challenge.title }}</h3></div><BaseBadge :variant="challenge.solved ? 'success' : 'neutral'">{{ challenge.solved ? 'Selesai' : `${challenge.points_snapshot} poin` }}</BaseBadge></div>
                         <p class="mt-3 flex-1 text-sm leading-6 t-muted">{{ challenge.description }}</p>
                         <Link :href="route('user.ctf.events.challenges.show', [event.id, challenge.id])" class="btn btn-secondary mt-5 min-h-11 w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="outline-color: var(--brand)">{{ challengeAction(challenge) }}</Link>
                     </article>

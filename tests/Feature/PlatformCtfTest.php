@@ -406,11 +406,24 @@ test('draft editing replaces verifier without exposing verifier material', funct
 
     $this->actingAs($admin)->patch(route('platform.ctf.versions.update', [$challenge->id, $draft->id]), ctfContent([
         'title' => 'Jejak Phishing Diperbarui',
+        'points' => 175,
         'flag' => 'FLAG{new}',
     ]))->assertRedirect();
 
     $after = $owner->table('ctf_challenge_version_verifiers')->where('challenge_version_id', $draft->id)->value('verifier');
+    $auditProperties = (string) $owner->table('audit_logs')
+        ->where('subject_id', (string) $challenge->id)
+        ->where('action', 'ctf.draft.updated')
+        ->latest('id')
+        ->value('properties');
+    $audit = json_decode($auditProperties, true, 512, JSON_THROW_ON_ERROR);
     expect($after)->not->toBe($before);
+    expect($audit)->toMatchArray([
+        'version_id' => $draft->id,
+        'version_number' => 1,
+        'points_changed' => true,
+        'flag_configuration_changed' => true,
+    ])->and($auditProperties)->not->toContain('FLAG{', 'verifier', '175');
     $this->actingAs($admin)->get(route('platform.ctf.edit', $challenge->id))
         ->assertInertia(fn (Assert $page) => $page
             ->component('Platform/Ctf/Editor')

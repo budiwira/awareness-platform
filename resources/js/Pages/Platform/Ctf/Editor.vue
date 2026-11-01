@@ -35,6 +35,11 @@ const confirmPublish = ref(false);
 const confirmArchive = ref(false);
 const creatingDraft = ref(false);
 const reviewRequired = computed(() => draft.value?.review_required ?? source.review_required ?? true);
+const flagStatus = computed(() => {
+    if (draft.value?.requires_rekey) return { label: 'Perlu re-key', variant: 'warning', copy: 'Verifier lama perlu dikonfigurasi ulang. Masukkan flag canonical untuk membuat verifier baru.' };
+    if (draft.value?.flag_configured) return { label: 'Terkonfigurasi', variant: 'published', copy: 'Verifier sudah dikonfigurasi. Masukkan flag saat menyimpan untuk konfirmasi aman atau untuk menggantinya; nilai lama tidak pernah ditampilkan kembali.' };
+    return { label: 'Belum siap', variant: 'warning', copy: 'Flag belum dikonfigurasi dan tidak akan ditampilkan kembali setelah disimpan.' };
+});
 
 const normalizeHintPositions = () => form.hints.forEach((hint, index) => { hint.position = index + 1; });
 const addHint = () => {
@@ -110,12 +115,12 @@ const archive = () => form.post(route('platform.ctf.archive', props.challenge.id
                         <div><label for="ctf-category" class="field-label">Kategori</label><select id="ctf-category" v-model="form.category" class="input mt-2 w-full"><option v-for="category in categories" :key="category.key" :value="category.key">{{ category.label }}</option></select></div>
                         <div><label for="ctf-difficulty" class="field-label">Kesulitan</label><select id="ctf-difficulty" v-model="form.difficulty" class="input mt-2 w-full"><option value="beginner">Pemula</option><option value="intermediate">Menengah</option><option value="advanced">Lanjutan</option></select></div>
                         <div><label for="ctf-points" class="field-label">Poin</label><input id="ctf-points" v-model.number="form.points" class="input mt-2 w-full text-right tabular-nums" type="number" min="10" max="1000" required></div>
-                        <div class="rounded-2xl border b-line bg-app p-5"><div class="flex items-start justify-between gap-3"><div><label for="ctf-flag" class="field-label">Flag rahasia</label><p class="mt-1 text-sm t-muted">{{ draft?.flag_configured ? 'Masukkan flag setiap kali menyimpan untuk memvalidasi konten, atau isi nilai baru untuk menggantinya.' : 'Flag belum dikonfigurasi.' }}</p></div><BaseBadge :variant="draft?.flag_configured ? 'published' : 'warning'">{{ draft?.flag_configured ? 'Terkonfigurasi' : 'Belum siap' }}</BaseBadge></div><input id="ctf-flag" v-model="form.flag" class="input mt-4 w-full font-mono" type="password" autocomplete="new-password" maxlength="255" :required="Boolean(draft?.flag_configured)"><p class="mt-2 text-xs t-muted">Nilai hanya dipakai untuk verifier dan pemeriksaan kebocoran konten, lalu dibuang.</p><p v-if="form.errors.flag" role="alert" class="field-error">{{ form.errors.flag }}</p></div>
+                        <div class="rounded-2xl border b-line bg-app p-5"><div class="flex items-start justify-between gap-3"><div><label for="ctf-flag" class="field-label">Flag rahasia</label><p class="mt-1 text-sm t-muted">{{ flagStatus.copy }}</p></div><BaseBadge :variant="flagStatus.variant">{{ flagStatus.label }}</BaseBadge></div><input id="ctf-flag" v-model="form.flag" class="input mt-4 w-full font-mono" type="password" autocomplete="new-password" maxlength="255" :required="Boolean(draft?.flag_configured || draft?.requires_rekey)"><p class="mt-2 text-xs t-muted">Nilai hanya dipakai untuk verifier dan pemeriksaan kebocoran konten, lalu dibuang.</p><p v-if="form.errors.flag" role="alert" class="field-error">{{ form.errors.flag }}</p></div>
                     </div>
                 </section>
 
                 <section class="card p-6 sm:p-8" aria-labelledby="hints-heading">
-                    <div class="section-heading"><div><p class="authoring-eyebrow">Bantuan bertahap</p><h2 id="hints-heading" class="font-display mt-1 text-xl t-ink">Hints</h2><p class="mt-2 text-sm t-muted">Hint titles may be visible before the hint is unlocked. Avoid including solution details in the title.</p><p class="mt-1 text-sm font-medium" style="color: var(--brand-contrast)">Hints do not reduce learner points.</p></div><div class="text-right"><strong class="block text-2xl tabular-nums t-ink">{{ form.hints.length }}/3</strong><span class="text-xs t-muted">hint</span></div></div>
+                    <div class="section-heading"><div><p class="authoring-eyebrow">Bantuan bertahap</p><h2 id="hints-heading" class="font-display mt-1 text-xl t-ink">Hint</h2><p class="mt-2 text-sm t-muted">Judul hint dapat terlihat sebelum terbuka. Hindari detail yang membocorkan solusi.</p><p class="mt-1 text-sm font-medium" style="color: var(--brand-contrast)">Hint tidak mengurangi poin learner.</p></div><div class="text-right"><strong class="block text-2xl tabular-nums t-ink">{{ form.hints.length }}/3</strong><span class="text-xs t-muted">hint</span></div></div>
                     <div v-if="form.hints.length" class="mt-6 space-y-4">
                         <fieldset v-for="(hint, index) in form.hints" :key="index" class="hint-card rounded-2xl border b-line p-5">
                             <legend class="px-2 font-display font-semibold t-ink">Hint {{ index + 1 }}</legend>

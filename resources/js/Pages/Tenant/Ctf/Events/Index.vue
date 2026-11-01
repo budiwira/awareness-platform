@@ -8,17 +8,23 @@ defineProps({ events: { type: Array, required: true } });
 
 const page = usePage();
 const loading = ref(false);
+const navigationError = ref("");
 const stopStart = router.on("start", () => {
     loading.value = true;
+    navigationError.value = "";
 });
-const stopFinish = router.on("finish", () => {
+const stopFinish = router.on("finish", (event) => {
     loading.value = false;
+    if (!event.detail.visit.completed && !event.detail.visit.interrupted) {
+        navigationError.value = "Daftar Event belum berhasil dimuat ulang.";
+    }
 });
 onBeforeUnmount(() => {
     stopStart();
     stopFinish();
 });
-const loadError = computed(() => page.props.errors?.load ?? null);
+const loadError = computed(() => navigationError.value || page.props.errors?.load || "");
+const refresh = () => router.reload({ only: ["events"] });
 const statuses = {
     draft: ["Draft", "badge-neutral"],
     scheduled: ["Terjadwal", "chip-brand"],
@@ -73,9 +79,9 @@ const formatDate = (value) =>
                 >
             </header>
 
-            <div v-if="loadError" class="card badge-danger p-5" role="alert">
-                <p class="font-semibold">Event tidak dapat dimuat</p>
-                <p class="mt-1 text-sm">{{ loadError }}</p>
+            <div v-if="loadError" class="card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between" role="alert">
+                <div><p class="font-semibold t-ink">Event tidak dapat dimuat</p><p class="mt-1 text-sm t-muted">{{ loadError }}</p></div>
+                <button type="button" class="btn btn-secondary min-h-[44px]" @click="refresh">Coba lagi</button>
             </div>
             <div
                 v-else-if="loading"

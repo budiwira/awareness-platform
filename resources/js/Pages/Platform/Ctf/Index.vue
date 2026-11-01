@@ -8,8 +8,12 @@ import { BaseBadge, BaseButton, BaseTableContainer } from '@/Components';
 const props = defineProps({ challenges: { type: Array, default: () => [] } });
 const filter = ref('all');
 const loading = ref(false);
-const stopStart = router.on('start', () => { loading.value = true; });
-const stopFinish = router.on('finish', () => { loading.value = false; });
+const loadError = ref('');
+const stopStart = router.on('start', () => { loading.value = true; loadError.value = ''; });
+const stopFinish = router.on('finish', (event) => {
+    loading.value = false;
+    if (!event.detail.visit.completed && !event.detail.visit.interrupted) loadError.value = 'Daftar challenge belum berhasil dimuat ulang.';
+});
 onBeforeUnmount(() => { stopStart(); stopFinish(); });
 
 const filtered = computed(() => props.challenges.filter((challenge) => {
@@ -30,6 +34,7 @@ const counts = computed(() => ({
 }));
 
 const labels = { all: 'Semua', draft: 'Draft', published: 'Terbit', archived: 'Arsip', rekey: 'Perlu re-key' };
+const refresh = () => router.reload({ only: ['challenges'] });
 </script>
 
 <template>
@@ -54,10 +59,14 @@ const labels = { all: 'Semua', draft: 'Draft', published: 'Terbit', archived: 'A
             </button>
         </div>
 
-        <div v-if="loading" class="space-y-3" aria-label="Memuat daftar challenge" aria-busy="true">
+        <div v-if="loadError" class="card mb-5 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between" role="alert">
+            <p class="text-sm t-ink">{{ loadError }}</p>
+            <BaseButton type="button" variant="secondary" @click="refresh">Coba lagi</BaseButton>
+        </div>
+        <div v-if="loading" class="space-y-3" role="status" aria-live="polite" aria-label="Memuat daftar challenge" aria-busy="true">
             <div v-for="i in 4" :key="i" class="skeleton h-16 rounded-xl" />
         </div>
-        <BaseTableContainer v-else aria-label="Daftar challenge CTF">
+        <BaseTableContainer v-else aria-label="Daftar challenge CTF" tabindex="0" role="region">
             <table class="w-full min-w-[760px] text-sm">
                 <thead><tr class="border-b b-line text-left t-muted">
                     <th class="px-5 py-3 font-medium">Challenge</th><th class="px-5 py-3 font-medium">Versi saat ini</th>

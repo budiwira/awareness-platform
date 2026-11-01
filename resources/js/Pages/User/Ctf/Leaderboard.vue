@@ -65,21 +65,21 @@ const refresh = () => router.reload({ only: ['entries', 'own', 'totalParticipant
                     <div v-if="optedOut" class="mt-5 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
                         <div>
                             <h2 class="font-display text-2xl t-ink">Privasi leaderboard aktif</h2>
-                            <p class="mt-2 text-sm leading-6 t-muted">Anda memilih untuk tidak tampil di leaderboard.</p>
+                            <p class="mt-2 text-sm leading-6 t-muted">Anda disembunyikan dari leaderboard kompetitif yang dilihat learner lain. Hasil privat dan pelaporan Tenant Admin tetap tersedia bagi pihak berwenang.</p>
                         </div>
                         <Link :href="route('profile.edit')" class="btn btn-secondary min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)">Kelola preferensi profil</Link>
                     </div>
 
                     <div v-else-if="own" class="mt-5 grid gap-5 sm:grid-cols-3">
                         <div><p class="font-display text-5xl t-brand" :aria-label="`Peringkat ${own.rank}`">#{{ own.rank }}</p><p class="mt-2 text-sm t-muted">Peringkat</p></div>
-                        <div class="sm:text-right"><p class="font-display text-3xl t-ink">{{ own.total_points.toLocaleString('id-ID') }} pts</p><p class="mt-2 text-sm t-muted">Poin kompetitif</p></div>
+                        <div class="sm:text-right"><p class="font-display text-3xl t-ink">{{ own.total_points.toLocaleString('id-ID') }} poin</p><p class="mt-2 text-sm t-muted">Poin kompetitif</p></div>
                         <div class="sm:text-right"><p class="font-display text-3xl t-ink">{{ own.challenges_solved }}</p><p class="mt-2 text-sm t-muted">Challenge selesai</p></div>
                     </div>
 
                     <div v-else class="mt-5 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
                         <div>
                             <h2 class="font-display text-2xl t-ink">Belum berperingkat</h2>
-                            <p class="mt-2 text-sm t-muted"><strong class="t-ink">0 points</strong> · 0 challenge selesai</p>
+                            <p class="mt-2 text-sm t-muted"><strong class="t-ink">0 poin</strong> · 0 challenge selesai</p>
                         </div>
                         <Link :href="route('user.ctf.index')" class="btn btn-primary min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)">Mulai Security Lab</Link>
                     </div>
@@ -111,7 +111,7 @@ const refresh = () => router.reload({ only: ['entries', 'own', 'totalParticipant
 
                 <aside class="card flex items-start gap-3 p-5" aria-label="Catatan privasi leaderboard">
                     <svg class="mt-0.5 h-5 w-5 shrink-0 t-brand" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path stroke-linecap="round" stroke-linejoin="round" d="m9 12 2 2 4-4" /></svg>
-                    <p class="text-sm leading-6 t-muted">Leaderboard hanya menampilkan learner yang memilih untuk berpartisipasi.</p>
+                    <p class="text-sm leading-6 t-muted">Leaderboard kompetitif hanya menampilkan learner yang memilih untuk tampil. Preferensi ini tidak menyembunyikan hasil privat atau pelaporan administratif yang berwenang.</p>
                 </aside>
             </template>
         </div>

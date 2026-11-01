@@ -98,6 +98,7 @@ class CtfAuthoringService
             $this->audit($db, $actor, 'ctf.draft.updated', $challengeId, [
                 'version_id' => $versionId,
                 'version_number' => (int) $version->version_number,
+                'points_changed' => (int) $version->points !== (int) $content['points'],
                 'flag_configuration_changed' => isset($data['flag']) && $data['flag'] !== '',
             ]);
 
