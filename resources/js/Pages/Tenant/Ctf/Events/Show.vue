@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
 import { computed, reactive, ref } from "vue";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import CtfEventLeaderboard from "@/Components/CtfEventLeaderboard.vue";
 import EmptyState from "@/Components/EmptyState.vue";
 
 const props = defineProps({
@@ -64,16 +65,6 @@ const missingScheduleRequirements = computed(() => {
 });
 const scheduleReady = computed(
     () => missingScheduleRequirements.value.length === 0,
-);
-const scheduledWithZeroScores = computed(
-    () =>
-        props.event.status === "scheduled" &&
-        Boolean(props.leaderboard?.entries?.length) &&
-        props.leaderboard.entries.every(
-            (entry) =>
-                Number(entry.total_points) === 0 &&
-                Number(entry.challenges_solved) === 0,
-        ),
 );
 const processing = ref("");
 const challengeForm = useForm({ challenge_id: "" });
@@ -327,7 +318,7 @@ const reorder = (index, delta) => {
                                 :key="item.id"
                                 :value="item.id"
                             >
-                                {{ item.title }} — {{ item.category }} ·
+                                {{ item.title }} — {{ item.category_label }} ·
                                 {{ item.difficulty }} · {{ item.points }} poin
                             </option>
                         </select>
@@ -362,7 +353,7 @@ const reorder = (index, delta) => {
                                     {{ item.title }}
                                 </h3>
                                 <p class="text-sm t-muted">
-                                    {{ item.category }} ·
+                                    {{ item.category_label }} ·
                                     {{ item.difficulty }} ·
                                     {{ item.points }} poin
                                 </p>
@@ -786,83 +777,12 @@ const reorder = (index, delta) => {
                 </button>
             </section>
 
-            <section
+            <CtfEventLeaderboard
                 v-if="leaderboard"
-                class="card overflow-hidden"
-                aria-labelledby="leaderboard-heading"
-            >
-                <div class="p-6 sm:p-8">
-                    <h2
-                        id="leaderboard-heading"
-                        class="font-display text-2xl font-bold t-ink"
-                    >
-                        Leaderboard
-                    </h2>
-                    <p class="mt-1 text-sm t-muted">
-                        Peringkat dan poin dihitung oleh projection server.
-                        Baris tanpa skor tetap ditampilkan.
-                    </p>
-                    <p
-                        v-if="scheduledWithZeroScores"
-                        class="mt-3 rounded-xl border b-line bg-surface2 px-4 py-3 text-sm t-ink"
-                        role="note"
-                    >
-                        Event belum dimulai. Standing akan diperbarui setelah
-                        Event aktif.
-                    </p>
-                </div>
-                <div v-if="leaderboard.entries.length" class="overflow-x-auto">
-                    <table class="w-full min-w-[560px] text-sm">
-                        <thead>
-                            <tr class="border-y b-line text-left t-muted">
-                                <th class="px-5 py-4 text-right">Peringkat</th>
-                                <th class="px-5 py-4">
-                                    {{
-                                        event.mode === "team"
-                                            ? "Team"
-                                            : "Learner"
-                                    }}
-                                </th>
-                                <th class="px-5 py-4 text-right">Poin</th>
-                                <th class="px-5 py-4 text-right">
-                                    Challenge selesai
-                                </th>
-                                <th class="px-5 py-4">Terakhir selesai</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="entry in leaderboard.entries"
-                                :key="entry.participant_id ?? entry.team_id"
-                                class="border-b b-line last:border-0"
-                            >
-                                <td
-                                    class="px-5 py-4 text-right font-semibold tabular-nums"
-                                >
-                                    {{ entry.rank }}
-                                </td>
-                                <td class="px-5 py-4 font-medium">
-                                    {{ entry.display_name ?? entry.team_name }}
-                                </td>
-                                <td class="px-5 py-4 text-right tabular-nums">
-                                    {{ entry.total_points }}
-                                </td>
-                                <td class="px-5 py-4 text-right tabular-nums">
-                                    {{ entry.challenges_solved }}
-                                </td>
-                                <td class="px-5 py-4">
-                                    {{ formatDate(entry.last_solved_at) }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <EmptyState
-                    v-else
-                    title="Leaderboard belum memiliki baris"
-                    message="Participant atau Team akan muncul setelah roster tersedia."
-                />
-            </section>
+                :leaderboard="leaderboard"
+                :endpoint="route('tenant.ctf.events.leaderboard', event.id)"
+                administrative
+            />
 
             <section
                 v-if="!['completed', 'cancelled'].includes(event.status)"

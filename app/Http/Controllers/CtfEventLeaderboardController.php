@@ -19,10 +19,17 @@ class CtfEventLeaderboardController extends Controller
     {
         $actor = $request->user();
         abort_if($actor === null, 401);
+        $validated = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1', 'max:1000000'],
+        ]);
         if ($actor->isUser()) {
             $this->runtime->event($actor, $event);
         }
 
-        return response()->json($this->leaderboard->leaderboard($actor, $event));
+        return response()->json($this->leaderboard->leaderboard(
+            $actor,
+            $event,
+            (int) ($validated['page'] ?? 1),
+        ));
     }
 }

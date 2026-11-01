@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CtfEvent;
 use App\Models\CtfEventChallenge;
 use App\Models\User;
+use App\Support\Ctf\CtfCategory;
 use Illuminate\Support\Facades\DB;
 
 class CtfEventRuntimeService
@@ -29,6 +30,15 @@ class CtfEventRuntimeService
             abort_if($value === null, 404);
             $decoded = $this->decode($value);
             abort_if(array_is_list($decoded), 404);
+            $decoded['challenges'] = array_map(static function (mixed $challenge): mixed {
+                if (! is_array($challenge)) {
+                    return $challenge;
+                }
+
+                $challenge['category_label'] = CtfCategory::label((string) ($challenge['category'] ?? ''));
+
+                return $challenge;
+            }, is_array($decoded['challenges'] ?? null) ? $decoded['challenges'] : []);
 
             return $decoded;
         });

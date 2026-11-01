@@ -342,6 +342,44 @@ test('individual learner Event leaderboard ranks only visible eligible participa
         ->and($projection['own']['participant_id'])->toBe($fixture['participantIds'][0]);
 });
 
+test('Event leaderboard paginates a bounded visible population while preserving global ranks and private own result', function () {
+    $fixture = makeCtfEventLeaderboardFixture(CtfEventMode::Individual, 46);
+    $route = route('user.ctf.events.leaderboard', $fixture['eventId']);
+
+    $response = $this->actingAs($fixture['learners'][0])
+        ->getJson("{$route}?page=2")
+        ->assertOk()
+        ->assertJsonPath('pagination.current_page', 2)
+        ->assertJsonPath('pagination.per_page', CtfEventLeaderboardProjection::PAGE_SIZE)
+        ->assertJsonPath('pagination.total', 45)
+        ->assertJsonPath('pagination.last_page', 3)
+        ->assertJsonPath('pagination.from', 21)
+        ->assertJsonPath('pagination.to', 40)
+        ->assertJsonCount(CtfEventLeaderboardProjection::PAGE_SIZE, 'entries');
+
+    $payload = $response->json();
+
+    expect(array_column($payload['entries'], 'rank'))->toBe(range(21, 40))
+        ->and(array_column($payload['entries'], 'user_id'))->not->toContain($fixture['learners'][1]->id)
+        ->and($payload['own']['user_id'])->toBe($fixture['learners'][0]->id)
+        ->and($payload['own']['rank'])->toBe(1);
+
+    $administrative = $this->actingAs($fixture['admin'])
+        ->getJson(route('tenant.ctf.events.leaderboard', ['event' => $fixture['eventId'], 'page' => 1]))
+        ->assertOk()
+        ->assertJsonPath('pagination.total', 46)
+        ->assertJsonPath('pagination.current_page', 1)
+        ->assertJsonCount(CtfEventLeaderboardProjection::PAGE_SIZE, 'entries')
+        ->json();
+
+    expect(array_column($administrative['entries'], 'rank'))->toBe(range(1, 20))
+        ->and(array_column($administrative['entries'], 'user_id'))->toContain($fixture['learners'][1]->id);
+
+    $this->actingAs($fixture['learners'][0])->getJson("{$route}?page=0")
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('page');
+});
+
 test('opted out learner is private to peers but retains own result while Tenant Admin retains full standings', function () {
     $fixture = makeCtfEventLeaderboardFixture();
     recordCtfEventLeaderboardSolve($fixture, 1, 0, $fixture['now']->addMinutes(2));
@@ -542,11 +580,14 @@ test('Event leaderboard response is an exact safe projection without attempts se
                 'rank', 'participant_id', 'user_id', 'display_name', 'avatar_path',
                 'total_points', 'challenges_solved', 'last_solved_at',
             ],
+            'pagination' => [
+                'current_page', 'per_page', 'total', 'last_page', 'from', 'to',
+            ],
         ]);
     $payload = $response->json();
     $encoded = json_encode($payload, JSON_THROW_ON_ERROR);
 
-    expect(array_keys($payload))->toBe(['event_id', 'mode', 'status', 'entries', 'own'])
+    expect(array_keys($payload))->toBe(['event_id', 'mode', 'status', 'entries', 'own', 'pagination'])
         ->and(array_keys($payload['entries'][0]))->toBe([
             'rank', 'participant_id', 'user_id', 'display_name', 'avatar_path',
             'total_points', 'challenges_solved', 'last_solved_at',

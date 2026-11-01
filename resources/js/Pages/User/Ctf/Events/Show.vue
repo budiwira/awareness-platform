@@ -24,12 +24,12 @@ const challengeAction = (challenge) => {
         <main class="fade-in mx-auto max-w-6xl space-y-6" aria-labelledby="event-title">
             <Link :href="route('user.ctf.events.index')" class="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold t-muted transition hover:t-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="outline-color: var(--brand)">
                 <svg class="h-4 w-4" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                Kembali ke My CTF Events
+                Kembali ke Event CTF Saya
             </Link>
 
             <section class="hero-brand overflow-hidden rounded-2xl px-6 py-8 shadow-sm sm:px-8" aria-labelledby="event-title">
                 <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div><p class="text-sm font-semibold uppercase tracking-wider t-on-hero">{{ event.mode === 'team' ? 'Team Event' : 'Individual Event' }}</p><h1 id="event-title" class="mt-2 font-display text-3xl t-on-hero sm:text-4xl">{{ event.title }}</h1></div>
+                    <div><p class="text-sm font-semibold uppercase tracking-wider t-on-hero">{{ event.mode === 'team' ? 'Event Team' : 'Event Individual' }}</p><h1 id="event-title" class="mt-2 font-display text-3xl t-on-hero sm:text-4xl">{{ event.title }}</h1></div>
                     <BaseBadge :variant="statusVariant">{{ statusLabel }}</BaseBadge>
                 </div>
                 <div class="mt-6 grid gap-3 text-sm t-on-hero-muted sm:grid-cols-3">
@@ -54,7 +54,7 @@ const challengeAction = (challenge) => {
                 <div><p class="text-xs font-semibold uppercase tracking-wider t-muted">Pinned content</p><h2 id="challenges-title" class="mt-1 font-display text-2xl t-ink">Challenge Event</h2></div>
                 <div v-if="event.challenges.length" class="grid gap-4 md:grid-cols-2">
                     <article v-for="challenge in event.challenges" :key="challenge.id" class="card flex flex-col p-5 sm:p-6">
-                        <div class="flex items-start justify-between gap-3"><div><p class="text-xs uppercase tracking-wide t-muted">{{ challenge.category }} · {{ challenge.difficulty }}</p><h3 class="mt-1 font-display text-lg t-ink">{{ challenge.title }}</h3></div><BaseBadge :variant="challenge.solved ? 'success' : 'neutral'">{{ challenge.solved ? 'Solved' : `${challenge.points_snapshot} poin` }}</BaseBadge></div>
+                        <div class="flex items-start justify-between gap-3"><div><p class="text-xs uppercase tracking-wide t-muted">{{ challenge.category_label }} · {{ challenge.difficulty }}</p><h3 class="mt-1 font-display text-lg t-ink">{{ challenge.title }}</h3></div><BaseBadge :variant="challenge.solved ? 'success' : 'neutral'">{{ challenge.solved ? 'Selesai' : `${challenge.points_snapshot} poin` }}</BaseBadge></div>
                         <p class="mt-3 flex-1 text-sm leading-6 t-muted">{{ challenge.description }}</p>
                         <Link :href="route('user.ctf.events.challenges.show', [event.id, challenge.id])" class="btn btn-secondary mt-5 min-h-11 w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="outline-color: var(--brand)">{{ challengeAction(challenge) }}</Link>
                     </article>
@@ -62,7 +62,7 @@ const challengeAction = (challenge) => {
                 <div v-else class="card"><EmptyState title="Belum ada Challenge" message="Event ini tidak memiliki Challenge yang dapat ditampilkan." /></div>
             </section>
 
-            <CtfEventLeaderboard :leaderboard="leaderboard" />
+            <CtfEventLeaderboard :leaderboard="leaderboard" :endpoint="route('user.ctf.events.leaderboard', event.id)" />
         </main>
     </AppLayout>
 </template>

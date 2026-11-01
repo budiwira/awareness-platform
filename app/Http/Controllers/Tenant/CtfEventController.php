@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\CtfEventLeaderboardProjection;
 use App\Services\CtfEventService;
 use App\Services\UserAccessManager;
+use App\Support\Ctf\CtfCategory;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -118,6 +119,7 @@ class CtfEventController extends Controller
                 'id' => (int) $challenge->id,
                 'title' => (string) $challenge->title,
                 'category' => (string) $challenge->category,
+                'category_label' => CtfCategory::label((string) $challenge->category),
                 'difficulty' => (string) $challenge->difficulty,
                 'points' => (int) $challenge->points,
             ]);
@@ -148,6 +150,7 @@ class CtfEventController extends Controller
                     'id' => (int) $item->id,
                     'title' => (string) $item->title,
                     'category' => (string) $item->category,
+                    'category_label' => CtfCategory::label((string) $item->category),
                     'difficulty' => (string) $item->difficulty,
                     'points' => (int) $item->points_snapshot,
                     'position' => (int) $item->position,
