@@ -139,13 +139,25 @@ class DemoSeeder extends Seeder
 
         // ---------- SUBSCRIPTIONS ----------
         $pro = Package::where('slug', 'pro')->first();
+        $enterprise = Package::where('slug', 'enterprise')->first();
         $starter = Package::where('slug', 'starter')->first();
 
-        if ($pro && ! Subscription::where('tenant_id', $acme->id)->where('status', 'active')->exists()) {
-            Subscription::create(['tenant_id' => $acme->id, 'package_id' => $pro->id, 'status' => 'active', 'started_at' => now()->subMonths(2)]);
+        if ($enterprise) {
+            $subscription = Subscription::where('tenant_id', $acme->id)->where('status', 'active')->latest('id')->first();
+            if ($subscription) {
+                $subscription->forceFill(['package_id' => $enterprise->id])->save();
+            } else {
+                Subscription::create(['tenant_id' => $acme->id, 'package_id' => $enterprise->id, 'status' => 'active', 'started_at' => now()->subMonths(2)]);
+            }
         }
         if ($starter && ! Subscription::where('tenant_id', $beta->id)->where('status', 'active')->exists()) {
             Subscription::create(['tenant_id' => $beta->id, 'package_id' => $starter->id, 'status' => 'active', 'started_at' => now()->subMonth()]);
+        }
+
+        // Unit-test transactions are invisible to the dedicated authoring connection.
+        // The CTF seeder has a committed multi-connection integration test of its own.
+        if (! app()->runningUnitTests() || DB::transactionLevel() === 0) {
+            $this->call(CtfDemoSeeder::class);
         }
 
         // ---------- CANONICAL COURSE ----------
@@ -234,7 +246,7 @@ class DemoSeeder extends Seeder
             ['user' => $acmeUsers[5], 'quiz' => [100, 90, 80], 'case' => 100, 'ttx' => 85],
         ];
 
-        $scenes = $case->scenes()->orderBy('order')->get();
+        $scenes = CaseScene::query()->where('case_study_id', $case->id)->orderBy('order')->get();
 
         foreach ($profiles as $p) {
             $u = $p['user'];
@@ -258,7 +270,7 @@ class DemoSeeder extends Seeder
                         'tenant_id' => $u->tenant_id,
                         'status' => 'completed',
                         'score' => $p['case'],
-                        'decisions' => $scenes->mapWithKeys(fn ($s) => [$s->id => 1])->all(),
+                        'decisions' => $scenes->mapWithKeys(fn (CaseScene $s) => [$s->id => 1])->all(),
                         'completed_at' => now()->subDays(rand(1, 15)),
                     ]
                 );

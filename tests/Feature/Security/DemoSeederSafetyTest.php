@@ -7,6 +7,7 @@ use App\Models\Package;
 use App\Models\QuizPlacement;
 use App\Models\Tenant;
 use App\Models\User;
+use Database\Seeders\CtfDemoSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoAccessSeeder;
 use Database\Seeders\DemoSeeder;
@@ -42,6 +43,7 @@ test('demo seeders fail closed outside local and testing without creating data',
 })->with([
     'primary demo seeder' => DemoSeeder::class,
     'demo access seeder' => DemoAccessSeeder::class,
+    'CTF demo seeder' => CtfDemoSeeder::class,
 ]);
 
 test('testing DatabaseSeeder preserves the current demo flow', function () {
