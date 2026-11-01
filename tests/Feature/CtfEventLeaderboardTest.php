@@ -310,7 +310,7 @@ afterEach(function (): void {
     $GLOBALS['ctf_event_leaderboard_fixtures'] = [];
 });
 
-test('individual Event leaderboard uses snapshot totals every tie break and includes deterministic zero scores', function () {
+test('individual learner Event leaderboard ranks only visible eligible participants with deterministic ties', function () {
     $fixture = makeCtfEventLeaderboardFixture();
     $time = $fixture['now'];
     recordCtfEventLeaderboardSolve($fixture, 0, 0, $time->addMinutes(5));
@@ -327,22 +327,89 @@ test('individual Event leaderboard uses snapshot totals every tie break and incl
     $entries = $projection['entries'];
 
     expect(array_column($entries, 'participant_id'))->toBe([
-        $fixture['participantIds'][1],
         $fixture['participantIds'][0],
         $fixture['participantIds'][2],
         $fixture['participantIds'][3],
         $fixture['participantIds'][4],
         $fixture['participantIds'][5],
-    ])->and(array_column($entries, 'rank'))->toBe([1, 2, 3, 4, 5, 6])
+    ])->and(array_column($entries, 'rank'))->toBe([1, 2, 3, 4, 5])
         ->and($entries[0]['total_points'])->toBe(100)
         ->and($entries[0]['challenges_solved'])->toBe(2)
-        ->and($entries[4]['total_points'])->toBe(0)
-        ->and($entries[4]['challenges_solved'])->toBe(0)
-        ->and($entries[4]['last_solved_at'])->toBeNull()
-        ->and($entries[0]['user_id'])->toBe($fixture['learners'][1]->id);
+        ->and($entries[3]['total_points'])->toBe(0)
+        ->and($entries[3]['challenges_solved'])->toBe(0)
+        ->and($entries[3]['last_solved_at'])->toBeNull()
+        ->and($entries[0]['user_id'])->toBe($fixture['learners'][0]->id)
+        ->and($projection['own']['participant_id'])->toBe($fixture['participantIds'][0]);
 });
 
-test('Event rank ignores mutable Version points replacement pointers and standalone preferences', function () {
+test('opted out learner is private to peers but retains own result while Tenant Admin retains full standings', function () {
+    $fixture = makeCtfEventLeaderboardFixture();
+    recordCtfEventLeaderboardSolve($fixture, 1, 0, $fixture['now']->addMinutes(2));
+    recordCtfEventLeaderboardSolve($fixture, 1, 1, $fixture['now']->addMinutes(8));
+    recordCtfEventLeaderboardSolve($fixture, 0, 0, $fixture['now']->addMinutes(3));
+    $event = CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']);
+
+    $peer = app(CtfEventLeaderboardProjection::class)->leaderboard($fixture['learners'][0], $event);
+    $private = app(CtfEventLeaderboardProjection::class)->leaderboard($fixture['learners'][1], $event);
+    $administrative = app(CtfEventLeaderboardProjection::class)->leaderboard($fixture['admin'], $event);
+
+    expect(array_column($peer['entries'], 'user_id'))->not->toContain($fixture['learners'][1]->id)
+        ->and($peer['own']['user_id'])->toBe($fixture['learners'][0]->id)
+        ->and($private['own'])->toMatchArray([
+            'rank' => 1,
+            'participant_id' => $fixture['participantIds'][1],
+            'user_id' => $fixture['learners'][1]->id,
+            'total_points' => 100,
+            'challenges_solved' => 2,
+        ])
+        ->and(array_column($private['entries'], 'user_id'))->not->toContain($fixture['learners'][1]->id)
+        ->and(array_column($administrative['entries'], 'user_id'))->toContain($fixture['learners'][1]->id)
+        ->and($administrative['own'])->toBeNull();
+
+    $this->actingAs($fixture['admin'])
+        ->get(route('tenant.ctf.events.show', $fixture['eventId']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page
+            ->component('Tenant/Ctf/Events/Show')
+            ->has('event.participants', 6)
+            ->where('event.participants.1.name', $fixture['learners'][1]->name)
+            ->has('leaderboard.entries', 6));
+});
+
+test('inactive deleted and CTF denied participants are absent only from learner visible individual standings', function () {
+    $fixture = makeCtfEventLeaderboardFixture();
+    $owner = DB::connection('pgsql_owner');
+    $owner->table('users')->where('id', $fixture['learners'][2]->id)->update(['is_active' => false]);
+    $owner->table('users')->where('id', $fixture['learners'][3]->id)->update(['deleted_at' => $fixture['now']]);
+    $featureAccessId = $owner->table('user_feature_access')->insertGetId([
+        'tenant_id' => $fixture['tenant']->id,
+        'user_id' => $fixture['learners'][4]->id,
+        'feature_key' => 'ctf',
+        'is_allowed' => false,
+        'granted_by' => $fixture['admin']->id,
+        'granted_at' => $fixture['now'],
+        'created_at' => $fixture['now'],
+        'updated_at' => $fixture['now'],
+    ]);
+
+    try {
+        $event = CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']);
+        $learner = app(CtfEventLeaderboardProjection::class)->leaderboard($fixture['learners'][0], $event);
+        $admin = app(CtfEventLeaderboardProjection::class)->leaderboard($fixture['admin'], $event);
+
+        expect(array_column($learner['entries'], 'user_id'))->toBe([
+            $fixture['learners'][0]->id,
+            $fixture['learners'][5]->id,
+        ])->and($learner['entries'])->toHaveCount(2)
+            ->and($admin['entries'])->toHaveCount(6);
+    } finally {
+        $owner->table('user_feature_access')->where('id', $featureAccessId)->delete();
+        $owner->table('users')->where('id', $fixture['learners'][2]->id)->update(['is_active' => true]);
+        $owner->table('users')->where('id', $fixture['learners'][3]->id)->update(['deleted_at' => null]);
+    }
+});
+
+test('Event score remains pinned to awarded snapshots while privacy preference takes effect immediately', function () {
     $fixture = makeCtfEventLeaderboardFixture();
     recordCtfEventLeaderboardSolve($fixture, 0, 0, $fixture['now']);
     $event = CtfEvent::on('pgsql_owner')->findOrFail($fixture['eventId']);
@@ -384,8 +451,8 @@ test('Event rank ignores mutable Version points replacement pointers and standal
 
     $after = app(CtfEventLeaderboardProjection::class)->leaderboard($fixture['learners'][0], $event);
     expect($afterPointChange)->toBe($before)
-        ->and($after)->toBe($before)
-        ->and($after['entries'][0]['total_points'])->toBe(60)
+        ->and(array_column($after['entries'], 'user_id'))->not->toContain($fixture['learners'][0]->id)
+        ->and($after['own']['total_points'])->toBe(60)
         ->and(json_encode($after, JSON_THROW_ON_ERROR))->not->toContain('awareness', 'standalone');
 });
 
@@ -418,6 +485,7 @@ test('Team Event leaderboard owns score by Team with provenance only actor and d
         ->and(array_keys($entries[0]))->toBe([
             'rank', 'team_id', 'team_name', 'total_points', 'challenges_solved', 'last_solved_at',
         ])
+        ->and($projection['own'])->toBeNull()
         ->and(json_encode($projection, JSON_THROW_ON_ERROR))->not->toContain('solved_by_user_id', 'user_id', 'participant_id');
 });
 
@@ -470,15 +538,21 @@ test('Event leaderboard response is an exact safe projection without attempts se
                 'rank', 'participant_id', 'user_id', 'display_name', 'avatar_path',
                 'total_points', 'challenges_solved', 'last_solved_at',
             ]],
+            'own' => [
+                'rank', 'participant_id', 'user_id', 'display_name', 'avatar_path',
+                'total_points', 'challenges_solved', 'last_solved_at',
+            ],
         ]);
     $payload = $response->json();
     $encoded = json_encode($payload, JSON_THROW_ON_ERROR);
 
-    expect(array_keys($payload))->toBe(['event_id', 'mode', 'status', 'entries'])
+    expect(array_keys($payload))->toBe(['event_id', 'mode', 'status', 'entries', 'own'])
         ->and(array_keys($payload['entries'][0]))->toBe([
             'rank', 'participant_id', 'user_id', 'display_name', 'avatar_path',
             'total_points', 'challenges_solved', 'last_solved_at',
         ])
+        ->and(array_column($payload['entries'], 'user_id'))->not->toContain($fixture['learners'][1]->id)
+        ->and($encoded)->not->toContain($fixture['learners'][1]->name)
         ->and($encoded)->not->toContain(
             '@example.test', 'tenant_id', 'attempt', 'outcome', 'candidate', 'verifier',
             'raw_flag', 'hint', 'show_on_leaderboard', 'awareness', 'standalone',
@@ -499,7 +573,7 @@ test('Scheduled Active Completed and Cancelled standings remain visible while Dr
         $this->actingAs($fixture['learners'][0])->getJson($route)
             ->assertOk()
             ->assertJsonPath('status', $status->value)
-            ->assertJsonCount(6, 'entries');
+            ->assertJsonCount(5, 'entries');
     }
 
     setCtfEventLeaderboardStatus($fixture['eventId'], CtfEventStatus::Draft, $fixture['admin']->id, $fixture['now']);

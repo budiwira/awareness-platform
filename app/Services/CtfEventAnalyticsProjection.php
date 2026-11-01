@@ -151,7 +151,7 @@ class CtfEventAnalyticsProjection
             ->first();
 
         $leaderboard = $event->status === CtfEventStatus::Draft
-            ? ['event_id' => $event->id, 'mode' => $event->mode->value, 'status' => $event->status->value, 'entries' => []]
+            ? ['event_id' => $event->id, 'mode' => $event->mode->value, 'status' => $event->status->value, 'entries' => [], 'own' => null]
             : $this->leaderboard->leaderboard($actor, $event);
 
         return [

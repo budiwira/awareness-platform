@@ -1,7 +1,15 @@
 <script setup>
+import { computed } from 'vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
 
-defineProps({ leaderboard: { type: Object, required: true } });
+const props = defineProps({ leaderboard: { type: Object, required: true } });
+
+const privateOwnResult = computed(() => {
+    const own = props.leaderboard.own;
+    if (!own || props.leaderboard.mode !== 'individual') return null;
+
+    return props.leaderboard.entries.some((entry) => entry.participant_id === own.participant_id) ? null : own;
+});
 
 const formatPoints = (value) => Number(value ?? 0).toLocaleString('id-ID');
 const formatDateTime = (value) => value
@@ -19,6 +27,16 @@ const formatDateTime = (value) => value
             <BaseBadge :variant="leaderboard.status === 'active' ? 'active' : leaderboard.status === 'completed' ? 'completed' : 'neutral'">
                 {{ leaderboard.mode === 'team' ? 'Team' : 'Individual' }}
             </BaseBadge>
+        </div>
+
+        <div v-if="privateOwnResult" class="border-b bg-surface2 px-5 py-4 sm:px-6" style="border-color: var(--line)">
+            <p class="text-xs font-semibold uppercase tracking-wider t-muted">Hasil privat Anda</p>
+            <div class="mt-2 grid gap-3 text-sm sm:grid-cols-3">
+                <p><span class="t-muted">Rank</span><strong class="ml-2 t-ink">#{{ privateOwnResult.rank }}</strong></p>
+                <p><span class="t-muted">Points</span><strong class="ml-2 tabular-nums t-ink">{{ formatPoints(privateOwnResult.total_points) }}</strong></p>
+                <p><span class="t-muted">Challenge selesai</span><strong class="ml-2 tabular-nums t-ink">{{ privateOwnResult.challenges_solved }}</strong></p>
+            </div>
+            <p class="mt-2 text-xs t-muted">Preferensi privasi menyembunyikan identitas dan hasil Anda dari leaderboard learner lain.</p>
         </div>
 
         <div class="overflow-x-auto">
@@ -45,7 +63,7 @@ const formatDateTime = (value) => value
         </div>
 
         <p v-if="leaderboard.status === 'scheduled'" class="border-t px-5 py-4 text-sm t-muted" style="border-color: var(--line)">
-            Event belum dimulai. Semua participant tetap terlihat dengan skor nol.
+            Event belum dimulai. Standing peserta yang memilih tampil tetap tersedia dengan skor nol.
         </p>
     </section>
 </template>

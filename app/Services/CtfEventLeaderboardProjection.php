@@ -15,7 +15,8 @@ class CtfEventLeaderboardProjection
      *     event_id: int,
      *     mode: string,
      *     status: string,
-     *     entries: list<array<string, int|string|null>>
+     *     entries: list<array<string, int|string|null>>,
+     *     own: array<string, int|string|null>|null
      * }
      */
     public function leaderboard(User $actor, CtfEvent $event): array
@@ -60,21 +61,33 @@ class CtfEventLeaderboardProjection
             abort_if((string) $authorizedEvent->status === CtfEventStatus::Draft->value, 404);
 
             $mode = CtfEventMode::from((string) $authorizedEvent->mode);
-            $rows = $mode === CtfEventMode::Individual
-                ? $this->individualRows((int) $authorizedEvent->id, (string) $actor->tenant_id)
-                : $this->teamRows((int) $authorizedEvent->id, (string) $actor->tenant_id);
+            if ($mode === CtfEventMode::Individual && $actor->isUser()) {
+                $individual = $this->learnerIndividualRows(
+                    (int) $authorizedEvent->id,
+                    (string) $actor->tenant_id,
+                    (int) $actor->id,
+                );
+                $rows = $individual['entries'];
+                $own = $individual['own'];
+            } else {
+                $rows = $mode === CtfEventMode::Individual
+                    ? $this->administrativeIndividualRows((int) $authorizedEvent->id, (string) $actor->tenant_id)
+                    : $this->teamRows((int) $authorizedEvent->id, (string) $actor->tenant_id);
+                $own = null;
+            }
 
             return [
                 'event_id' => (int) $authorizedEvent->id,
                 'mode' => $mode->value,
                 'status' => (string) $authorizedEvent->status,
                 'entries' => $rows,
+                'own' => $own,
             ];
         });
     }
 
     /** @return list<array<string, int|string|null>> */
-    private function individualRows(int $eventId, string $tenantId): array
+    private function administrativeIndividualRows(int $eventId, string $tenantId): array
     {
         $rows = DB::select(<<<'SQL'
             WITH aggregated AS (
@@ -119,6 +132,109 @@ class CtfEventLeaderboardProjection
             'challenges_solved' => (int) $row->challenges_solved,
             'last_solved_at' => $row->last_solved_at === null ? null : (string) $row->last_solved_at,
         ], $rows);
+    }
+
+    /**
+     * @return array{
+     *     entries: list<array<string, int|string|null>>,
+     *     own: array<string, int|string|null>|null
+     * }
+     */
+    private function learnerIndividualRows(int $eventId, string $tenantId, int $actorId): array
+    {
+        $rows = DB::select(<<<'SQL'
+            WITH aggregated AS (
+                SELECT participant.id AS participant_id,
+                       participant.user_id,
+                       learner.name AS display_name,
+                       learner.avatar_path,
+                       COALESCE(sum(solve.awarded_points_snapshot), 0)::bigint AS total_points,
+                       count(solve.id)::bigint AS challenges_solved,
+                       max(solve.solved_at) AS last_solved_at,
+                       (
+                           learner.is_active IS TRUE
+                           AND learner.deleted_at IS NULL
+                           AND learner.show_on_leaderboard IS TRUE
+                           AND NOT EXISTS (
+                               SELECT 1
+                               FROM user_feature_access feature_access
+                               WHERE feature_access.tenant_id = learner.tenant_id
+                                 AND feature_access.user_id = learner.id
+                                 AND feature_access.feature_key = 'ctf'
+                                 AND feature_access.is_allowed IS FALSE
+                           )
+                       ) AS is_public
+                FROM ctf_event_participants participant
+                JOIN users learner
+                  ON learner.id = participant.user_id
+                 AND learner.tenant_id = participant.tenant_id
+                LEFT JOIN ctf_event_solves solve
+                  ON solve.event_id = participant.event_id
+                 AND solve.participant_id = participant.id
+                 AND solve.team_id IS NULL
+                WHERE participant.event_id = ?
+                  AND participant.tenant_id = ?::uuid
+                GROUP BY participant.id, participant.user_id, learner.name, learner.avatar_path,
+                         learner.is_active, learner.deleted_at, learner.show_on_leaderboard,
+                         learner.tenant_id, learner.id
+            ), public_ranked AS (
+                SELECT aggregated.*,
+                       row_number() OVER (
+                           ORDER BY total_points DESC,
+                                    challenges_solved DESC,
+                                    last_solved_at ASC NULLS LAST,
+                                    participant_id ASC
+                       )::bigint AS rank
+                FROM aggregated
+                WHERE is_public
+            ), own_ranked AS (
+                SELECT aggregated.*,
+                       row_number() OVER (
+                           ORDER BY total_points DESC,
+                                    challenges_solved DESC,
+                                    last_solved_at ASC NULLS LAST,
+                                    participant_id ASC
+                       )::bigint AS rank
+                FROM aggregated
+                WHERE is_public OR user_id = ?
+            )
+            SELECT 'entry'::text AS row_kind, public_ranked.*
+            FROM public_ranked
+            UNION ALL
+            SELECT 'own'::text AS row_kind, own_ranked.*
+            FROM own_ranked
+            WHERE user_id = ?
+            ORDER BY row_kind, rank
+            SQL, [$eventId, $tenantId, $actorId, $actorId]);
+
+        $entries = [];
+        $own = null;
+
+        foreach ($rows as $row) {
+            $entry = $this->mapIndividualRow($row);
+            if ($row->row_kind === 'own') {
+                $own = $entry;
+            } else {
+                $entries[] = $entry;
+            }
+        }
+
+        return ['entries' => $entries, 'own' => $own];
+    }
+
+    /** @return array<string, int|string|null> */
+    private function mapIndividualRow(object $row): array
+    {
+        return [
+            'rank' => (int) $row->rank,
+            'participant_id' => (int) $row->participant_id,
+            'user_id' => (int) $row->user_id,
+            'display_name' => (string) $row->display_name,
+            'avatar_path' => $row->avatar_path === null ? null : (string) $row->avatar_path,
+            'total_points' => (int) $row->total_points,
+            'challenges_solved' => (int) $row->challenges_solved,
+            'last_solved_at' => $row->last_solved_at === null ? null : (string) $row->last_solved_at,
+        ];
     }
 
     /** @return list<array<string, int|string|null>> */
