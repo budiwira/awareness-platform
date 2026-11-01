@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Platform\CtfAuthoringRequest;
 use App\Models\CtfChallenge;
 use App\Services\CtfAuthoringService;
+use App\Support\Ctf\CtfCategory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -52,7 +53,10 @@ class CtfChallengeController extends Controller
     {
         Gate::authorize('create', CtfChallenge::class);
 
-        return Inertia::render('Platform/Ctf/Editor', ['challenge' => null]);
+        return Inertia::render('Platform/Ctf/Editor', [
+            'challenge' => null,
+            'categories' => CtfCategory::options(),
+        ]);
     }
 
     public function store(CtfAuthoringRequest $request, CtfAuthoringService $authoring): RedirectResponse
@@ -101,6 +105,7 @@ class CtfChallengeController extends Controller
                 'published' => $published ? $this->versionPayload($published, $hints->get($published->id, collect()), $reviews->get($published->id)) : null,
                 'versions' => $versions->map(fn (object $version): array => $this->versionPayload($version, $hints->get($version->id, collect()), $reviews->get($version->id)))->values(),
             ],
+            'categories' => CtfCategory::options(),
         ]);
     }
 
@@ -152,6 +157,7 @@ class CtfChallengeController extends Controller
             'title' => $version->title,
             'description' => $version->description,
             'category' => $version->category,
+            'category_label' => CtfCategory::label($version->category),
             'difficulty' => $version->difficulty,
             'points' => (int) $version->points,
             'review_required' => (bool) $version->review_required,

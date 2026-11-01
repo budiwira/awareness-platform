@@ -234,7 +234,12 @@ test('challenge payload never contains flag', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('User/Ctf/Index')
-            ->has('challenges', 1, fn (Assert $c) => $c->missing('flag')->missing('flag_hash')->missing('hint')->etc())
+            ->has('categories', 8)
+            ->has('challenges', 1, fn (Assert $c) => $c
+                ->where('category', 'phishing')
+                ->where('category_key', 'security_investigation')
+                ->where('category_label', 'Security Investigation')
+                ->missing('flag')->missing('flag_hash')->missing('hint')->etc())
         );
 });
 

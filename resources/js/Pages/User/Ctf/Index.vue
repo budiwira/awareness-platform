@@ -1,10 +1,15 @@
 <script setup>
+import { computed, ref } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 
-defineProps({ challenges: Array });
+const props = defineProps({ challenges: Array, categories: Array });
+const categoryFilter = ref('all');
+const filteredChallenges = computed(() => categoryFilter.value === 'all'
+    ? props.challenges
+    : props.challenges.filter((challenge) => challenge.category_key === categoryFilter.value));
 const difficultyBadge = (difficulty) => ({ beginner: 'success', intermediate: 'warning', advanced: 'danger' }[difficulty] ?? 'neutral');
 </script>
 
@@ -24,14 +29,18 @@ const difficultyBadge = (difficulty) => ({ beginner: 'success', intermediate: 'w
                 </Link>
             </div>
         </div>
+        <div class="mb-5 flex flex-wrap gap-2" aria-label="Filter kategori challenge">
+            <button type="button" class="min-h-11 rounded-xl border px-4 py-2 text-sm font-medium transition duration-150 hover:bg-app focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :class="categoryFilter === 'all' ? 'chip-active shadow-sm' : 'b-line bg-surface t-ink'" @click="categoryFilter = 'all'">Semua kategori</button>
+            <button v-for="category in categories" :key="category.key" type="button" class="min-h-11 rounded-xl border px-4 py-2 text-sm font-medium transition duration-150 hover:bg-app focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px" :class="categoryFilter === category.key ? 'chip-active shadow-sm' : 'b-line bg-surface t-ink'" @click="categoryFilter = category.key">{{ category.label }}</button>
+        </div>
         <div class="fade-in grid grid-cols-1 gap-4 md:grid-cols-2">
-            <article v-for="challenge in challenges" :key="challenge.id" class="card flex flex-col p-5 sm:p-6">
+            <article v-for="challenge in filteredChallenges" :key="challenge.id" class="card flex flex-col p-5 sm:p-6">
                 <div class="mb-2 flex items-start justify-between gap-3">
                     <h2 class="font-display text-lg t-ink">{{ challenge.title }}</h2>
                     <BaseBadge :variant="difficultyBadge(challenge.difficulty)">{{ challenge.difficulty }}</BaseBadge>
                 </div>
                 <p class="mb-2 flex-1 text-sm t-muted">{{ challenge.description }}</p>
-                <p class="mb-4 text-xs t-muted">{{ challenge.category }} · {{ challenge.points }} poin</p>
+                <p class="mb-4 text-xs t-muted">{{ challenge.category_label }} · {{ challenge.points }} poin</p>
                 <div v-if="challenge.solved" class="flex items-center gap-2 text-sm font-medium" style="color: var(--status-completed-fg)">
                     <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 4 4L19 6" /></svg>
                     Selesai · +{{ challenge.solved_points }} poin
@@ -40,7 +49,7 @@ const difficultyBadge = (difficulty) => ({ beginner: 'success', intermediate: 'w
                     {{ challenge.solved ? 'Lihat ringkasan' : 'Buka challenge' }}
                 </Link>
             </article>
-            <div v-if="challenges.length === 0" class="card md:col-span-2"><EmptyState title="Belum ada challenge" message="Challenge aktif akan muncul di halaman ini." /></div>
+            <div v-if="filteredChallenges.length === 0" class="card md:col-span-2"><EmptyState :title="challenges.length === 0 ? 'Belum ada challenge' : 'Kategori belum tersedia'" :message="challenges.length === 0 ? 'Challenge aktif akan muncul di halaman ini.' : 'Pilih kategori lain untuk melihat challenge yang tersedia.'" /></div>
         </div>
     </AppLayout>
 </template>

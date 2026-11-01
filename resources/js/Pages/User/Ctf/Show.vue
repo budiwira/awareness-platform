@@ -43,7 +43,7 @@ const hintMessage = (hint) => {
             <Link :href="route('user.ctf.index')" class="inline-flex min-h-11 items-center text-sm font-semibold t-muted transition hover:t-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="outline-color: var(--brand)">← Kembali ke katalog</Link>
             <section class="card p-5 sm:p-7">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div><p class="mb-2 text-sm t-muted">{{ challenge.category }} · Versi {{ challenge.version_number }}</p><h1 id="ctf-title" class="font-display text-2xl t-ink sm:text-3xl">{{ challenge.title }}</h1></div>
+                    <div><p class="mb-2 text-sm t-muted">{{ challenge.category_label }} · Versi {{ challenge.version_number }}</p><h1 id="ctf-title" class="font-display text-2xl t-ink sm:text-3xl">{{ challenge.title }}</h1></div>
                     <BaseBadge :variant="difficultyBadge(challenge.difficulty)">{{ challenge.difficulty }}</BaseBadge>
                 </div>
                 <p class="mt-4 t-muted">{{ challenge.description }}</p>

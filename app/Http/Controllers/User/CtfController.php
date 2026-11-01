@@ -11,6 +11,7 @@ use App\Services\CtfLearningService;
 use App\Services\ExpiredTrialAccess;
 use App\Services\TenantEntitlement;
 use App\Services\UserAccessManager;
+use App\Support\Ctf\CtfCategory;
 use App\Support\Ctf\CtfGradingOutcome;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -68,13 +69,18 @@ class CtfController extends Controller
                 'title' => $c->title,
                 'description' => $c->description,
                 'category' => $c->category,
+                'category_key' => CtfCategory::canonicalKey($c->category),
+                'category_label' => CtfCategory::label($c->category),
                 'difficulty' => $c->difficulty,
                 'points' => $c->points,
                 'solved' => $solves->has($c->id),
                 'solved_points' => $solves->get($c->id)?->awarded_points_snapshot,
             ]);
 
-        return Inertia::render('User/Ctf/Index', ['challenges' => $challenges]);
+        return Inertia::render('User/Ctf/Index', [
+            'challenges' => $challenges,
+            'categories' => CtfCategory::options(),
+        ]);
     }
 
     public function show(Request $request, CtfChallenge $challenge, CtfLearningService $learning)
@@ -86,6 +92,7 @@ class CtfController extends Controller
         $projection = $learning->challengeProjection($request->user(), (int) $challenge->id);
         abort_if($projection['status'] === 'access_denied', 403, 'Akses CTF tidak tersedia.');
         abort_unless($projection['status'] === 'available', 404);
+        $projection['category_label'] = CtfCategory::label($projection['category']);
 
         $review = null;
         if ($projection['solved'] === true) {

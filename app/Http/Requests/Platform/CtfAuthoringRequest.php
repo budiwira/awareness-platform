@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Platform;
 
 use App\Models\User;
+use App\Support\Ctf\CtfCategory;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,7 +22,7 @@ class CtfAuthoringRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
-            'category' => ['required', Rule::in(['general', 'phishing', 'password', 'social_engineering', 'web'])],
+            'category' => ['required', Rule::in(CtfCategory::keys())],
             'difficulty' => ['required', Rule::in(['beginner', 'intermediate', 'advanced'])],
             'points' => ['required', 'integer', 'min:10', 'max:1000'],
             'flag' => ['nullable', 'string', 'min:4', 'max:255'],

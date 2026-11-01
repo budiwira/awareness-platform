@@ -3,6 +3,7 @@
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CtfAuthoringService;
+use App\Support\Ctf\CtfCategory;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -74,7 +75,7 @@ function ctfContent(array $overrides = []): array
     return [...[
         'title' => 'Jejak Phishing',
         'description' => 'Temukan indikator phishing pada artefak yang diberikan.',
-        'category' => 'phishing',
+        'category' => 'security_investigation',
         'difficulty' => 'beginner',
         'points' => 100,
         'hints' => [],
@@ -110,6 +111,29 @@ test('platform admin creates stable challenge and authored draft v1 with canonic
         ->and($verifier->verification_key_version)->toBe(1)
         ->and($verifier->requires_rekey)->toBeFalse()
         ->and($owner->table('audit_logs')->where('properties', 'like', "%{$rawFlag}%")->exists())->toBeFalse();
+});
+
+test('platform authoring accepts only canonical categories while legacy labels remain readable', function () {
+    $admin = committedCtfUser('super_admin');
+
+    $this->actingAs($admin)
+        ->post(route('platform.ctf.store'), ctfContent(['category' => 'phishing', 'flag' => 'FLAG{legacy-category}']))
+        ->assertSessionHasErrors('category');
+
+    expect(CtfCategory::keys())->toBe([
+        'web_security', 'log_analysis', 'forensics', 'network_security',
+        'code_analysis', 'basic_cryptography', 'osint', 'security_investigation',
+    ])->and(CtfCategory::canonicalKey('web'))->toBe('web_security')
+        ->and(CtfCategory::canonicalKey('phishing'))->toBe('security_investigation')
+        ->and(CtfCategory::label('password'))->toBe('Security Investigation');
+
+    $this->actingAs($admin)
+        ->get(route('platform.ctf.create'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Platform/Ctf/Editor')
+            ->has('categories', 8)
+            ->where('categories.0.key', 'web_security')
+            ->where('categories.0.label', 'Web Security'));
 });
 
 test('existing draft stays grandfathered while new challenge draft requires review', function () {

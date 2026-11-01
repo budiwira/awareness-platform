@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CtfChallenge;
 use App\Models\CtfChallengeVersion;
 use App\Models\User;
+use App\Support\Ctf\CtfCategory;
 use App\Support\Ctf\CtfFlagNormalizer;
 use App\Support\RichContentSanitizer;
 use Closure;
@@ -16,8 +17,6 @@ use RuntimeException;
 
 class CtfAuthoringService
 {
-    private const CATEGORIES = ['general', 'phishing', 'password', 'social_engineering', 'web'];
-
     private const DIFFICULTIES = ['beginner', 'intermediate', 'advanced'];
 
     /** @param array<string, mixed> $data */
@@ -262,7 +261,7 @@ class CtfAuthoringService
         if (trim((string) $version->title) === '') {
             $issues['title'] = 'Judul wajib diisi sebelum terbit.';
         }
-        if (! in_array($version->category, self::CATEGORIES, true)) {
+        if (! in_array($version->category, CtfCategory::keys(), true)) {
             $issues['category'] = 'Kategori tidak valid.';
         }
         if (! in_array($version->difficulty, self::DIFFICULTIES, true)) {
