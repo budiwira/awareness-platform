@@ -261,7 +261,7 @@ class CtfAuthoringService
         if (trim((string) $version->title) === '') {
             $issues['title'] = 'Judul wajib diisi sebelum terbit.';
         }
-        if (! in_array($version->category, CtfCategory::keys(), true)) {
+        if (! CtfCategory::isCompatiblePersistedValue((string) $version->category)) {
             $issues['category'] = 'Kategori tidak valid.';
         }
         if (! in_array($version->difficulty, self::DIFFICULTIES, true)) {

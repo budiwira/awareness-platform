@@ -125,7 +125,9 @@ test('platform authoring accepts only canonical categories while legacy labels r
         'code_analysis', 'basic_cryptography', 'osint', 'security_investigation',
     ])->and(CtfCategory::canonicalKey('web'))->toBe('web_security')
         ->and(CtfCategory::canonicalKey('phishing'))->toBe('security_investigation')
-        ->and(CtfCategory::label('password'))->toBe('Security Investigation');
+        ->and(CtfCategory::label('password'))->toBe('Security Investigation')
+        ->and(CtfCategory::isCompatiblePersistedValue('general'))->toBeTrue()
+        ->and(CtfCategory::isCompatiblePersistedValue('arbitrary_category'))->toBeFalse();
 
     $this->actingAs($admin)
         ->get(route('platform.ctf.create'))

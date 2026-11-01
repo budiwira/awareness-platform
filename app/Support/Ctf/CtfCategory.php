@@ -50,6 +50,12 @@ final class CtfCategory
             : (self::LEGACY_TO_CANONICAL[$category] ?? $category);
     }
 
+    public static function isCompatiblePersistedValue(string $category): bool
+    {
+        return array_key_exists($category, self::CANONICAL)
+            || array_key_exists($category, self::LEGACY_TO_CANONICAL);
+    }
+
     public static function label(string $category): string
     {
         $canonical = self::canonicalKey($category);
