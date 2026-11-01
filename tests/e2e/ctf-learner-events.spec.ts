@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, rmSync } from 'fs';
 
 let fixture: Record<string, string | number>;
 const evidenceDir = 'report_artifacts/ctf-flagship-3h-a';
+const captureEnabled = process.env.CTF_CAPTURE_EVIDENCE !== '0';
 const e2eEnv = {
   ...process.env,
   APP_ENV: 'e2e',
@@ -23,6 +24,8 @@ async function login(page: Page, email: string) {
 }
 
 async function captureEvidence(page: Page, filename: string) {
+  if (!captureEnabled) return;
+
   const path = `${evidenceDir}/${filename}`;
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
   await page.locator('#nprogress').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => undefined);
@@ -54,12 +57,13 @@ test.beforeEach(async ({}, testInfo) => {
   test.skip(testInfo.project.name !== 'authenticated', 'Journey learner Event dijalankan sekali dengan matriks viewport eksplisit.');
   execFileSync('php', ['artisan', 'ctf:e2e-fixture'], { env: e2eEnv, stdio: 'pipe' });
   fixture = JSON.parse(readFileSync('tests/e2e/.fixtures/ctf.json', 'utf-8'));
-  mkdirSync(evidenceDir, { recursive: true });
+  if (captureEnabled) mkdirSync(evidenceDir, { recursive: true });
 });
 
 test('learner Event journey covers lifecycle, authoritative grading, Team sharing, exact review, responsive and accessibility proof', async ({ page }) => {
   test.setTimeout(180_000);
   const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
   const serverErrors: string[] = [];
   page.on('console', message => {
     if (message.type() === 'error') consoleErrors.push(message.text());
@@ -67,6 +71,7 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
   page.on('response', response => {
     if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`);
   });
+  page.on('pageerror', error => pageErrors.push(error.message));
 
   await login(page, String(fixture.learnerEmail));
   await page.goto('/me/ctf/events');
@@ -148,5 +153,6 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
   await expect(page.getByRole('textbox', { name: 'Flag' })).toHaveCount(0);
 
   expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
   expect(serverErrors).toEqual([]);
 });
