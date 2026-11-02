@@ -10,6 +10,9 @@ use App\Models\User;
 use App\Services\TenantEntitlement;
 use Database\Seeders\FlagshipDemoSeeder;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\FlagshipDemoTestCase;
+
+uses(FlagshipDemoTestCase::class);
 
 test('flagship demo provisions the exact isolated three pillar starting contract', function () {
     DB::setDefaultConnection('pgsql_owner');
