@@ -28,7 +28,10 @@ test('active TTX product copy explains publication and canonical entity boundari
     $platformIndex = file_get_contents(resource_path('js/Pages/Platform/Ttx/Scenarios/Index.vue'));
     $platformEditor = file_get_contents(resource_path('js/Pages/Platform/Ttx/Scenarios/Editor.vue'));
     $playbook = file_get_contents(resource_path('js/Pages/Tenant/Ttx/PlaybookShow.vue'));
+    $playbookIndex = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Index.vue'));
+    $exerciseIndex = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Exercises/Index.vue'));
     $exercise = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Exercises/Show.vue'));
+    $legacyEvaluation = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Exercises/Evaluate.vue'));
     $sessions = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Sessions/Index.vue'));
 
     expect($platformIndex)->toContain('Katalog Skenario Tenant Admin')
@@ -36,7 +39,14 @@ test('active TTX product copy explains publication and canonical entity boundari
         ->and($platformEditor)->toContain('dapat digunakan untuk membuat Exercise organisasi')
         ->and($playbook)->toContain('Session yang sudah ada tetap menggunakan snapshotnya')
         ->not->toContain('Session existing')
+        ->and($playbookIndex)->toContain('Runbook lama tersedia hanya untuk membaca bukti historis.')
+        ->not->toContain('Tambah Runbook legacy')
+        ->and($exerciseIndex)->toContain('Exercise adalah konteks persiapan organisasi yang dibuat dari skenario terbit.')
+        ->toContain('Pilih dari Katalog Skenario')
+        ->not->toContain('Buat Exercise Kustom')
         ->and($exercise)->toContain('Pilih Learner')
+        ->and($legacyEvaluation)->toContain('Evaluasi historis hanya-baca')
+        ->toContain('Skor dan AAR lama dipertahankan.')
         ->and($sessions)->toContain('Buat Session')
         ->not->toContain('Buat session');
 });

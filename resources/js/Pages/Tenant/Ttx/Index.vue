@@ -8,12 +8,10 @@ import TabletopNav from '@/Components/TabletopNav.vue';
 const props = defineProps({ playbooks: { type: Array, default: () => [] }, runbooks: { type: Array, default: () => [] } });
 
 const showPlaybookForm = ref(false);
-const showRunbookForm = ref(false);
 const activePlaybooks = computed(() => props.playbooks.filter((playbook) => playbook.is_active));
 const inactivePlaybooks = computed(() => props.playbooks.filter((playbook) => !playbook.is_active));
 const requestId = () => crypto.randomUUID();
 const playbookForm = useForm({ request_id: requestId(), title: '', description: '', content: '' });
-const runbookForm = useForm({ title: '', description: '', steps: '' });
 
 const submitPlaybook = () => {
     if (playbookForm.processing) return;
@@ -28,17 +26,6 @@ const submitPlaybook = () => {
     });
 };
 
-const submitRunbook = () => {
-    if (runbookForm.processing) return;
-
-    runbookForm.post(route('tenant.ttx.runbooks.store'), {
-        preserveScroll: true,
-        onSuccess: () => {
-            runbookForm.reset();
-            showRunbookForm.value = false;
-        },
-    });
-};
 </script>
 
 <template>
@@ -112,33 +99,19 @@ const submitRunbook = () => {
                 </div>
             </section>
 
-            <section class="card p-6" aria-labelledby="legacy-runbook-heading">
-                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-wide t-muted">Kompatibilitas Runbook lama</p>
-                        <h2 id="legacy-runbook-heading" class="font-display mt-1 text-lg font-semibold t-ink">Arsip Runbook legacy</h2>
-                        <p class="mt-1 text-sm t-muted">Runbook lama tetap dapat dibuka untuk kebutuhan kompatibilitas. Playbook adalah jalur utama dan prasyarat Session baru.</p>
-                    </div>
-                    <button type="button" class="btn btn-secondary min-h-[44px]" :aria-expanded="showRunbookForm" aria-controls="create-runbook-form" @click="showRunbookForm = !showRunbookForm">{{ showRunbookForm ? 'Tutup Form' : 'Tambah Runbook legacy' }}</button>
+            <section v-if="runbooks.length" class="card p-6" aria-labelledby="legacy-runbook-heading">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide t-muted">Riwayat kompatibilitas</p>
+                    <h2 id="legacy-runbook-heading" class="font-display mt-1 text-lg font-semibold t-ink">Arsip Runbook legacy</h2>
+                    <p class="mt-1 text-sm t-muted">Runbook lama tersedia hanya untuk membaca bukti historis. Playbook adalah jalur utama dan prasyarat Session baru.</p>
                 </div>
 
-                <form v-if="showRunbookForm" id="create-runbook-form" class="mt-5 space-y-3 border-t b-line pt-5" :aria-busy="runbookForm.processing" @submit.prevent="submitRunbook">
-                    <label for="runbook-title" class="text-sm font-medium t-ink">Judul Runbook legacy</label>
-                    <input id="runbook-title" v-model="runbookForm.title" type="text" required maxlength="255" class="input min-h-[44px] w-full" :disabled="runbookForm.processing" />
-                    <label for="runbook-description" class="text-sm font-medium t-ink">Deskripsi Runbook</label>
-                    <textarea id="runbook-description" v-model="runbookForm.description" rows="2" class="input w-full" :disabled="runbookForm.processing"></textarea>
-                    <label for="runbook-steps" class="text-sm font-medium t-ink">Langkah Runbook</label>
-                    <textarea id="runbook-steps" v-model="runbookForm.steps" rows="4" class="input w-full font-mono" :disabled="runbookForm.processing"></textarea>
-                    <button class="btn btn-secondary min-h-[44px]" :disabled="runbookForm.processing">{{ runbookForm.processing ? 'Menyimpan...' : 'Simpan Runbook legacy' }}</button>
-                </form>
-
-                <div v-if="runbooks.length" class="mt-5 grid gap-3 md:grid-cols-2">
+                <div class="mt-5 grid gap-3 md:grid-cols-2">
                     <Link v-for="runbook in runbooks" :key="runbook.id" :href="route('tenant.ttx.runbooks.show', runbook.id)" class="rounded-xl border b-line p-4 transition duration-150 hover:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:translate-y-px">
                         <h3 class="font-medium t-ink">{{ runbook.title }}</h3>
                         <p class="mt-1 text-sm t-muted">{{ runbook.description || 'Tidak ada deskripsi.' }}</p>
                     </Link>
                 </div>
-                <p v-else class="mt-5 text-sm t-muted">Tidak ada arsip Runbook legacy.</p>
             </section>
         </main>
     </AppLayout>
