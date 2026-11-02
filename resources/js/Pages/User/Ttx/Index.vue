@@ -1,6 +1,8 @@
 <script setup>
-import { Head, Link } from "@inertiajs/vue3";
+import { ref } from "vue";
+import { Head, Link, router } from "@inertiajs/vue3";
 import AppLayout from "@/Layouts/AppLayout.vue";
+import BaseAlert from "@/Components/BaseAlert.vue";
 import BaseBadge from "@/Components/BaseBadge.vue";
 import EmptyState from "@/Components/EmptyState.vue";
 
@@ -9,6 +11,9 @@ defineProps({
     ttx_available: { type: Boolean, default: true },
     access_message: { type: String, default: null },
 });
+
+const loading = ref(false);
+const loadError = ref("");
 
 const statusConfig = {
     draft: { label: "Draft", variant: "draft" },
@@ -23,6 +28,15 @@ const statusConfig = {
 const formatDate = (value) => value
     ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value))
     : "Belum dijadwalkan";
+
+function refresh() {
+    router.reload({
+        only: ["sessions", "ttx_available", "access_message"],
+        onStart: () => { loading.value = true; loadError.value = ""; },
+        onFinish: () => { loading.value = false; },
+        onError: () => { loadError.value = "Daftar Session tidak dapat dimuat. Coba lagi."; },
+    });
+}
 </script>
 
 <template>
@@ -31,14 +45,14 @@ const formatDate = (value) => value
     <AppLayout title="Session Tabletop Saya">
         <div class="tabletop-page fade-in">
             <header class="tabletop-hero">
-                <p class="tabletop-eyebrow">Tabletop Exercise</p>
-                <h1 class="font-display text-2xl font-bold t-ink sm:text-3xl">
-                    Session Tabletop Saya
-                </h1>
-                <p class="tabletop-description">
-                    Buka Session yang ditugaskan kepada Anda atau tinjau hasil
-                    dan timeline yang telah dirilis.
-                </p>
+                <div>
+                    <p class="tabletop-eyebrow">Tabletop Exercise</p>
+                    <h1 class="font-display text-2xl font-bold t-ink sm:text-3xl">Session Tabletop Saya</h1>
+                    <p class="tabletop-description">Buka Session yang ditugaskan kepada Anda atau tinjau hasil dan timeline yang telah dirilis.</p>
+                </div>
+                <button type="button" class="btn btn-secondary min-h-[44px] shrink-0" :disabled="loading" @click="refresh">
+                    {{ loading ? "Memuat..." : "Muat ulang" }}
+                </button>
             </header>
 
             <section v-if="!ttx_available" class="access-notice" role="status">
@@ -46,7 +60,16 @@ const formatDate = (value) => value
                 <p>{{ access_message }}</p>
             </section>
 
-            <div v-if="sessions.length" class="session-list" role="list">
+            <BaseAlert v-if="loadError" variant="danger" title="Gagal Memuat">
+                <p>{{ loadError }}</p>
+                <button type="button" class="btn btn-secondary mt-3 min-h-[44px]" :disabled="loading" @click="refresh">Coba Lagi</button>
+            </BaseAlert>
+
+            <div v-if="loading" class="session-list" role="status" aria-live="polite" aria-label="Memuat daftar Session Tabletop">
+                <div v-for="n in 3" :key="n" class="session-card skeleton h-32" />
+            </div>
+
+            <div v-else-if="sessions.length" class="session-list" role="list">
                 <article
                     v-for="session in sessions"
                     :key="session.id"

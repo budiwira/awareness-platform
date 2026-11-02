@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import BaseAlert from '@/Components/BaseAlert.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import TabletopNav from '@/Components/TabletopNav.vue';
@@ -15,6 +16,11 @@ const props = defineProps({
 });
 
 const showCreate = ref(false);
+const loading = ref(false);
+const loadError = ref('');
+const search = ref('');
+const statusFilter = ref('');
+const facilitatorFilter = ref('');
 const form = useForm({ exercise_id: '', playbook_id: '', title: '', scheduled_at: '' });
 const isEmpty = computed(() => props.sessions.length === 0);
 const hasExercises = computed(() => props.scenarios.length > 0);
@@ -29,12 +35,35 @@ const statuses = {
     completed: { label: 'Selesai', variant: 'completed' },
     cancelled: { label: 'Dibatalkan', variant: 'danger' },
 };
+const facilitators = computed(() => [...new Set(props.sessions.map((session) => session.facilitator_name).filter(Boolean))]
+    .sort((left, right) => left.localeCompare(right, 'id')));
+const hasFilters = computed(() => search.value.trim() !== '' || statusFilter.value !== '' || facilitatorFilter.value !== '');
+const filteredSessions = computed(() => {
+    const query = search.value.trim().toLocaleLowerCase('id');
+    return props.sessions.filter((session) => {
+        const matchesSearch = query === '' || [session.title, session.scenario].some((value) => String(value ?? '').toLocaleLowerCase('id').includes(query));
+        return matchesSearch
+            && (statusFilter.value === '' || session.status === statusFilter.value)
+            && (facilitatorFilter.value === '' || session.facilitator_name === facilitatorFilter.value);
+    });
+});
 
 const formatDate = (value) => value
     ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
     : 'Belum dijadwalkan';
 
 const createSession = () => form.post(route('tenant.ttx.sessions.store', form.exercise_id));
+const clearFilters = () => {
+    search.value = '';
+    statusFilter.value = '';
+    facilitatorFilter.value = '';
+};
+const refresh = () => router.reload({
+    only: ['sessions', 'scenarios', 'playbooks', 'ttx_available', 'access_message'],
+    onStart: () => { loading.value = true; loadError.value = ''; },
+    onFinish: () => { loading.value = false; },
+    onError: () => { loadError.value = 'Daftar Session tidak dapat dimuat. Coba lagi.'; },
+});
 watch(() => form.exercise_id, (exerciseId) => {
     const scenario = props.scenarios.find((item) => String(item.id) === String(exerciseId));
     form.playbook_id = scenario?.recommended_playbook_id ?? '';
@@ -52,13 +81,21 @@ watch(() => form.exercise_id, (exerciseId) => {
                     <h1 class="font-display mt-2 text-2xl font-bold t-ink sm:text-3xl">Sessions</h1>
                     <p class="mt-2 max-w-2xl text-sm t-muted">Buat Session, siapkan tim dan peserta, lalu fasilitasi Exercise hingga hasil akhir.</p>
                 </div>
-                <button v-if="ttx_available" class="btn btn-primary min-h-[44px]" type="button" :aria-expanded="showCreate" aria-controls="create-session-form" @click="showCreate = !showCreate">{{ showCreate ? 'Tutup Form' : 'Buat Session' }}</button>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-secondary min-h-[44px]" :disabled="loading" @click="refresh">{{ loading ? 'Memuat...' : 'Muat ulang' }}</button>
+                    <button v-if="ttx_available" class="btn btn-primary min-h-[44px]" type="button" :aria-expanded="showCreate" aria-controls="create-session-form" @click="showCreate = !showCreate">{{ showCreate ? 'Tutup Form' : 'Buat Session' }}</button>
+                </div>
             </header>
 
             <section v-if="!ttx_available" class="access-notice card p-5" role="status">
                 <h2 class="font-display text-lg font-semibold t-ink">Akses Tabletop dijeda</h2>
                 <p class="mt-2 text-sm leading-6 t-muted">{{ access_message }}</p>
             </section>
+
+            <BaseAlert v-if="loadError" variant="danger" title="Gagal Memuat">
+                <p>{{ loadError }}</p>
+                <button type="button" class="btn btn-secondary mt-3 min-h-[44px]" :disabled="loading" @click="refresh">Coba Lagi</button>
+            </BaseAlert>
 
             <form v-if="showCreate" id="create-session-form" class="create-session card grid gap-5 p-6 sm:grid-cols-2 sm:p-8" :aria-busy="form.processing" @submit.prevent="createSession">
                 <div class="sm:col-span-2"><p class="runtime-eyebrow">Session baru</p><h2 class="font-display mt-1 text-lg font-bold t-ink">Siapkan ruang latihan</h2><p class="mt-1 text-sm t-muted">Anda otomatis menjadi fasilitator dan menyelesaikan roster sebelum Session dimulai.</p></div>
@@ -107,27 +144,43 @@ watch(() => form.exercise_id, (exerciseId) => {
                 </template>
             </form>
 
-            <div v-if="isEmpty" class="card"><EmptyState title="Belum ada Session" message="Mulai dari Katalog Skenario, buat Exercise organisasi, pastikan Playbook aktif tersedia, lalu buat Session.">
+            <div v-if="loading" class="session-grid grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="status" aria-live="polite" aria-label="Memuat daftar Session">
+                <div v-for="n in 3" :key="n" class="card skeleton h-64" />
+            </div>
+            <div v-else-if="isEmpty" class="card"><EmptyState title="Belum ada Session" message="Mulai dari Katalog Skenario, buat Exercise organisasi, pastikan Playbook aktif tersedia, lalu buat Session.">
                 <template v-if="ttx_available" #action>
                     <Link :href="route('tenant.ttx.scenarios.index')" class="btn btn-secondary min-h-[44px]">Katalog Skenario</Link>
                     <button type="button" class="btn btn-primary min-h-[44px]" @click="showCreate = true">Buat Session</button>
                 </template>
             </EmptyState></div>
-            <div v-else class="session-grid grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="list">
-                <article v-for="session in sessions" :key="session.id" class="runtime-session-card card flex flex-col gap-4 p-5" :data-status="session.status" role="listitem">
+            <template v-else>
+                <section class="session-filters card grid gap-4 p-5 md:grid-cols-3" aria-labelledby="session-filter-heading">
+                    <div class="md:col-span-3 flex flex-wrap items-center justify-between gap-3">
+                        <div><h2 id="session-filter-heading" class="font-display font-semibold t-ink">Temukan Session</h2><p class="mt-1 text-sm t-muted">Filter lokal tidak mengubah data atau status Session.</p></div>
+                        <button v-if="hasFilters" type="button" class="btn btn-secondary min-h-[44px]" @click="clearFilters">Hapus filter</button>
+                    </div>
+                    <label class="text-sm font-medium t-ink">Cari Session atau Exercise<input v-model="search" type="search" class="input mt-2 min-h-[44px]" placeholder="Ketik judul..." /></label>
+                    <label class="text-sm font-medium t-ink">Status<select v-model="statusFilter" class="input mt-2 min-h-[44px]"><option value="">Semua status</option><option v-for="(config, value) in statuses" :key="value" :value="value">{{ config.label }}</option></select></label>
+                    <label class="text-sm font-medium t-ink">Fasilitator<select v-model="facilitatorFilter" class="input mt-2 min-h-[44px]"><option value="">Semua fasilitator</option><option v-for="facilitator in facilitators" :key="facilitator" :value="facilitator">{{ facilitator }}</option></select></label>
+                </section>
+                <div v-if="filteredSessions.length" class="session-grid grid gap-4 md:grid-cols-2 xl:grid-cols-3" role="list">
+                <article v-for="session in filteredSessions" :key="session.id" class="runtime-session-card card flex flex-col gap-4 p-5" :data-status="session.status" role="listitem">
                     <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0"><h2 class="font-display font-semibold t-ink">{{ session.title }}</h2><p class="mt-1 text-sm t-muted">{{ session.scenario }}</p></div>
                         <BaseBadge :variant="statuses[session.status]?.variant ?? 'neutral'"><span class="sr-only">Status Session: </span>{{ statuses[session.status]?.label ?? session.status }}</BaseBadge>
                     </div>
                     <dl class="session-facts space-y-2 text-sm">
-                        <div class="flex justify-between gap-4"><dt class="t-muted">Jadwal</dt><dd class="text-right t-ink">{{ formatDate(session.scheduled_at) }}</dd></div>
+                        <div class="flex justify-between gap-4"><dt class="t-muted">Fasilitator</dt><dd class="text-right t-ink">{{ session.facilitator_name ?? 'Tidak tersedia' }}</dd></div>
+                        <div class="flex justify-between gap-4"><dt class="t-muted">Jadwal informatif</dt><dd class="text-right t-ink">{{ formatDate(session.scheduled_at) }}</dd></div>
                         <div class="flex justify-between gap-4"><dt class="t-muted">Tim</dt><dd class="tabular-nums text-right t-ink">{{ session.team_count }}</dd></div>
                         <div class="flex justify-between gap-4"><dt class="t-muted">Peserta</dt><dd class="tabular-nums text-right t-ink">{{ session.participant_count }}</dd></div>
                     </dl>
                     <Link v-if="session.access_available" :href="session.action_url" class="btn mt-auto min-h-[44px] w-full" :class="['ready', 'in_progress', 'paused', 'debrief'].includes(session.status) ? 'btn-primary' : 'btn-secondary'">{{ session.action_label }}</Link>
                     <Link v-else :href="session.action_url" class="btn btn-secondary mt-auto min-h-[44px] w-full" aria-label="Lihat status akses Tabletop">Lihat status akses</Link>
                 </article>
-            </div>
+                </div>
+                <div v-else class="card"><EmptyState title="Tidak ada Session yang cocok" message="Ubah atau hapus filter untuk melihat Session lain."><template #action><button type="button" class="btn btn-secondary min-h-[44px]" @click="clearFilters">Hapus filter</button></template></EmptyState></div>
+            </template>
         </div>
     </AppLayout>
 </template>

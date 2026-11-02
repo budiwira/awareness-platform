@@ -261,7 +261,7 @@ test('sessions index CTA routes are Inertia pages and never the runtime JSON end
     $expected = [
         'draft' => ['Siapkan Session', 'tenant.ttx.sessions.prepare'],
         'ready' => ['Buka Facilitator Console', 'tenant.ttx.sessions.console'],
-        'in_progress' => ['Lanjutkan Exercise', 'tenant.ttx.sessions.console'],
+        'in_progress' => ['Lanjutkan Session', 'tenant.ttx.sessions.console'],
         'debrief' => ['Buka Debrief', 'tenant.ttx.sessions.debrief'],
         'completed' => ['Lihat Hasil', 'tenant.ttx.sessions.result'],
     ];

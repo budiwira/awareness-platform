@@ -101,7 +101,7 @@ test('legacy learner facilitator assignment does not grant facilitator console a
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->has('sessions', 1)
-            ->where('sessions.0.action_label', 'Buka Briefing')
+            ->where('sessions.0.action_label', 'Lihat Sesi & Bersiap')
             ->where('sessions.0.action_url', route('tenant.ttx.sessions.workspace', $session)));
 
     expect($response->getContent())
@@ -125,7 +125,7 @@ test('learner cannot enumerate another users assignments or sensitive runtime da
         ->assertInertia(fn (Assert $page) => $page
             ->has('sessions', 1)
             ->where('sessions.0.title', 'Sesi Pengguna Aktif')
-            ->where('sessions.0.action_label', 'Session Menunggu Debrief')
+            ->where('sessions.0.action_label', 'Lihat Status Debrief')
             ->missing('sessions.0.tenant_id')
             ->missing('sessions.0.injects')
             ->missing('sessions.0.responses')

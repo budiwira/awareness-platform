@@ -350,7 +350,7 @@ class TtxSessionService
                     'action_label' => match ($status) {
                         'draft' => 'Siapkan Session',
                         'ready' => 'Buka Facilitator Console',
-                        'in_progress' => 'Lanjutkan Exercise',
+                        'in_progress' => 'Lanjutkan Session',
                         'paused' => 'Lanjutkan Session',
                         'debrief' => 'Buka Debrief',
                         'completed' => 'Lihat Hasil',

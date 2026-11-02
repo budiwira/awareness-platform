@@ -75,12 +75,12 @@ class TtxSessionController extends Controller
     private function participantActionLabel(string $status): string
     {
         return match ($status) {
-            'ready' => 'Buka Briefing',
+            'ready' => 'Lihat Sesi & Bersiap',
             'in_progress' => 'Lanjutkan Session',
-            'paused' => 'Lihat Session Dijeda',
-            'debrief' => 'Session Menunggu Debrief',
+            'paused' => 'Lihat Status Session',
+            'debrief' => 'Lihat Status Debrief',
             'completed' => 'Lihat Hasil',
-            'cancelled' => 'Lihat Riwayat Dihentikan',
+            'cancelled' => 'Lihat Status Dihentikan',
             default => 'Menunggu',
         };
     }
