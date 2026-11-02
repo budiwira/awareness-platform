@@ -245,7 +245,7 @@ const startQuiz = async () => {
         currentQuestion.value = 0;
         syncQuizTimer();
     } catch (error) {
-        quizError.value = error.response?.data?.message ?? 'Attempt Quiz tidak dapat dimulai.';
+        quizError.value = error.response?.data?.message ?? 'Percobaan Quiz tidak dapat dimulai.';
     } finally {
         quizBusy.value = false;
     }
@@ -693,20 +693,20 @@ onBeforeUnmount(() => {
                         <div class="grid gap-3 text-sm sm:grid-cols-3">
                             <div class="quiz-stat"><span class="t-ink">{{ quiz.purpose === 'pretest' ? 'Fungsi' : 'Nilai lulus' }}</span><strong class="tabular-nums t-ink">{{ quiz.purpose === 'pretest' ? 'Baseline' : quiz.passing_score }}</strong></div>
                             <div class="quiz-stat"><span class="t-ink">Pertanyaan</span><strong class="tabular-nums t-ink">{{ quiz.question_count }}</strong></div>
-                            <div class="quiz-stat"><span class="t-ink">{{ quiz.purpose === 'pretest' ? 'Baseline tersisa' : 'Attempt tersisa' }}</span><strong class="tabular-nums t-ink">{{ quizResult?.attempts_remaining ?? quiz.attempts_remaining }} / {{ quizResult?.attempt_limit ?? quiz.attempt_limit }}</strong></div>
+                            <div class="quiz-stat"><span class="t-ink">{{ quiz.purpose === 'pretest' ? 'Baseline tersisa' : 'Percobaan tersisa' }}</span><strong class="tabular-nums t-ink">{{ quizResult?.attempts_remaining ?? quiz.attempts_remaining }} / {{ quizResult?.attempt_limit ?? quiz.attempt_limit }}</strong></div>
                         </div>
 
                         <section v-if="isAwarenessAssessment" class="assessment-summary" aria-label="Ringkasan assessment awareness">
                             <div><span>Pretest</span><strong>{{ formatAssessmentScore(assessment.baseline_pretest_score) }}</strong></div>
                             <div><span>Best Posttest</span><strong>{{ formatAssessmentScore(assessment.best_posttest_score) }}</strong></div>
                             <div><span>Learning Gain</span><strong :class="assessment.learning_gain < 0 ? 'assessment-negative' : ''">{{ formatLearningGain(assessment.learning_gain) }}</strong></div>
-                            <div><span>Posttest Attempts</span><strong>{{ assessment.posttest_attempts_used ?? 0 }} / 3</strong></div>
+                            <div><span>Percobaan Posttest</span><strong>{{ assessment.posttest_attempts_used ?? 0 }} / 3</strong></div>
                         </section>
 
                         <div v-if="quizError" class="rounded-xl border p-4 text-sm" style="border-color: var(--danger); color: var(--danger)" role="alert">{{ quizError }}</div>
                         <div v-if="quiz.status === 'needs_attention' && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--warn); background: var(--warn-bg)" role="status" data-testid="quiz-recovery-exhausted">
                             <h3 class="font-display font-semibold t-ink">Assessment memerlukan perhatian</h3>
-                            <p class="mt-2 text-sm leading-6 t-muted">{{ previewMode ? 'Batas attempt sementara telah habis. Reset Preview untuk mengulang simulasi tanpa membuat grant.' : 'Anda telah menggunakan attempt yang tersedia untuk assessment ini. Progres Anda telah tersimpan.' }}</p>
+                            <p class="mt-2 text-sm leading-6 t-muted">{{ previewMode ? 'Batas percobaan sementara telah habis. Reset Preview untuk mengulang simulasi tanpa membuat grant.' : 'Anda telah menggunakan percobaan yang tersedia untuk assessment ini. Progres Anda telah tersimpan.' }}</p>
                         </div>
 
                         <div v-else-if="quiz.status === 'cooldown' && !quizResult" class="rounded-2xl border p-5" style="border-color: var(--warn); background: var(--warn-bg)" role="status" data-testid="posttest-cooldown">
@@ -748,7 +748,7 @@ onBeforeUnmount(() => {
                             <p v-if="quizResult.cooldown_until" class="mt-2 text-sm font-semibold t-ink">Percobaan berikutnya tersedia {{ formatAssessmentTime(quizResult.cooldown_until) }}.</p>
                             <div class="mt-5 flex flex-wrap gap-3">
                                 <button v-if="quizResult.passed && quiz.purpose !== 'pretest'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban' }}</button>
-                                <button v-else-if="quiz.purpose !== 'pretest' && quizResult.attempts_remaining > 0 && !quizResult.cooldown_until" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan attempt…' : 'Coba lagi' }}</button>
+                                <button v-else-if="quiz.purpose !== 'pretest' && quizResult.attempts_remaining > 0 && !quizResult.cooldown_until" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">{{ quizBusy ? 'Menyiapkan percobaan…' : 'Coba lagi' }}</button>
                             </div>
                         </div>
 
@@ -763,7 +763,7 @@ onBeforeUnmount(() => {
 
                         <div v-else class="flex flex-wrap gap-3">
                             <button v-if="!['passed', 'baseline_established', 'needs_attention', 'cooldown'].includes(quiz.status) && quiz.attempts_remaining > 0" type="button" class="btn btn-primary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="startQuiz">
-                                {{ quizBusy ? 'Menyiapkan attempt…' : quiz.active_attempt_id ? 'Lanjutkan assessment' : attemptRestored ? 'Lanjutkan assessment' : 'Mulai Quiz' }}
+                                {{ quizBusy ? 'Menyiapkan percobaan…' : quiz.active_attempt_id ? 'Lanjutkan assessment' : attemptRestored ? 'Lanjutkan assessment' : 'Mulai Quiz' }}
                             </button>
                             <button v-if="quiz.status === 'passed'" type="button" class="btn btn-secondary focus-visible:outline-none focus-visible:ring-2" :disabled="quizBusy" @click="loadQuizReview()">{{ quizBusy ? 'Membuka review…' : 'Tinjau jawaban lulus' }}</button>
                         </div>

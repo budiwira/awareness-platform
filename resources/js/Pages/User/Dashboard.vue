@@ -191,7 +191,7 @@ const retry = () => router.reload({ only: ['dashboard', 'error'] });
                         <div class="border-b b-line p-5">
                             <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color: var(--brand-contrast)">Hasil pembelajaran</p>
                             <h2 id="learning-outcome-title" class="mt-1 font-display text-xl font-bold t-ink">Perkembangan Course</h2>
-                            <p class="mt-2 text-xs leading-5 t-muted">Perubahan antara baseline dan hasil Posttest terbaik.</p>
+                            <p class="mt-2 text-xs leading-5 t-muted">Perubahan antara nilai baseline dan hasil Posttest terbaik.</p>
                         </div>
                         <dl class="divide-y divide-[var(--line)]">
                             <div class="p-5"><dt class="text-sm t-muted">Baseline Pretest</dt><dd class="mt-1 font-display text-2xl font-bold tabular-nums t-ink">{{ dashboard.learning_outcome.baseline_pretest_score ?? 'Belum tersedia' }}</dd></div>
