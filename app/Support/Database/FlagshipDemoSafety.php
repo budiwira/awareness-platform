@@ -41,7 +41,7 @@ final class FlagshipDemoSafety
             throw new DatabaseSafetyException('Flagship demo requires APP_ENV=flagship-demo.');
         }
 
-        if (env('FLAGSHIP_DEMO') !== '1') {
+        if (config('database_safety.flagship_demo_marker') !== '1') {
             throw new DatabaseSafetyException('Flagship demo requires FLAGSHIP_DEMO=1.');
         }
 

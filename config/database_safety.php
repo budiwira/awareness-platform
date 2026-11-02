@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'flagship_demo_marker' => env('FLAGSHIP_DEMO'),
     'approved_targets' => [
         'testing' => ['awareness_testing', 'awareness_course_testing'],
         'e2e' => 'awareness_e2e',
