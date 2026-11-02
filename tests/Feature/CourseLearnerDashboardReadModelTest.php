@@ -575,6 +575,28 @@ test('Learning Gain preserves positive zero negative and null values with best e
     'negative' => [2, 1, -25],
 ]);
 
+test('latest completed Course remains visible as the Dashboard learning outcome', function () {
+    Carbon::setTestNow();
+    $fixture = learnerDashboardFixture($this);
+    app(CourseAssignmentService::class)->cancel($fixture['admin'], $fixture['primaryAssignment'], 'Isolasi hasil selesai.');
+    app(CourseAssignmentService::class)->cancel($fixture['admin'], $fixture['attentionAssignment'], 'Isolasi hasil selesai.');
+    $course = dashboardAwarenessCourse($fixture['platform'], $fixture['package']);
+    $assignment = app(CourseAssignmentService::class)->create($fixture['admin'], $fixture['learner']->id, $course['course']->id);
+    dashboardUnlockPosttest($this, $fixture, $assignment, $course, 2);
+    $attempt = dashboardStartQuiz($this, $fixture['learner'], $assignment, $course['posttestItem']);
+    dashboardSubmitQuiz($this, $fixture['learner'], $assignment, $course['posttestItem'], $course['posttestQuestions'], $attempt, 4);
+
+    $projection = app(LearnerDashboardReadModel::class)->forLearner($fixture['learner']);
+
+    expect($assignment->fresh()->status)->toBe(CourseAssignmentStatus::Completed)
+        ->and($projection['primary_action']['kind'])->toBe('none')
+        ->and($projection['learning_outcome'])->toMatchArray([
+            'baseline_pretest_score' => 50,
+            'best_posttest_score' => 100,
+            'learning_gain' => 50,
+        ]);
+});
+
 test('third failed Awareness Posttest remains needs attention and cannot create a fourth attempt', function () {
     Carbon::setTestNow();
     $fixture = learnerDashboardFixture($this);

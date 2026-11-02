@@ -58,7 +58,8 @@ class LearnerDashboardReadModel
         $outcomeSource = ($selected['kind'] ?? null) === 'course'
             ? $selected
             : collect($courseCandidates)->sort(fn (array $a, array $b): int => $a['sort'] <=> $b['sort'])->first();
-        $outcome = $outcomeSource['learning_outcome'] ?? $this->emptyLearningOutcome();
+        $outcome = $outcomeSource['learning_outcome']
+            ?? $this->completedLearningOutcome($learner, $courseIndex['completed_history'], $runtimeAvailable);
         $actions = $this->compatibilityActions(
             $learner,
             $courseIndex['current_learning'],
@@ -451,6 +452,19 @@ class LearnerDashboardReadModel
             'baseline_submitted_at' => $assessment['pretest_submitted_at'],
             'best_posttest_submitted_at' => $assessment['best_posttest_submitted_at'],
         ];
+    }
+
+    /** @param list<array<string, mixed>> $completed */
+    private function completedLearningOutcome(User $learner, array $completed, bool $runtimeAvailable): array
+    {
+        if (! $runtimeAvailable || $completed === []) {
+            return $this->emptyLearningOutcome();
+        }
+
+        $assignment = $this->ownedAssignment($learner, (int) $completed[0]['id']);
+        $runtime = $this->courses->course($learner, $assignment);
+
+        return $this->learningOutcome($runtime['awareness_assessment'] ?? null);
     }
 
     /** @return array<string, null> */
