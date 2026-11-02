@@ -136,7 +136,7 @@ onBeforeUnmount(() => {
     text-align: left;
     font-size: .875rem;
     color: var(--ink);
-    transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+    transition: background-color 150ms ease, transform 150ms ease;
 }
 .account-menu-item:hover { background: var(--surface-2); }
 .account-menu-item:active { transform: translateY(1px); }
