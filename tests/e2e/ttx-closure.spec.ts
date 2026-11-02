@@ -159,7 +159,7 @@ test('fresh Tenant Admin follows Katalog Skenario to Exercise Playbook and Sessi
 
   await page.getByRole('navigation', { name: 'Navigasi Tabletop' }).getByRole('link', { name: 'Playbook', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Playbook', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Arsip Runbook legacy', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Arsip Runbook legacy', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Buat Playbook', exact: true }).first().click();
   const playbookTitle = `Playbook Terminologi FIX-4 ${testInfo.project.name}`;
   await page.getByLabel('Judul Playbook').fill(playbookTitle);
