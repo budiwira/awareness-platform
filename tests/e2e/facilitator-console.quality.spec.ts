@@ -528,7 +528,7 @@ test.describe('Facilitator Console - Mutation 403 Access Denied', () => {
     );
 
     await advanceBtn.click();
-    const confirmAdvance = page.getByRole('button', { name: 'Tetap Lanjutkan' });
+    const confirmAdvance = page.getByRole('button', { name: 'Lanjutkan dan Kunci Inject' });
     if (await confirmAdvance.isVisible()) await confirmAdvance.click();
 
     await page.waitForURL('**/tenant/ttx/sessions');

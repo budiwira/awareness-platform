@@ -222,6 +222,9 @@ defineExpose({
 
 <template>
     <div class="response-editor" role="form" aria-label="Respons Tim">
+        <BaseAlert title="Respons bersama tim">
+            Keputusan ini dibagikan kepada tim. Rekan tim yang berwenang dapat memperbaruinya selama inject aktif; setelah fasilitator melanjutkan, respons menjadi baca-saja.
+        </BaseAlert>
         <BaseAlert
             v-if="conflictError"
             variant="warning"
@@ -275,7 +278,7 @@ defineExpose({
             <h3>{{ teamName }} telah mengirim keputusan untuk situasi ini.</h3>
             <p v-if="!isLocked" class="state-copy">
                 Keputusan masih dapat diperbarui sampai fasilitator melanjutkan
-                exercise.
+                ke inject berikutnya.
             </p>
             <p
                 v-if="serverSnapshot.last_edited_by_name || formattedTimestamp"

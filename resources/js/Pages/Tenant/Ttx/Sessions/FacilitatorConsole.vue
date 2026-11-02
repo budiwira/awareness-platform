@@ -1041,8 +1041,9 @@ onMounted(() => fetchSession());
                 </h2>
                 <p class="mt-3 t-muted">
                     {{ missingTeamCount }} dari {{ responseSummary.total }} tim
-                    belum mengirim respons. Jika dilanjutkan, injeksi ini akan
-                    dikunci.
+                    belum mengirim respons. Jika Anda tetap melanjutkan, inject
+                    ini akan dikunci dan tim tersebut tercatat tanpa respons
+                    untuk inject ini.
                 </p>
                 <ul class="missing-teams">
                     <li v-for="team in missingTeams" :key="team">{{ team }}</li>
@@ -1060,7 +1061,7 @@ onMounted(() => fetchSession());
                         :disabled="commandBlocked"
                         @click="performAdvance"
                     >
-                        Tetap Lanjutkan
+                        Lanjutkan dan Kunci Inject
                     </BaseButton>
                 </div>
             </div>

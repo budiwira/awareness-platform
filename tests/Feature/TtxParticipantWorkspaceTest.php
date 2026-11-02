@@ -328,6 +328,8 @@ test('participant response editor exposes explicit processing success and confli
 
     expect($editor)
         ->toContain('Mengirim...', 'Kirim Keputusan Tim', 'Perbarui Keputusan Tim')
+        ->toContain('Respons bersama tim', 'Rekan tim yang berwenang dapat memperbaruinya selama inject aktif')
+        ->toContain('setelah fasilitator melanjutkan, respons menjadi baca-saja.')
         ->toContain(':disabled="!canSave"', 'Terakhir diperbarui', 'Muat Versi Tim Terbaru')
         ->toContain('Draf yang sedang Anda edit tidak dibuang.', 'KEPUTUSAN DIKIRIM', 'coordination_handoff')
         ->and($workspace)
