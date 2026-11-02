@@ -159,6 +159,43 @@ test('participant runtime exposes only released allow-listed inject content', fu
         ->not->toContain('evaluation');
 });
 
+test('pending inject remains absent after participant directly submits its identifier', function () {
+    [, , , $participant, $session, $injects] = participantWorkspaceFixture();
+    $pendingInject = $injects->last();
+    $futureSecrets = [
+        'title' => 'FUTURE-TITLE-SECRET-2A',
+        'description' => 'FUTURE-DESCRIPTION-SECRET-2A',
+        'situation' => 'FUTURE-SITUATION-SECRET-2A',
+        'known_facts' => ['FUTURE-KNOWN-FACT-SECRET-2A'],
+        'discussion_prompt' => 'FUTURE-PROMPT-SECRET-2A',
+        'capability_codes' => ['FUTURE-CAPABILITY-SECRET-2A'],
+        'facilitator_notes' => 'FUTURE-FACILITATOR-NOTES-SECRET-2A',
+        'expected_response' => 'FUTURE-EXPECTED-RESPONSE-SECRET-2A',
+        'evaluation_criteria' => 'FUTURE-EVALUATION-SECRET-2A',
+        'consequence' => 'FUTURE-CONSEQUENCE-SECRET-2A',
+        'debrief_information' => 'FUTURE-DEBRIEF-SECRET-2A',
+    ];
+    $pendingInject->update(['inject_snapshot' => $futureSecrets]);
+
+    $this->actingAs($participant)
+        ->postJson(route('tenant.ttx.sessions.responses.store', $session), [
+            'session_inject_id' => $pendingInject->id,
+            'decision' => 'Attempt to skip ahead',
+        ])
+        ->assertConflict();
+
+    $payload = $this->actingAs($participant)
+        ->getJson(route('tenant.ttx.sessions.show', $session))
+        ->assertOk()
+        ->json();
+    $serializedPayload = json_encode($payload, JSON_THROW_ON_ERROR);
+
+    expect(collect($payload['injects'])->pluck('id'))->not->toContain($pendingInject->id);
+    foreach (collect($futureSecrets)->flatten()->all() as $futureSecret) {
+        expect($serializedPayload)->not->toContain($futureSecret);
+    }
+});
+
 test('facilitator runtime semantics remain unchanged', function () {
     [, , $facilitator, , $session] = participantWorkspaceFixture();
 
