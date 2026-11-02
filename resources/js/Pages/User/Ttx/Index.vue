@@ -19,21 +19,25 @@ const statusConfig = {
     completed: { label: "Selesai", variant: "completed" },
     cancelled: { label: "Dibatalkan", variant: "danger" },
 };
+
+const formatDate = (value) => value
+    ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value))
+    : "Belum dijadwalkan";
 </script>
 
 <template>
     <Head title="Tabletop" />
 
-    <AppLayout title="Exercise Room">
+    <AppLayout title="Session Tabletop Saya">
         <div class="tabletop-page fade-in">
             <header class="tabletop-hero">
                 <p class="tabletop-eyebrow">Tabletop Exercise</p>
                 <h1 class="font-display text-2xl font-bold t-ink sm:text-3xl">
-                    Exercise Room
+                    Session Tabletop Saya
                 </h1>
                 <p class="tabletop-description">
-                    Buka sesi yang ditugaskan kepada Anda untuk mengikuti
-                    exercise atau meninjau timeline yang telah dirilis.
+                    Buka Session yang ditugaskan kepada Anda atau tinjau hasil
+                    dan timeline yang telah dirilis.
                 </p>
             </header>
 
@@ -70,7 +74,8 @@ const statusConfig = {
                                 }}
                             </BaseBadge>
                         </div>
-                        <p class="session-role">{{ session.scenario }}</p>
+                        <p class="session-role">Exercise: {{ session.scenario }}</p>
+                        <p class="session-role">Jadwal informatif: {{ formatDate(session.scheduled_at) }}</p>
                         <p v-if="session.access_available" class="session-role">
                             Tim: {{ session.team_name ?? "Belum ditetapkan" }} ·
                             Fasilitator: {{ session.facilitator_name }}
@@ -107,7 +112,7 @@ const statusConfig = {
             <EmptyState
                 v-else
                 title="Belum ada sesi Tabletop"
-                message="Exercise akan muncul setelah Anda ditugaskan pada tim dan session siap."
+                message="Session akan muncul setelah Anda ditugaskan pada tim dan Session siap."
             />
         </div>
     </AppLayout>

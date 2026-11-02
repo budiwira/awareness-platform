@@ -100,6 +100,7 @@ watch(() => form.exercise_id, (exerciseId) => {
                     </label>
                     <label class="text-sm font-medium t-ink">Jadwal
                         <input v-model="form.scheduled_at" type="datetime-local" class="input tabletop-datetime mt-2 min-h-[44px] w-full" :disabled="form.processing" />
+                        <span class="mt-1 block text-xs t-muted">Jadwal bersifat informasi. Session dimulai secara manual oleh fasilitator.</span>
                         <span v-if="form.errors.scheduled_at" class="field-error">{{ form.errors.scheduled_at }}</span>
                     </label>
                     <div class="form-actions sm:col-span-2"><button type="button" class="btn btn-secondary min-h-[44px]" :disabled="form.processing" @click="showCreate = false">Batal</button><button class="btn btn-primary min-h-[44px] min-w-36" :disabled="form.processing || !form.exercise_id || !form.playbook_id">{{ form.processing ? 'Membuat...' : 'Buat & Siapkan' }}</button></div>

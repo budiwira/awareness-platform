@@ -37,7 +37,7 @@ class TtxSessionController extends Controller
             $sessions = TtxSessionParticipant::query()
                 ->where('tenant_id', $user->tenant_id)
                 ->where('user_id', $user->id)
-                ->with(['team:id,name', 'session:id,title,status,exercise_snapshot,created_by', 'session.facilitator:id,name'])
+                ->with(['team:id,name', 'session:id,title,status,scheduled_at,exercise_snapshot,created_by', 'session.facilitator:id,name'])
                 ->get()
                 ->filter(fn (TtxSessionParticipant $assignment) => $assignment->session !== null)
                 ->filter(fn (TtxSessionParticipant $assignment) => $assignment->session->status->value !== 'draft')
@@ -51,6 +51,7 @@ class TtxSessionController extends Controller
                             ? ($assignment->session->exercise_snapshot['title'] ?? null)
                             : null,
                         'status' => $status,
+                        'scheduled_at' => $assignment->session->scheduled_at?->toISOString(),
                         'team_name' => $assignment->team?->name,
                         'facilitator_name' => $assignment->session->facilitator?->name,
                         'access_available' => true,
@@ -75,9 +76,9 @@ class TtxSessionController extends Controller
     {
         return match ($status) {
             'ready' => 'Buka Briefing',
-            'in_progress' => 'Lanjutkan Exercise',
+            'in_progress' => 'Lanjutkan Session',
             'paused' => 'Lihat Session Dijeda',
-            'debrief' => 'Exercise Menunggu Review',
+            'debrief' => 'Session Menunggu Debrief',
             'completed' => 'Lihat Hasil',
             'cancelled' => 'Lihat Riwayat Dihentikan',
             default => 'Menunggu',

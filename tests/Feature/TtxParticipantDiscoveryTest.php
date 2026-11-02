@@ -59,10 +59,11 @@ test('assigned participant discovers own session with participant workspace acti
                 'title' => 'Sesi Milik Saya',
                 'scenario' => 'Exercise Sesi Milik Saya',
                 'status' => 'in_progress',
+                'scheduled_at' => null,
                 'team_name' => null,
                 'facilitator_name' => $admin->name,
                 'access_available' => true,
-                'action_label' => 'Lanjutkan Exercise',
+                'action_label' => 'Lanjutkan Session',
                 'action_url' => route('tenant.ttx.sessions.workspace', $session),
             ]));
 });
@@ -124,7 +125,7 @@ test('learner cannot enumerate another users assignments or sensitive runtime da
         ->assertInertia(fn (Assert $page) => $page
             ->has('sessions', 1)
             ->where('sessions.0.title', 'Sesi Pengguna Aktif')
-            ->where('sessions.0.action_label', 'Exercise Menunggu Review')
+            ->where('sessions.0.action_label', 'Session Menunggu Debrief')
             ->missing('sessions.0.tenant_id')
             ->missing('sessions.0.injects')
             ->missing('sessions.0.responses')

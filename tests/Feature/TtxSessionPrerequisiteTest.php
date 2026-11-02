@@ -54,6 +54,7 @@ test('session creation surface explains missing prerequisites and truthful termi
         ->toContain('Buat Playbook')
         ->toContain('Sebelum membuat Session')
         ->toContain('Exercise dibuat dari skenario yang dipilih melalui Katalog Skenario.')
+        ->toContain('Jadwal bersifat informasi. Session dimulai secara manual oleh fasilitator.')
         ->toContain('v-if="!prerequisitesReady"')
         ->toContain('<template v-else>')
         ->not->toContain('class="text-sm font-medium t-ink">Skenario');

@@ -33,6 +33,7 @@ test('active TTX product copy explains publication and canonical entity boundari
     $exercise = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Exercises/Show.vue'));
     $legacyEvaluation = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Exercises/Evaluate.vue'));
     $sessions = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Sessions/Index.vue'));
+    $learnerSessions = file_get_contents(resource_path('js/Pages/User/Ttx/Index.vue'));
 
     expect($platformIndex)->toContain('Katalog Skenario Tenant Admin')
         ->not->toContain('admin tenant')
@@ -48,5 +49,8 @@ test('active TTX product copy explains publication and canonical entity boundari
         ->and($legacyEvaluation)->toContain('Evaluasi historis hanya-baca')
         ->toContain('Skor dan AAR lama dipertahankan.')
         ->and($sessions)->toContain('Buat Session')
-        ->not->toContain('Buat session');
+        ->not->toContain('Buat session')
+        ->and($learnerSessions)->toContain('Session Tabletop Saya')
+        ->toContain('Jadwal informatif:')
+        ->not->toContain('Exercise Room');
 });
