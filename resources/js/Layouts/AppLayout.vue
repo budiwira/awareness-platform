@@ -234,7 +234,7 @@ const logout = () => router.post(route('logout'));
 <template>
     <div class="app-shell min-h-screen w-full min-w-0 flex" :data-surface="surface">
         <!-- Sidebar desktop -->
-        <aside v-if="!isLearner" class="hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--shell-sidebar-bg)">
+        <aside v-if="!isLearner" class="app-shell-sidebar hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--shell-sidebar-bg)">
             <div class="flex items-center px-6 h-16 border-b b-line">
                 <ApplicationLogo class="block h-auto w-full max-w-[190px]" />
             </div>
@@ -338,7 +338,7 @@ const logout = () => router.post(route('logout'));
 
         <!-- Konten -->
         <div class="flex-1 flex flex-col min-w-0">
-            <header class="h-16 min-w-0 flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-30 backdrop-blur relative" style="background: var(--shell-topbar-bg)">
+            <header class="app-shell-topbar h-16 min-w-0 flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-30 backdrop-blur relative" style="background: var(--shell-topbar-bg)">
                 <div class="flex min-w-0 items-center gap-3">
                     <button type="button" :class="['min-h-[44px] min-w-[44px] rounded-xl p-2 t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2', isLearner ? '' : 'lg:hidden']" aria-label="Buka menu navigasi" aria-controls="navigation-drawer" :aria-expanded="showNavigation" @click="openNavigation">
                         <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -419,7 +419,7 @@ const logout = () => router.post(route('logout'));
 
             <div
                 v-if="lifecycleBanner"
-                class="mx-4 mt-4 flex flex-col gap-3 rounded-xl border px-4 py-3 sm:mx-6 sm:flex-row sm:items-center sm:justify-between lg:mx-8"
+                class="app-shell-lifecycle mx-4 mt-4 flex flex-col gap-3 rounded-xl border px-4 py-3 sm:mx-6 sm:flex-row sm:items-center sm:justify-between lg:mx-8"
                 :class="lifecycleBanner.variant === 'danger' ? 'badge-danger' : lifecycleBanner.variant === 'warning' ? 'badge-warn' : 'chip-brand'"
                 :role="lifecycleBanner.variant === 'danger' ? 'alert' : 'status'"
                 aria-live="polite"
@@ -431,7 +431,7 @@ const logout = () => router.post(route('logout'));
                 >{{ lifecycleBanner.action }}</Link>
             </div>
 
-            <main :class="['min-w-0 flex-1 p-4 sm:p-6 lg:p-8', isLearner ? 'mx-auto w-full max-w-7xl fade-in' : '']">
+            <main :class="['app-shell-main min-w-0 flex-1 p-4 sm:p-6 lg:p-8', isLearner ? 'mx-auto w-full max-w-7xl fade-in' : '']">
                 <slot />
             </main>
         </div>

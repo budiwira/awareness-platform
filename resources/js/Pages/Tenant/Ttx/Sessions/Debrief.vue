@@ -591,9 +591,17 @@ onMounted(load);
 @media (max-width: 640px) { .hero-card, .section-heading, .finalize-card { align-items: stretch; flex-direction: column; }.hero-card, .section-card, .finalize-card, .finalize-modal { padding: var(--sp-4); }.evaluation-grid, .aar-grid, .action-card { grid-template-columns: minmax(0, 1fr); }.timeline-title .date { width: 100%; margin-left: 0; }.finalize-modal__actions { flex-direction: column-reverse; }.finalize-modal__actions :deep(.base-btn) { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .back-link { transition: none; } }
 @media print {
+    :global(.app-shell-sidebar),
+    :global(.app-shell-topbar),
+    :global(.app-shell-lifecycle),
+    :global(#navigation-drawer),
+    :global(.toast-region) { display: none !important; }
+    :global(.app-shell) { display: block !important; min-height: auto !important; background: #fff !important; }
+    :global(.app-shell-main) { width: 100% !important; max-width: none !important; padding: 0 !important; }
     .debrief-page { gap: 1rem; color: #111; print-color-adjust: exact; }
     .print-hidden, .back-link, .finalize-card { display: none !important; }
-    .hero-card, .section-card { padding: 1rem; border-color: #b8b8b8; border-radius: 0; box-shadow: none; break-inside: avoid; }
+    .hero-card, .section-card { padding: 1rem; border-color: #b8b8b8; border-radius: 0; box-shadow: none; }
+    .hero-card { break-inside: avoid; }
     .timeline-item, .evaluation-card, .action-card, .response-box { background: transparent; break-inside: avoid; }
 }
 </style>
