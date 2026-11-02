@@ -155,6 +155,61 @@ test('Sessions is the primary Tabletop navigation and CTAs are keyboard reachabl
   expect(await evaluationSessionsLink.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
 });
 
+test('Session filters distinguish active data from no matching results across responsive themes', async ({ page }) => {
+  const browserErrors = collectUnexpectedBrowserErrors(page);
+
+  for (const theme of themes) {
+    await page.goto('/tenant/ttx/sessions');
+    await page.evaluate((selectedTheme) => localStorage.setItem('theme', selectedTheme), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+    const search = page.getByRole('searchbox', { name: 'Cari Session atau Exercise' });
+    const status = page.getByRole('combobox', { name: 'Status' });
+    const facilitator = page.getByRole('combobox', { name: 'Fasilitator' });
+    await expect(search).toBeVisible();
+    await expect(status).toBeVisible();
+    await expect(facilitator).toBeVisible();
+
+    for (const viewport of viewports) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await search.fill(`tidak-ada-session-${viewport.name}`);
+      await expect(page.getByRole('heading', { name: 'Tidak ada Session yang cocok' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.getByRole('region', { name: 'Temukan Session' }).getByRole('button', { name: 'Hapus filter' }).click();
+      await expect(page.locator('.runtime-session-card').first()).toBeVisible();
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await search.focus();
+    await expect(search).toBeFocused();
+    expect(await search.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+    await expectNoSeriousAxeViolations(page);
+  }
+
+  expect(browserErrors).toEqual([]);
+});
+
+test('completed facilitator result print retains deterministic report content and hides application controls', async ({ page }) => {
+  const browserErrors = collectUnexpectedBrowserErrors(page);
+  await page.goto(`/ttx/sessions/${metadata.completedSessionId}/result`);
+  await expect(page.getByRole('heading', { name: 'E2E Completed History' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Evaluasi Kualitatif & Findings' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Action Items' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'After-Action Summary' })).toBeVisible();
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.app-shell-sidebar')).toBeHidden();
+  await expect(page.locator('.app-shell-topbar')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Cetak Hasil / AAR' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Segarkan' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'E2E Completed History' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Evaluasi Kualitatif & Findings' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Action Items' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'After-Action Summary' })).toBeVisible();
+  expect(browserErrors).toEqual([]);
+});
+
 declare global {
   interface Window {
     __ttxXssExecuted: boolean;
