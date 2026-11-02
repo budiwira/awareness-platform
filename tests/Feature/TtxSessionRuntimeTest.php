@@ -74,6 +74,22 @@ test('facilitator can create, prepare, start, and progress a session from immuta
     $this->assertDatabaseHas('audit_logs', ['action' => 'ttx.inject_released']);
 });
 
+test('scheduled at is informational metadata and does not block manual facilitator start', function () {
+    [, $admin, $participant, $exercise] = ttxRuntimeFixture();
+    $service = app(TtxSessionService::class);
+    $scheduledAt = now()->addWeek()->startOfSecond();
+    $session = $service->create($admin, $exercise, 'Future informational schedule', $scheduledAt);
+    assignRuntimeLearner($service, $admin, $session, $participant);
+    $service->markReady($admin, $session);
+
+    $started = $service->start($admin, $session->fresh());
+
+    expect($started->status)->toBe(TtxSessionStatus::InProgress)
+        ->and($started->scheduled_at?->equalTo($scheduledAt))->toBeTrue()
+        ->and($started->started_at)->not->toBeNull()
+        ->and($started->started_at?->lessThan($started->scheduled_at))->toBeTrue();
+});
+
 test('start revalidates and locks the same multi-inject graph before one exactly-once release', function () {
     [, $admin, $participant, $exercise] = ttxRuntimeFixture();
     TtxInject::create([
