@@ -835,6 +835,73 @@ test('audit event emitted on successful update', function () {
     ]);
 });
 
+test('response create and update audits contain metadata only and never copy response bodies', function () {
+    [, , , $participant, , , $session, $sessionInject] = ttxResponseRuntimeFixture();
+
+    $createPayload = [
+        'session_inject_id' => $sessionInject->id,
+        'decision' => 'CREATE-DECISION-SECRET-2A',
+        'rationale' => 'CREATE-RATIONALE-SECRET-2A',
+        'owner' => 'CREATE-OWNER-SECRET-2A',
+        'immediate_actions' => 'CREATE-ACTIONS-SECRET-2A',
+        'coordination_handoff' => 'CREATE-HANDOFF-SECRET-2A',
+        'escalation' => 'CREATE-ESCALATION-SECRET-2A',
+        'unknowns' => 'CREATE-UNKNOWNS-SECRET-2A',
+        'notes' => 'CREATE-NOTES-SECRET-2A',
+    ];
+
+    $responseId = $this->actingAs($participant)
+        ->postJson(route('tenant.ttx.sessions.responses.store', $session), $createPayload)
+        ->assertCreated()
+        ->json('id');
+
+    $updatePayload = [
+        'expected_revision' => 1,
+        'decision' => 'UPDATE-DECISION-SECRET-2A',
+        'rationale' => 'UPDATE-RATIONALE-SECRET-2A',
+        'owner' => 'UPDATE-OWNER-SECRET-2A',
+        'immediate_actions' => 'UPDATE-ACTIONS-SECRET-2A',
+        'coordination_handoff' => 'UPDATE-HANDOFF-SECRET-2A',
+        'escalation' => 'UPDATE-ESCALATION-SECRET-2A',
+        'unknowns' => 'UPDATE-UNKNOWNS-SECRET-2A',
+        'notes' => 'UPDATE-NOTES-SECRET-2A',
+    ];
+
+    $this->actingAs($participant)
+        ->putJson(route('tenant.ttx.sessions.responses.update', [$session, $responseId]), $updatePayload)
+        ->assertOk();
+
+    $audits = AuditLog::query()
+        ->where('action', 'ttx.response_saved')
+        ->where('subject_id', (string) $responseId)
+        ->orderBy('id')
+        ->get();
+
+    expect($audits)->toHaveCount(2);
+
+    foreach ($audits as $index => $audit) {
+        expect(array_keys($audit->properties))->toEqualCanonicalizing([
+            'session_id',
+            'session_inject_id',
+            'session_team_id',
+            'response_id',
+            'actor_id',
+            'revision',
+        ])->and($audit->properties['revision'])->toBe($index + 1);
+    }
+
+    $serializedAuditProperties = json_encode(
+        $audits->pluck('properties')->all(),
+        JSON_THROW_ON_ERROR,
+    );
+
+    foreach ([...array_values($createPayload), ...array_values($updatePayload)] as $responseContent) {
+        if (is_string($responseContent)) {
+            expect($serializedAuditProperties)->not->toContain($responseContent);
+        }
+    }
+});
+
 test('stale update does not emit success audit event', function () {
     [, , , $participant, , , $session, $sessionInject] = ttxResponseRuntimeFixture();
 
