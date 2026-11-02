@@ -35,8 +35,8 @@ const submit = () => form.post(route('user.ctf.events.challenges.submit', [props
             </Link>
 
             <section class="hero-brand overflow-hidden rounded-2xl px-6 py-8 shadow-sm sm:px-8" aria-labelledby="challenge-title">
-                <div class="flex flex-wrap items-start justify-between gap-4"><div><p class="text-sm font-semibold uppercase tracking-wider t-on-hero">{{ challenge.category_label }} · {{ difficultyLabel(challenge.difficulty) }}</p><h1 id="challenge-title" class="mt-2 font-display text-3xl t-on-hero sm:text-4xl">{{ challenge.title }}</h1></div><BaseBadge :variant="challenge.solved ? 'success' : 'neutral'">{{ challenge.solved ? 'Selesai' : `${challenge.points_snapshot} poin` }}</BaseBadge></div>
-                <p class="mt-4 max-w-3xl text-sm leading-6 t-on-hero-muted">{{ challenge.description }}</p>
+                <div class="flex flex-wrap items-start justify-between gap-4"><div><p class="text-sm font-semibold uppercase tracking-wider t-on-hero">{{ challenge.category_label }} · {{ difficultyLabel(challenge.difficulty) }}</p><h1 id="challenge-title" class="mt-2 font-display text-3xl t-on-hero sm:text-4xl">{{ challenge.title }}</h1></div><BaseBadge :variant="challenge.solved ? 'success' : 'neutral'">{{ challenge.solved ? `Selesai · ${challenge.points_snapshot} poin` : `${challenge.points_snapshot} poin` }}</BaseBadge></div>
+                <p class="mt-4 max-w-3xl whitespace-pre-line text-sm leading-6 t-on-hero-muted">{{ challenge.description }}</p>
             </section>
 
             <section class="card p-5 sm:p-7" aria-labelledby="submission-title">
@@ -48,7 +48,7 @@ const submit = () => form.post(route('user.ctf.events.challenges.submit', [props
                 </form>
                 <p v-else-if="challenge.solved" class="mt-4 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold" role="status" style="background: var(--status-completed-bg); color: var(--status-completed-fg)">
                     <svg class="h-5 w-5" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                    Challenge ini sudah diselesaikan.
+                    Challenge ini sudah diselesaikan. {{ challenge.points_snapshot }} poin dicatat sebagai bukti Event yang sah.
                 </p>
             </section>
 

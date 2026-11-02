@@ -77,7 +77,7 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
   await page.goto('/me/ctf/events');
   await expect(page.getByRole('heading', { name: 'Event CTF Saya' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(5);
-  await expect(page.getByText('FLAG{ctf_event_e2e_exact_version}')).toHaveCount(0);
+  await expect(page.getByText(String(fixture.eventCandidate), { exact: true })).toHaveCount(0);
   await assertResponsiveAndAccessible(page);
   await captureEvidence(page, '01-event-list.png');
 
@@ -94,6 +94,11 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
   await page.getByRole('link', { name: 'Buka Challenge' }).click();
   await expect(page).toHaveURL(new RegExp(`/me/ctf/events/${fixture.activeIndividualEventId}/challenges/${fixture.activeIndividualEventChallengeId}$`));
   await expect(page.getByRole('heading', { name: 'Investigasi Phishing Event' })).toBeVisible();
+  await expect(page.getByText('Tim Keuangan <billing@securaware.example>', { exact: false })).toBeVisible();
+  await expect(page.getByText('payments@securaware-pay.example', { exact: false })).toBeVisible();
+  await expect(page.getByText('hxxps://securaware-pay.example/session/INV-2048', { exact: false })).toBeVisible();
+  await expect(page.getByText('FLAG{contoh.example}', { exact: false })).toBeVisible();
+  await expect(page.getByText(String(fixture.eventCandidate), { exact: true })).toHaveCount(0);
   await expect(page.getByText('Hint dinonaktifkan selama Event aktif.')).toBeVisible();
   await expect(page.getByText('Versi Event mengunci artefak')).toHaveCount(0);
   await assertResponsiveAndAccessible(page);
@@ -111,6 +116,7 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
   await flagInput.fill(String(fixture.eventCandidate));
   await page.getByRole('button', { name: 'Kirim flag', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Challenge ini sudah diselesaikan.' })).toBeVisible();
+  await expect(page.getByText('375 poin dicatat sebagai bukti Event yang sah.', { exact: false })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Flag' })).toHaveCount(0);
   await captureEvidence(page, '06-individual-solved.png');
   await page.goto(`/me/ctf/events/${fixture.activeIndividualEventId}#event-leaderboard`);
@@ -141,7 +147,7 @@ test('learner Event journey covers lifecycle, authoritative grading, Team sharin
   await captureEvidence(page, '11-completed-event-detail.png');
   await page.getByRole('link', { name: 'Lihat review' }).click();
   await expect(page.getByRole('heading', { name: 'Review Challenge' })).toBeVisible();
-  await expect(page.getByText('Versi Event mengunci artefak dan solusi pada versi pertama.')).toBeVisible();
+  await expect(page.getByText('Domain tujuan securaware-pay.example berbeda dari domain resmi securaware.example', { exact: false })).toBeVisible();
   await expect(page.getByText('Versi mandiri yang tidak boleh bocor ke Event.')).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Flag' })).toHaveCount(0);
   await assertResponsiveAndAccessible(page);

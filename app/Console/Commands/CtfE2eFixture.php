@@ -210,7 +210,7 @@ class CtfE2eFixture extends Command
         ]);
         $owner->table('ctf_challenges')->where('id', $challengeId)->update(['current_published_version_id' => $versionId]);
 
-        $eventCandidate = 'FLAG{ctf_event_e2e_exact_version}';
+        $eventCandidate = 'FLAG{securaware-pay.example}';
         $eventChallengeId = $owner->table('ctf_challenges')->insertGetId([
             'title' => 'CTF Event Exact Version E2E', 'description' => 'Identitas mutable yang tidak boleh mengubah Event.',
             'category' => 'phishing', 'difficulty' => 'advanced', 'is_active' => true, 'status' => 'published',
@@ -220,17 +220,29 @@ class CtfE2eFixture extends Command
         $eventVersionId = $owner->table('ctf_challenge_versions')->insertGetId([
             'challenge_id' => $eventChallengeId, 'version_number' => 1, 'state' => 'draft',
             'title' => 'Investigasi Phishing Event',
-            'description' => 'Analisis indikator phishing pada artefak yang disediakan dan kirim flag hasil investigasi.',
+            'description' => <<<'TEXT'
+                Analisis email sintetis berikut dan tentukan domain tujuan yang mencurigakan.
+
+                Dari: Tim Keuangan <billing@securaware.example>
+                Balas-Ke: payments@securaware-pay.example
+                Subjek: Tindakan segera: invoice INV-2048 tertunda
+                Waktu: 2 November 2026, 09.14 WIB
+                Tautan terlihat: https://portal.securaware.example/invoice/INV-2048
+                Tujuan tautan: hxxps://securaware-pay.example/session/INV-2048
+                Lampiran yang disebut: Invoice_November.html (nama simulasi; tidak ada berkas yang dapat dibuka)
+
+                Pesan meminta penerima memverifikasi invoice dalam 30 menit. Bandingkan domain pengirim resmi dengan Balas-Ke dan tujuan tautan. Masukkan domain tujuan yang mencurigakan persis dalam format FLAG{domain}. Contoh format, bukan jawaban: FLAG{contoh.example}.
+                TEXT,
             'category' => 'phishing', 'difficulty' => 'advanced', 'points' => 500,
             'review_required' => true, 'provenance' => 'authored',
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $owner->table('ctf_challenge_version_reviews')->insert([
             'challenge_version_id' => $eventVersionId,
-            'solution_explanation_html' => '<p>Versi Event mengunci artefak dan solusi pada versi pertama.</p>',
-            'security_concept_html' => '<p>Validasi indikator, domain, dan konteks sebelum mempercayai pesan.</p>',
-            'common_mistakes_html' => '<p>Mengandalkan nama pengirim tanpa memeriksa indikator teknis.</p>',
-            'remediation_html' => '<p>Laporkan pesan mencurigakan dan verifikasi melalui kanal resmi.</p>',
+            'solution_explanation_html' => '<p>Domain tujuan securaware-pay.example berbeda dari domain resmi securaware.example dan juga digunakan pada alamat Balas-Ke. Kombinasi ini, urgensi 30 menit, serta nama lampiran HTML merupakan indikator phishing yang harus dilaporkan.</p>',
+            'security_concept_html' => '<p>Validasi domain pengirim, Balas-Ke, tujuan tautan, urgensi, dan tipe lampiran sebelum mempercayai pesan.</p>',
+            'common_mistakes_html' => '<p>Mengandalkan nama tampilan atau teks tautan tanpa memeriksa domain tujuan dan alamat Balas-Ke.</p>',
+            'remediation_html' => '<p>Jangan membuka tautan atau lampiran. Laporkan pesan melalui kanal resmi dan verifikasi invoice langsung pada portal organisasi yang tepercaya.</p>',
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $eventVerifier = hash_hmac('sha256', CtfFlagNormalizer::canonical($eventCandidate), $key, true);

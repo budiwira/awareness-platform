@@ -114,7 +114,7 @@ test('Tenant Admin Event analytics proves Individual Team historical state respo
 
   const individualCategories = sectionFor(page, 'Performa kategori');
   await expect(individualCategories.getByRole('row', { name: /phishing/ })).toContainText('33,33%');
-  const individualStandings = sectionFor(page, 'Event standings');
+  const individualStandings = sectionFor(page, '20 peringkat teratas Event');
   await expect(individualStandings.getByRole('row')).toHaveCount(4);
   await expect(individualStandings).toContainText('Learner Tanpa Hasil');
   await expect(individualStandings).toContainText('CTF E2E Learner');
@@ -142,7 +142,7 @@ test('Tenant Admin Event analytics proves Individual Team historical state respo
   await expect(teamChallengeRow).toContainText('1');
   const teamCategories = sectionFor(page, 'Performa kategori');
   await expect(teamCategories.getByRole('row', { name: /phishing/ })).toContainText('50%');
-  const teamStandings = sectionFor(page, 'Event standings');
+  const teamStandings = sectionFor(page, '20 peringkat teratas Event');
   await expect(teamStandings.getByRole('row')).toHaveCount(5);
   await expect(teamStandings).toContainText('Tim Garuda');
   await expect(teamStandings).toContainText('Tim Nusa');

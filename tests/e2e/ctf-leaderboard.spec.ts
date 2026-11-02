@@ -36,7 +36,7 @@ test('learner opens dedicated leaderboard with authoritative Top 20 and own rank
 
   await expect(page).toHaveURL(/\/me\/ctf\/leaderboard$/);
   await expect(page.getByRole('heading', { name: 'Security Lab Leaderboard', exact: true })).toBeVisible();
-  await expect(page.getByText('#21', { exact: true })).toBeVisible();
+  await expect(page.getByText('#22', { exact: true })).toBeVisible();
   await expect(page.getByText('5 poin', { exact: true })).toBeVisible();
   await expect(page.getByText('1', { exact: true }).first()).toBeVisible();
 
