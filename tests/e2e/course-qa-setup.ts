@@ -1,6 +1,7 @@
 import { chromium, type FullConfig } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { resetCourseTestClock } from './course-fixture-command';
 
 export default async function setup(config: FullConfig) {
   const baseURL = config.projects[0]?.use?.baseURL as string;
@@ -9,6 +10,8 @@ export default async function setup(config: FullConfig) {
     encoding: 'utf8',
   });
   console.log(`[course-qa-setup] preflight=${preflight.trim()}`);
+
+  console.log(`[course-qa-setup] clock=${resetCourseTestClock().trim()}`);
 
   const seeded = execFileSync('php', ['tests/Support/seed-course-qa-e2e.php'], {
     env: process.env,

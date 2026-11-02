@@ -29,3 +29,27 @@ export function ageCourseVideoSession(sessionId: string) {
     encoding: 'utf8',
   });
 }
+
+export function resetCourseTestClock() {
+  return runCourseTestClockCommand('--reset');
+}
+
+export function advanceCourseTestClock(seconds: number) {
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 86_400) {
+    throw new Error('Course QA clock advancement must be an integer between 1 and 86400 seconds.');
+  }
+
+  return runCourseTestClockCommand(`--advance-seconds=${seconds}`);
+}
+
+function runCourseTestClockCommand(option: string) {
+  if (process.env.COURSE_QA !== '1') {
+    throw new Error('Course QA clock control requires an isolated QA run.');
+  }
+
+  return execFileSync('php', ['tests/Support/course-e2e-clock.php', option], {
+    cwd: process.cwd(),
+    env: process.env,
+    encoding: 'utf8',
+  });
+}

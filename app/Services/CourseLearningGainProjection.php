@@ -5,10 +5,13 @@ namespace App\Services;
 use App\Models\CourseAssignment;
 use App\Models\QuizAttempt;
 use App\Models\QuizPlacement;
+use App\Support\AuthoritativeClock;
 use Illuminate\Support\Collection;
 
 final class CourseLearningGainProjection
 {
+    public function __construct(private readonly AuthoritativeClock $clock) {}
+
     /**
      * @return array{
      *   baseline_pretest_score: int|null,
@@ -88,7 +91,7 @@ final class CourseLearningGainProjection
             $cooldown = $latest !== null && $latest->passed !== true && $latest->submitted_at !== null
                 ? $latest->submitted_at->copy()->addHours(CourseAssessmentPolicy::POSTTEST_COOLDOWN_HOURS)
                 : null;
-            if ($cooldown !== null && now()->greaterThanOrEqualTo($cooldown)) {
+            if ($cooldown !== null && $this->clock->now()->greaterThanOrEqualTo($cooldown)) {
                 $cooldown = null;
             }
 

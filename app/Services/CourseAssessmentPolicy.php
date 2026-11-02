@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CourseAssignment;
 use App\Models\QuizAttempt;
 use App\Models\QuizPlacement;
+use App\Support\AuthoritativeClock;
 use Illuminate\Support\Carbon;
 
 final class CourseAssessmentPolicy
@@ -16,6 +17,8 @@ final class CourseAssessmentPolicy
     public const POSTTEST_MAX_SUBMISSIONS = 3;
 
     public const POSTTEST_COOLDOWN_HOURS = 2;
+
+    public function __construct(private readonly AuthoritativeClock $clock) {}
 
     public function isPretest(QuizPlacement $placement): bool
     {
@@ -74,6 +77,6 @@ final class CourseAssessmentPolicy
 
         $until = $latest->submitted_at->copy()->addHours(self::POSTTEST_COOLDOWN_HOURS);
 
-        return now()->lessThan($until) ? $until : null;
+        return $this->clock->now()->lessThan($until) ? $until : null;
     }
 }
