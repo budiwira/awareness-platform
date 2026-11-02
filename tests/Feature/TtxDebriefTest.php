@@ -316,6 +316,41 @@ test('completion requires all six ratings and the complete after-action summary'
         ->assertOk();
 });
 
+test('modern session completion creates qualitative evidence without a numeric score', function () {
+    $fixture = ttxDebriefFixture();
+
+    $this->actingAs($fixture['facilitator'])
+        ->putJson(route('tenant.ttx.sessions.evaluation.update', $fixture['session']), [
+            'evaluations' => completeEvaluationPayload(),
+            'score' => 100,
+            'numeric_score' => 100,
+            'human_risk_score' => 0,
+        ])
+        ->assertOk();
+    $this->actingAs($fixture['facilitator'])
+        ->putJson(route('tenant.ttx.sessions.aar.update', $fixture['session']), completeAarPayload())
+        ->assertOk();
+    $this->actingAs($fixture['facilitator'])
+        ->postJson(route('tenant.ttx.sessions.complete', $fixture['session']), [
+            'score' => 100,
+            'numeric_score' => 100,
+            'human_risk_score' => 0,
+        ])
+        ->assertOk()
+        ->assertJsonPath('session.status', 'completed');
+
+    $this->assertDatabaseCount('ttx_scores', 0);
+    $this->assertDatabaseHas('ttx_session_evaluations', [
+        'session_id' => $fixture['session']->id,
+        'dimension' => 'detection_triage',
+        'rating' => 'effective',
+    ]);
+    $this->assertDatabaseHas('ttx_after_action_summaries', [
+        'session_id' => $fixture['session']->id,
+        'overall_summary' => completeAarPayload()['overall_summary'],
+    ]);
+});
+
 test('participant completed payload exposes only the allowlisted final summary', function () {
     $fixture = ttxDebriefFixture();
     $this->actingAs($fixture['facilitator'])
