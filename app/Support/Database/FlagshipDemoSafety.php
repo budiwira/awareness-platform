@@ -45,7 +45,7 @@ final class FlagshipDemoSafety
             throw new DatabaseSafetyException('Flagship demo requires FLAGSHIP_DEMO=1.');
         }
 
-        if (config('database.connections.pgsql.url') !== null) {
+        if (! in_array(config('database.connections.pgsql.url'), [null, ''], true)) {
             throw new DatabaseSafetyException('Flagship demo requires DB_URL to be explicitly disabled.');
         }
 
