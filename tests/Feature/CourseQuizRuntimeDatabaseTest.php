@@ -183,7 +183,8 @@ test('runtime role isolates Course Quiz attempts by learner tenant and platform 
         $visibleModuleIds = array_map('intval', $pdo->query('SELECT id FROM course_modules ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
         expect($visibleItemIds)->toBe([$itemId, $articleItemId])
             ->and($visibleModuleIds)->toBe([$moduleId])
-            ->and((int) $pdo->query('SELECT count(*) FROM quiz_placements')->fetchColumn())->toBe(0);
+            ->and((int) $pdo->query('SELECT count(*) FROM quiz_placements')->fetchColumn())->toBe(1)
+            ->and((int) $pdo->query('SELECT count(*) FROM quiz_questions')->fetchColumn())->toBe(0);
         $expectSqlState($grantSql($admin->id, $tenant->id, $articleItemId), ['23514']);
 
         $setContext($otherLearner);
