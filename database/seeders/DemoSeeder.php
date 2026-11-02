@@ -31,7 +31,7 @@ class DemoSeeder extends Seeder
 {
     public function run(): void
     {
-        if (! app()->environment(['local', 'testing'])) {
+        if (! app()->environment(['local', 'testing', 'flagship-demo'])) {
             throw new \LogicException('DemoSeeder hanya boleh dijalankan pada environment local atau testing.');
         }
 
