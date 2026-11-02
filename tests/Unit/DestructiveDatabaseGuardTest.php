@@ -2,6 +2,7 @@
 
 use App\Support\Database\DatabaseSafetyException;
 use App\Support\Database\DestructiveDatabaseGuard;
+use App\Support\Database\FlagshipDemoSafety;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
@@ -40,6 +41,7 @@ it('allows only the exact configured disposable targets', function (string $envi
     'testing' => ['testing', 'awareness_testing'],
     'isolated Course testing database' => ['testing', 'awareness_course_testing'],
     'e2e' => ['e2e', 'awareness_e2e'],
+    'flagship demo' => ['flagship-demo', 'awareness_flagship_demo'],
 ]);
 
 it('denies every unsafe or mismatched destructive target', function (string $environment, string $expected, ?string $runtime, ?string $owner) {
@@ -54,6 +56,7 @@ it('denies every unsafe or mismatched destructive target', function (string $env
     'course test refuses development database' => ['testing', 'awareness_course_testing', 'awareness_dev', 'awareness_course_testing'],
     'course test refuses framework default database' => ['testing', 'awareness_course_testing', 'laravel', 'laravel'],
     'unknown database' => ['testing', 'unknown_database', 'unknown_database', 'unknown_database'],
+    'flagship demo refuses another database' => ['flagship-demo', 'awareness_e2e', 'awareness_e2e', 'awareness_e2e'],
     'empty runtime database' => ['testing', 'awareness_testing', null, 'awareness_testing'],
     'empty owner database' => ['testing', 'awareness_testing', 'awareness_testing', null],
 ]);
@@ -68,6 +71,26 @@ it('rejects an unapproved connection before resolving any database identity', fu
 
     expect(fn () => $guard->assertCommandIsSafe($event))
         ->toThrow(DatabaseSafetyException::class, 'selected unapproved connection');
+});
+
+it('requires the explicit flagship marker and refuses production before bootstrap', function () {
+    expect(fn () => FlagshipDemoSafety::assertBootstrapInputs('production', '1'))
+        ->toThrow(DatabaseSafetyException::class, 'APP_ENV=production')
+        ->and(fn () => FlagshipDemoSafety::assertBootstrapInputs('local', false))
+        ->toThrow(DatabaseSafetyException::class, 'FLAGSHIP_DEMO=1');
+
+    FlagshipDemoSafety::assertBootstrapInputs('local', '1');
+    expect(true)->toBeTrue();
+});
+
+it('prepares an exact isolated flagship process environment including explicit empty DB URL', function () {
+    FlagshipDemoSafety::prepareProcessEnvironment();
+
+    expect(getenv('APP_ENV'))->toBe('flagship-demo')
+        ->and(getenv('DB_DATABASE'))->toBe('awareness_flagship_demo')
+        ->and(getenv('DB_OWNER_DATABASE'))->toBe('awareness_flagship_demo')
+        ->and(array_key_exists('DB_URL', $_ENV))->toBeTrue()
+        ->and($_ENV['DB_URL'])->toBe('');
 });
 
 it('checks server-reported identities before allowing a direct destructive artisan command', function () {

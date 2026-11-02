@@ -4,6 +4,7 @@ return [
     'approved_targets' => [
         'testing' => ['awareness_testing', 'awareness_course_testing'],
         'e2e' => 'awareness_e2e',
+        'flagship-demo' => 'awareness_flagship_demo',
     ],
     'destructive_commands' => [
         'db:wipe',
