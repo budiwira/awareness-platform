@@ -62,8 +62,8 @@ test('platform catalog follows the approved palette across responsive themes', a
   await expect(page.locator('.app-shell > aside')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.locator('.app-shell > div > header')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByRole('link', { name: 'Tabletop Scenarios', exact: true })).toHaveCSS('background-color', 'rgb(230, 240, 255)');
-  await expect(page.getByRole('link', { name: 'Buat Skenario' })).toHaveCSS('background-color', 'rgb(57, 133, 255)');
-  await expect(page.getByRole('link', { name: 'Buat Skenario' })).toHaveCSS('color', 'rgb(17, 24, 39)');
+  await expect(page.getByRole('link', { name: 'Buat Skenario' })).toHaveCSS('background-color', 'rgb(18, 100, 232)');
+  await expect(page.getByRole('link', { name: 'Buat Skenario' })).toHaveCSS('color', 'rgb(255, 255, 255)');
 
   const draft = page.locator('article').filter({ hasText: 'Visual QA Draft' });
   const published = page.locator('article').filter({ hasText: 'Visual QA Published' }).filter({ hasNotText: 'With Draft' });

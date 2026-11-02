@@ -77,7 +77,7 @@ test('facilitator and participant complete the authoritative READY to DEBRIEF li
       await expect(participant.page.getByText('Keputusan tim berhasil dikirim.').last()).toBeVisible();
 
       await page.getByRole('button', { name: 'Segarkan' }).click();
-      await expect(page.getByText('1 / 1 tim sudah merespons')).toBeVisible();
+      await expect(page.getByText('1 dari 1 tim sudah merespons')).toBeVisible();
       const advance = page.getByRole('button', {
         name: index === 3 ? 'Selesaikan Exercise & Buka Debrief' : 'Lanjut ke Inject Berikutnya',
       });
