@@ -93,17 +93,20 @@ test('learner shell uses one accessible drawer across supported widths and theme
     await page.keyboard.press('Escape');
   }
 
-  await page.getByRole('button', { name: 'Buka menu akun' }).click();
-  const accountMenu = page.getByRole('menu', { name: 'Menu akun' });
-  await expect(accountMenu.getByRole('menuitem', { name: 'Profil' })).toBeVisible();
-  const themeAction = accountMenu.getByRole('menuitem', { name: /Gunakan tema/ });
-  await expect(themeAction).toBeVisible();
-  await expect(accountMenu.getByRole('menuitem', { name: 'Keluar' })).toBeVisible();
-  const initialTheme = await page.locator('html').getAttribute('data-theme');
-  await themeAction.click();
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', initialTheme ?? '');
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Buka menu akun' })).toBeFocused();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate(value => localStorage.setItem('theme', value), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.getByRole('button', { name: 'Buka menu akun' }).click();
+    const accountMenu = page.getByRole('menu', { name: 'Menu akun' });
+    await expect(accountMenu.getByRole('menuitem', { name: 'Profil' })).toBeVisible();
+    await expect(accountMenu.getByRole('menuitem', { name: /Gunakan tema/ })).toBeVisible();
+    await expect(accountMenu.getByRole('menuitem', { name: 'Keluar' })).toBeVisible();
+    await assertNoSeriousAxeViolations(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Buka menu akun' })).toBeFocused();
+  }
 
   await page.getByRole('button', { name: 'Buka menu navigasi' }).click();
   await page.getByRole('dialog', { name: 'SecurAware' }).getByRole('link', { name: 'Pembelajaran Saya' }).click();

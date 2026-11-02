@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
                         <svg v-else aria-hidden="true" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M20.4 15.4A9 9 0 118.6 3.6 9 9 0 0020.4 15.4z" /></svg>
                         <span>{{ theme === 'dark' ? 'Gunakan tema terang' : 'Gunakan tema gelap' }}</span>
                     </button>
-                    <button role="menuitem" type="button" class="account-menu-item w-full text-[var(--danger)]" @click="$emit('logout')">
+                    <button role="menuitem" type="button" class="account-menu-item account-menu-item--danger w-full" @click="$emit('logout')">
                         <svg aria-hidden="true" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4-4-4m4 4H8m5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
                         <span>Keluar</span>
                     </button>
@@ -141,8 +141,9 @@ onBeforeUnmount(() => {
 .account-menu-item:hover { background: var(--surface-2); }
 .account-menu-item:active { transform: translateY(1px); }
 .account-menu-item:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.menu-fade-enter-active, .menu-fade-leave-active { transition: opacity 150ms ease, transform 150ms ease; }
-.menu-fade-enter-from, .menu-fade-leave-to { opacity: 0; transform: translateY(-4px); }
+.account-menu-item--danger { color: var(--danger); }
+.menu-fade-enter-active, .menu-fade-leave-active { transition: transform 150ms ease; }
+.menu-fade-enter-from, .menu-fade-leave-to { transform: translateY(-4px); }
 @media (prefers-reduced-motion: reduce) {
     .menu-fade-enter-active, .menu-fade-leave-active { transition: none; }
 }
