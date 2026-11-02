@@ -40,7 +40,8 @@ Locked target:
 
 ## Showcase repository plan
 
-Repository: `securaware-showcase`  
+Repository: `securaware-showcase`
+
 Development branch: `showcase/flagship-demo`
 
 Create an empty GitHub repository, then create a dedicated Git clone from the canonical history. Do not copy the working tree with Windows Explorer. Replace `<GITHUB_OWNER>` before running these commands:
