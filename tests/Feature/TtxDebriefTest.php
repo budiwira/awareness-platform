@@ -316,6 +316,19 @@ test('completion requires all six ratings and the complete after-action summary'
         ->assertOk();
 });
 
+test('debrief presentation explains deterministic evidence requirements and print support', function () {
+    $source = file_get_contents(resource_path('js/Pages/Tenant/Ttx/Sessions/Debrief.vue'));
+
+    expect($source)
+        ->toContain('Timeline Inject & Bukti Keputusan')
+        ->toContain('Evaluasi Kualitatif & Findings')
+        ->toContain('Rating, evidence, dan finding dicatat terpisah')
+        ->toContain('Konten tidak dibuat otomatis.')
+        ->toContain('Empat bagian After-Action Summary lengkap dan tersimpan.')
+        ->toContain('Cetak Hasil / AAR', '@media print')
+        ->not->toContain('numeric score', 'AI AAR');
+});
+
 test('modern session completion creates qualitative evidence without a numeric score', function () {
     $fixture = ttxDebriefFixture();
 

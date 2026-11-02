@@ -284,6 +284,8 @@ const confirmDiscardDecision = () => {
     showCancellation.value = true;
 };
 
+const printResult = () => window.print();
+
 onMounted(load);
 </script>
 
@@ -319,7 +321,10 @@ onMounted(load);
                     <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
                     Kembali ke Sessions
                 </Link>
-                <BaseButton variant="secondary" size="sm" :disabled="busy" @click="load({ confirmDiscard: true })">
+                <BaseButton v-if="complete" class="print-hidden" variant="secondary" size="sm" @click="printResult">
+                    Cetak Hasil / AAR
+                </BaseButton>
+                <BaseButton class="print-hidden" variant="secondary" size="sm" :disabled="busy" @click="load({ confirmDiscard: true })">
                     Segarkan
                 </BaseButton>
             </header>
@@ -385,7 +390,7 @@ onMounted(load);
 
             <section class="section-card">
                 <div class="section-heading">
-                    <div><p class="eyebrow">Timeline Resmi</p><h2 class="font-display text-xl font-bold t-ink">Respons Selama Exercise</h2></div>
+                    <div><p class="eyebrow">Timeline Inject & Bukti Keputusan</p><h2 class="font-display text-xl font-bold t-ink">Respons Tim Selama Session</h2></div>
                 </div>
                 <div class="timeline-list">
                     <article v-for="inject in data.session.injects" :key="inject.id" class="timeline-item">
@@ -421,7 +426,7 @@ onMounted(load);
 
             <section class="section-card">
                 <div class="section-heading">
-                    <div><p class="eyebrow">Capability Review</p><h2 class="font-display text-xl font-bold t-ink">Evaluasi Kualitatif</h2><p class="t-muted">{{ requiredCount }} dimensi wajib sesuai snapshot sesi. Evaluasi lain tetap ditampilkan sebagai konteks historis.</p></div>
+                    <div><p class="eyebrow">Capability Review</p><h2 class="font-display text-xl font-bold t-ink">Evaluasi Kualitatif & Findings</h2><p class="t-muted">{{ requiredCount }} dimensi wajib sesuai snapshot sesi. Rating, evidence, dan finding dicatat terpisah; evaluasi lain tetap ditampilkan sebagai konteks historis.</p></div>
                     <BaseButton v-if="editable" :loading="savingEvaluation" :disabled="interactionBlocked" @click="saveEvaluation">
                         {{ savingEvaluation ? 'Menyimpan...' : 'Simpan Evaluasi' }}
                     </BaseButton>
@@ -495,6 +500,7 @@ onMounted(load);
                     <div><p class="eyebrow">Dokumentasi Akhir</p><h2 class="font-display text-xl font-bold t-ink">After-Action Summary</h2></div>
                     <BaseButton v-if="editable" :loading="savingAar" :disabled="interactionBlocked" @click="saveAar">{{ savingAar ? 'Menyimpan...' : 'Simpan Ringkasan' }}</BaseButton>
                 </div>
+                <p class="aar-grounding">Ringkasan final ditulis fasilitator berdasarkan timeline, keputusan tim, evidence, dan finding di atas. Konten tidak dibuat otomatis.</p>
                 <div class="aar-grid">
                     <template v-for="field in aarFields" :key="field.key">
                         <BaseTextarea v-if="editable" v-model="aar[field.key]" :label="field.label" :rows="5" :maxlength="10000" required />
@@ -505,7 +511,18 @@ onMounted(load);
             </section>
 
             <section v-if="editable" class="finalize-card">
-                <div><h2 class="font-display text-lg font-bold t-ink">Finalisasi Sesi</h2><p>Pastikan {{ requiredCount }} rating wajib{{ data.session.response_contract_version >= 2 ? ', Evidence, dan Finding yang bermakna' : '' }} serta seluruh ringkasan telah disimpan. Action Item opsional. Tindakan ini tidak dapat dibatalkan.</p><p v-if="unsaved" role="status">Masih ada perubahan belum disimpan.</p></div>
+                <div>
+                    <h2 class="font-display text-lg font-bold t-ink">Finalisasi Sesi</h2>
+                    <p>Server akan memeriksa persyaratan berikut sebelum menyelesaikan Session:</p>
+                    <ul class="completion-requirements">
+                        <li>{{ requiredCount }} rating kualitatif wajib telah diisi.</li>
+                        <li v-if="data.session.response_contract_version >= 2">Evidence dan finding bermakna tersedia untuk setiap capability wajib.</li>
+                        <li>Empat bagian After-Action Summary lengkap dan tersimpan.</li>
+                        <li>Seluruh draf perubahan telah disimpan; Action Item tetap opsional.</li>
+                    </ul>
+                    <p>Tindakan ini tidak dapat dibatalkan.</p>
+                    <p v-if="unsaved" role="status">Masih ada perubahan belum disimpan.</p>
+                </div>
                 <BaseButton :loading="finalizing" :disabled="interactionBlocked || unsaved" aria-haspopup="dialog" @click="requestFinalize">{{ finalizing ? 'Menyelesaikan...' : 'Selesaikan Sesi' }}</BaseButton>
                 <BaseButton v-if="data.session.permissions?.can_cancel" variant="secondary" :disabled="interactionBlocked" @click="requestCancellation">Batalkan Session</BaseButton>
             </section>
@@ -560,8 +577,9 @@ onMounted(load);
 .response-box { padding: var(--sp-3); border-left: 3px solid var(--brand); background: var(--surface); }.response-box span { color: var(--muted); font-size: .75rem; font-weight: 700; text-transform: uppercase; }.response-box p { margin: var(--sp-1) 0 0; white-space: pre-wrap; }
 .evaluation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); margin-top: var(--sp-5); }.evaluation-card { display: grid; gap: var(--sp-4); }.dimension-title { justify-content: flex-start; margin: 0; }.dimension-title h3 { margin: 0; color: var(--ink); }
 .action-card { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); align-items: end; }.new-action { margin-top: var(--sp-6); padding-top: var(--sp-5); border-top: 1px solid var(--line); }.new-action h3 { margin-bottom: var(--sp-3); }
-.field-help { color: var(--muted); font-size: .85rem; margin: 0; }.report-fields { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }.report-fields dt, .report-fields h3 { font-weight: 700; margin-top: var(--sp-3); }.report-fields dd, .report-fields p { white-space: pre-wrap; margin: var(--sp-1) 0 0; }.action-report { grid-column: 1 / -1; }
+.field-help, .aar-grounding { color: var(--muted); font-size: .85rem; margin: 0; }.aar-grounding { margin-top: var(--sp-3); line-height: 1.6; }.report-fields { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }.report-fields dt, .report-fields h3 { font-weight: 700; margin-top: var(--sp-3); }.report-fields dd, .report-fields p { white-space: pre-wrap; margin: var(--sp-1) 0 0; }.action-report { grid-column: 1 / -1; }
 .aar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.finalize-card p { margin: var(--sp-1) 0 0; color: var(--muted); }.section-heading { align-items: flex-start; }
+.completion-requirements { display: grid; gap: var(--sp-1); margin: var(--sp-3) 0 0; padding-left: var(--sp-5); color: var(--ink); font-size: .875rem; list-style: disc; }
 .debrief-page .t-muted, .back-link, .response-box span { color: var(--ink); }
 .debrief-page :deep(.base-badge--danger) { color: color-mix(in srgb, var(--danger) 70%, var(--ink)); }
 .finalize-modal { display: grid; gap: var(--sp-4); padding: var(--sp-6); color: var(--ink); }
@@ -572,4 +590,10 @@ onMounted(load);
 @media (max-width: 1024px) { .action-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .hero-card, .section-heading, .finalize-card { align-items: stretch; flex-direction: column; }.hero-card, .section-card, .finalize-card, .finalize-modal { padding: var(--sp-4); }.evaluation-grid, .aar-grid, .action-card { grid-template-columns: minmax(0, 1fr); }.timeline-title .date { width: 100%; margin-left: 0; }.finalize-modal__actions { flex-direction: column-reverse; }.finalize-modal__actions :deep(.base-btn) { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .back-link { transition: none; } }
+@media print {
+    .debrief-page { gap: 1rem; color: #111; print-color-adjust: exact; }
+    .print-hidden, .back-link, .finalize-card { display: none !important; }
+    .hero-card, .section-card { padding: 1rem; border-color: #b8b8b8; border-radius: 0; box-shadow: none; break-inside: avoid; }
+    .timeline-item, .evaluation-card, .action-card, .response-box { background: transparent; break-inside: avoid; }
+}
 </style>
