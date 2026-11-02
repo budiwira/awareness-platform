@@ -20,6 +20,12 @@ $env:FLAGSHIP_DEMO='1'; php reports/flagship-demo/serve.php
 
 URL: `http://127.0.0.1:8012`
 
+Smoke test browser (jalankan ketika server aktif):
+
+```powershell
+npx playwright test --config=reports/flagship-demo/playwright.config.ts
+```
+
 ## Akun tenant
 
 Password semua akun: `password` (demo/test only).
