@@ -154,6 +154,14 @@ test.describe.serial('TTX-2 runtime authority and entitlement browser contract',
         expect(await facilitator.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await expectNoSeriousAxeViolations(facilitator.page);
 
+        await participant.page.goto('/me/tabletop');
+        await expect(participant.page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expect(participant.page.getByRole('heading', { name: 'Session Tabletop Saya' })).toBeVisible();
+        await expect(participant.page.getByRole('heading', { name: 'E2E Completed History' })).toBeVisible();
+        await expect(participant.page.getByText(/Jadwal informatif:/).first()).toBeVisible();
+        expect(await participant.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await expectNoSeriousAxeViolations(participant.page);
+
         await participant.page.goto(`/ttx/sessions/${metadata.completedSessionId}/participant-result`);
         await expect(participant.page.locator('html')).toHaveAttribute('data-theme', theme);
         await expect(participant.page.getByRole('heading', { name: 'E2E Completed History' })).toBeVisible();
