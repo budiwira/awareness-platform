@@ -853,7 +853,7 @@ onMounted(() => fetchSession());
                                             selectedInject.response_summary
                                                 ?.responded ?? 0
                                         }}
-                                        /
+                                        dari
                                         {{
                                             selectedInject.response_summary
                                                 ?.total ?? 0
@@ -876,9 +876,9 @@ onMounted(() => fetchSession());
                                                 entry.response
                                                     ? selectedInject.status ===
                                                       "locked"
-                                                        ? "Locked"
-                                                        : "Submitted"
-                                                    : "Waiting / Not Submitted"
+                                                        ? "Terkunci"
+                                                        : "Dikirim"
+                                                    : "Belum merespons"
                                             }}</span>
                                         </li>
                                     </ul>
@@ -904,7 +904,7 @@ onMounted(() => fetchSession());
                                                             ? selectedInject.status ===
                                                               "locked"
                                                                 ? "Terkunci"
-                                                                : "Submitted"
+                                                                : "Dikirim"
                                                             : "Belum merespons"
                                                     }}
                                                 </BaseBadge>
