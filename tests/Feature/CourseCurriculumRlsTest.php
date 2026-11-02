@@ -27,7 +27,7 @@ test('curriculum RLS adds only narrow learner and historical assignment reads', 
         'media_assets' => ['media_assets_assigned_learner_select', 'media_assets_platform_authoring'],
         'video_contents' => ['video_contents_assigned_learner_select', 'video_contents_platform_authoring'],
         'video_caption_tracks' => ['video_caption_tracks_assigned_learner_select', 'video_caption_tracks_platform_authoring'],
-        'quiz_placements' => ['quiz_placements_course_learner_select', 'quiz_placements_platform_authoring'],
+        'quiz_placements' => ['quiz_placements_course_learner_select', 'quiz_placements_platform_authoring', 'quiz_placements_tenant_reporting_select'],
     ];
 
     foreach ($expected as $table => $expectedPolicies) {

@@ -153,6 +153,35 @@ function unlockAwarenessPosttest($test, array $fixture, int $baselineCorrect = 0
     )->assertRedirect();
 }
 
+test('tenant report exposes learning evidence without assessment secrets or runtime grants', function () {
+    $fixture = courseAwarenessAssessmentFixture();
+    unlockAwarenessPosttest($this, $fixture, 2);
+
+    $posttest = startAwarenessQuiz($this, $fixture, 'posttestItem');
+    submitAwarenessQuiz($this, $fixture, 'posttestItem', 'posttestQuestions', $posttest, 4)
+        ->assertOk()
+        ->assertJsonPath('score', 100)
+        ->assertJsonPath('passed', true);
+
+    $response = $this->actingAs($fixture['admin'])->get(route('tenant.reports'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('report.learning_evidence.course.average_pretest', 50)
+            ->where('report.learning_evidence.course.average_best_posttest', 100)
+            ->where('report.learning_evidence.course.average_learning_gain', 50));
+
+    foreach ([
+        'Pertanyaan 1?',
+        'Jawaban kedua benar.',
+        'Jawab berdasarkan pemahaman Anda.',
+        'correct_index',
+        'option_orders',
+        'course_quiz_attempt_grants',
+    ] as $secret) {
+        $response->assertDontSee($secret, false);
+    }
+});
+
 test('submitted low and zero Pretest establishes one baseline and unlocks protected content without falsifying pass', function () {
     $fixture = courseAwarenessAssessmentFixture();
     $articleRoute = route('user.courses.items.show', [$fixture['assignment'], $fixture['article']->id]);
