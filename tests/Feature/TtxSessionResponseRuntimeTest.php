@@ -754,14 +754,27 @@ test('missing expected_revision on update is rejected', function () {
 
 test('mass-assignment fields from client input are ignored on create', function () {
     [, , , $participant, , , $session, $sessionInject] = ttxResponseRuntimeFixture();
+    $participantTeamId = TtxSessionParticipant::query()
+        ->where('session_id', $session->id)
+        ->where('user_id', $participant->id)
+        ->value('team_id');
 
     $response = $this->actingAs($participant)->postJson(route('tenant.ttx.sessions.responses.store', $session), [
         'session_inject_id' => $sessionInject->id,
         'decision' => 'Integrity check',
         'tenant_id' => 'evil-tenant',
         'session_id' => 9999,
+        'session_team_id' => 9999,
+        'participant_id' => 9999,
+        'user_id' => 9999,
         'submitted_by' => 9999,
+        'submitted_at' => '2000-01-01T00:00:00Z',
+        'last_edited_by' => 9999,
+        'locked_at' => '2000-01-01T00:00:00Z',
         'revision' => 999,
+        'score' => 100,
+        'status' => 'completed',
+        'lifecycle' => 'completed',
     ]);
 
     $response->assertStatus(201);
@@ -769,8 +782,15 @@ test('mass-assignment fields from client input are ignored on create', function 
     $stored = TtxSessionResponse::where('session_inject_id', $sessionInject->id)->first();
     expect($stored->tenant_id)->toBe($session->tenant_id)
         ->and($stored->session_id)->toBe($session->id)
+        ->and($stored->session_inject_id)->toBe($sessionInject->id)
+        ->and($stored->session_team_id)->toBe($participantTeamId)
         ->and($stored->submitted_by)->toBe($participant->id)
-        ->and($stored->revision)->toBe(1);
+        ->and($stored->submitted_at->year)->not->toBe(2000)
+        ->and($stored->last_edited_by)->toBeNull()
+        ->and($stored->locked_at)->toBeNull()
+        ->and($stored->revision)->toBe(1)
+        ->and($session->fresh()->status)->toBe(TtxSessionStatus::InProgress)
+        ->and($sessionInject->fresh()->status)->toBe(TtxSessionInjectStatus::Active);
 });
 
 test('mass-assignment fields from client input are ignored on update', function () {
@@ -782,21 +802,38 @@ test('mass-assignment fields from client input are ignored on update', function 
     ]);
 
     $responseId = $create->json('id');
+    $original = TtxSessionResponse::findOrFail($responseId);
 
     $this->actingAs($participant)->putJson(route('tenant.ttx.sessions.responses.update', [$session, $responseId]), [
         'expected_revision' => 1,
         'decision' => 'Updated',
+        'tenant_id' => 'evil-tenant',
+        'session_id' => 9999,
+        'session_inject_id' => 9999,
+        'session_team_id' => 9999,
+        'participant_id' => 9999,
         'submitted_by' => 9999,
+        'submitted_at' => '2000-01-01T00:00:00Z',
         'revision' => 999,
         'last_edited_by' => 9999,
+        'locked_at' => '2000-01-01T00:00:00Z',
+        'score' => 100,
+        'status' => 'completed',
+        'lifecycle' => 'completed',
     ]);
 
-    $this->assertDatabaseHas('ttx_session_responses', [
-        'id' => $responseId,
-        'submitted_by' => $participant->id,
-        'revision' => 2,
-        'last_edited_by' => $participant->id,
-    ]);
+    $stored = TtxSessionResponse::findOrFail($responseId);
+    expect($stored->tenant_id)->toBe($original->tenant_id)
+        ->and($stored->session_id)->toBe($original->session_id)
+        ->and($stored->session_inject_id)->toBe($original->session_inject_id)
+        ->and($stored->session_team_id)->toBe($original->session_team_id)
+        ->and($stored->submitted_by)->toBe($participant->id)
+        ->and($stored->submitted_at->equalTo($original->submitted_at))->toBeTrue()
+        ->and($stored->revision)->toBe(2)
+        ->and($stored->last_edited_by)->toBe($participant->id)
+        ->and($stored->locked_at)->toBeNull()
+        ->and($session->fresh()->status)->toBe(TtxSessionStatus::InProgress)
+        ->and($sessionInject->fresh()->status)->toBe(TtxSessionInjectStatus::Active);
 });
 
 // ─── AUDIT ────────────────────────────────────────────────
