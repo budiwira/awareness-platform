@@ -99,6 +99,7 @@ const navIcons = {
     badge: ['M12 15a6 6 0 100-12 6 6 0 000 12z', 'M8.5 14.5L7 22l5-3 5 3-1.5-7.5'],
     certificate: ['M12 15a6 6 0 100-12 6 6 0 000 12z', 'M8.5 14.5L7 22l5-3 5 3-1.5-7.5'],
     history: ['M3 12a9 9 0 109-9 9.8 9.8 0 00-6.4 2.5L3 8', 'M3 3v5h5M12 7v5l3 2'],
+    audit: ['M9 12l2 2 4-4', 'M5 3h14v18H5z', 'M9 7h6M9 17h6'],
     leaderboard: ['M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z', 'M7 6H4v1a4 4 0 004 4M17 6h3v1a4 4 0 01-4 4'],
     legacy: ['M3 12a9 9 0 109-9 9.8 9.8 0 00-6.4 2.5L3 8', 'M3 3v5h5M12 7v5l3 2'],
 };
@@ -120,6 +121,7 @@ const menus = computed(() => {
                 { label: 'Tenants', route: 'platform.tenants.index', icon: 'tenants' },
                 { label: 'Platform Users', route: 'platform.users.index', icon: 'users' },
                 { label: 'Reports', route: 'platform.reports', icon: 'reports' },
+                { label: 'Audit Log', route: 'platform.audit-logs.index', icon: 'audit' },
                 { label: 'Packages', route: 'platform.packages.index', icon: 'packages' },
                 { label: 'Billing Requests', route: 'platform.billing.requests', icon: 'billing' },
             ]},
@@ -149,6 +151,7 @@ const menus = computed(() => {
             ]},
             { section: 'Insight', items: [
                 { label: 'Laporan', route: 'tenant.reports', icon: 'reports' },
+                { label: 'Audit Log', route: 'tenant.audit-logs.index', icon: 'audit' },
             ]},
             { section: 'Pengaturan', collapsible: true, icon: 'tenants', items: [
                 { label: 'Pengguna', route: 'tenant.users.index', icon: 'users' },

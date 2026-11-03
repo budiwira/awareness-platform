@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Http\Controllers\CtfEventLeaderboardController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PhishingTrapController;
 use App\Http\Controllers\Platform\AwarenessTaxonomyController as PlatformAwarenessTaxonomyController;
@@ -115,6 +116,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
         ->name('platform.')
         ->group(function () {
             Route::get('/dashboard', [PlatformReportController::class, 'dashboard'])->name('dashboard');
+            Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
             Route::get('/courses', [PlatformCourseController::class, 'index'])->name('courses.index');
             Route::post('/courses', [PlatformCourseController::class, 'store'])->name('courses.store');
             Route::get('/courses/{course}', [PlatformCourseController::class, 'show'])->name('courses.show');
@@ -330,6 +332,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                     ],
                 ]);
             })->name('dashboard');
+            Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
             // Organization & User Management
             Route::get('/users', [TenantUserController::class, 'index'])->name('users.index');
