@@ -199,7 +199,8 @@ test('completed facilitator result print retains deterministic report content an
   await expect(page.getByRole('heading', { name: 'After-Action Summary' })).toBeVisible();
 
   await page.emulateMedia({ media: 'print' });
-  await expect(page.locator('.app-shell-sidebar')).toBeHidden();
+  await expect(page.locator('.app-shell > aside')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Buka menu navigasi' })).toBeVisible();
   await expect(page.locator('.app-shell-topbar')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Cetak Hasil / AAR' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Segarkan' })).toBeHidden();

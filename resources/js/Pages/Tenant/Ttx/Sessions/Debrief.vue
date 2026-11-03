@@ -591,7 +591,6 @@ onMounted(load);
 @media (max-width: 640px) { .hero-card, .section-heading, .finalize-card { align-items: stretch; flex-direction: column; }.hero-card, .section-card, .finalize-card, .finalize-modal { padding: var(--sp-4); }.evaluation-grid, .aar-grid, .action-card { grid-template-columns: minmax(0, 1fr); }.timeline-title .date { width: 100%; margin-left: 0; }.finalize-modal__actions { flex-direction: column-reverse; }.finalize-modal__actions :deep(.base-btn) { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .back-link { transition: none; } }
 @media print {
-    :global(.app-shell-sidebar),
     :global(.app-shell-topbar),
     :global(.app-shell-lifecycle),
     :global(#navigation-drawer),

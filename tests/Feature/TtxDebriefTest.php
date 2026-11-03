@@ -327,10 +327,11 @@ test('debrief presentation explains deterministic evidence requirements and prin
         ->toContain('Konten tidak dibuat otomatis.')
         ->toContain('Empat bagian After-Action Summary lengkap dan tersimpan.')
         ->toContain('Cetak Hasil / AAR', '@media print')
-        ->toContain(':global(.app-shell-sidebar)', ':global(.app-shell-topbar)', ':global(.app-shell-main)', ':global(.toast-region)')
+        ->toContain(':global(#navigation-drawer)', ':global(.app-shell-topbar)', ':global(.app-shell-main)', ':global(.toast-region)')
         ->not->toContain('numeric score', 'AI AAR')
         ->and($layout)
-        ->toContain('app-shell-sidebar', 'app-shell-topbar', 'app-shell-lifecycle', 'app-shell-main');
+        ->toContain('NavigationDrawer', 'Buka menu navigasi', 'app-shell-topbar', 'app-shell-lifecycle', 'app-shell-main')
+        ->not->toContain('app-shell-sidebar');
 });
 
 test('modern session completion creates qualitative evidence without a numeric score', function () {
