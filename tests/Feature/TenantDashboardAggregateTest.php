@@ -22,19 +22,20 @@ beforeEach(function () {
     $this->user2 = User::factory()->create(['tenant_id' => $this->tenant->id, 'role' => UserRole::User]);
 });
 
-test('tenant dashboard memuat agregat kesadaran', function () {
+test('tenant dashboard memuat state Course tanpa skor komposit', function () {
     $response = actingAs($this->admin)->get(route('tenant.dashboard'));
 
     $response->assertOk();
     $response->assertInertia(fn ($page) => $page
         ->component('Tenant/Dashboard')
         ->has('stats')
-        ->has('stats.avg_awareness_score')
-        ->has('stats.completion_rate')
-        ->has('stats.tier_baik')
-        ->has('stats.tier_cukup')
-        ->has('stats.tier_perlu_perbaikan')
-        ->has('stats.tier_belum_mengerjakan')
+        ->missing('stats.avg_awareness_score')
+        ->missing('stats.tier_baik')
+        ->has('courseStats.assigned')
+        ->has('courseStats.in_progress')
+        ->has('courseStats.needs_attention')
+        ->has('courseStats.completed')
+        ->has('courseStats.completion_rate')
     );
 });
 

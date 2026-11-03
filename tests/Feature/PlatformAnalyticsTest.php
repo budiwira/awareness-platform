@@ -36,7 +36,7 @@ test('platform dashboard shows aggregate summary', function () {
     );
 });
 
-test('platform dashboard shows top tenants by risk', function () {
+test('platform dashboard shows raw tenant operational indicators without composite risk', function () {
     $superAdmin = User::factory()->superAdmin()->create();
 
     $tenant1 = Tenant::factory()->create(['name' => 'High Risk Corp']);
@@ -50,7 +50,8 @@ test('platform dashboard shows top tenants by risk', function () {
     $response->assertOk();
     $response->assertInertia(fn ($page) => $page
         ->component('Platform/Dashboard')
-        ->has('top_tenants_by_risk')
+        ->has('tenant_operational_indicators')
+        ->missing('tenant_operational_indicators.0.risk_score')
     );
 });
 

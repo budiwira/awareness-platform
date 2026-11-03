@@ -15,13 +15,13 @@ class PlatformReportController extends Controller
     public function dashboard(Request $request)
     {
         $summary = $this->analyticsService->getPlatformSummary();
-        $topTenants = $this->analyticsService->getTopTenantsByRisk();
+        $tenantIndicators = $this->analyticsService->getTenantOperationalIndicators();
         $planDistribution = $this->analyticsService->getPlanDistribution();
         $phishingAdoption = $this->analyticsService->getPhishingAdoption();
 
         return Inertia::render('Platform/Dashboard', [
             'summary' => $summary,
-            'top_tenants_by_risk' => $topTenants,
+            'tenant_operational_indicators' => $tenantIndicators,
             'plan_distribution' => $planDistribution,
             'phishing_adoption' => $phishingAdoption,
         ]);

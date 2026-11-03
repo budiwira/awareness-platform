@@ -219,8 +219,11 @@ final class LearningEvidenceReconciliation
             'completed' => $rows->where('status', CourseAssignmentStatus::Completed->value)->count(),
             'cancelled' => $rows->where('status', CourseAssignmentStatus::Cancelled->value)->count(),
             'average_pretest' => $this->averageNullable($rows->pluck('baseline_pretest_score')),
+            'pretest_evidence_count' => $rows->whereNotNull('baseline_pretest_score')->count(),
             'average_best_posttest' => $this->averageNullable($rows->pluck('best_posttest_score')),
+            'posttest_evidence_count' => $rows->whereNotNull('best_posttest_score')->count(),
             'average_learning_gain' => $this->averageNullable($rows->pluck('learning_gain')),
+            'learning_gain_evidence_count' => $rows->whereNotNull('learning_gain')->count(),
             'posttest_attempts_used' => (int) $rows->sum('posttest_attempts_used'),
             'pass_rate' => $assessed->isEmpty()
                 ? null
@@ -244,6 +247,7 @@ final class LearningEvidenceReconciliation
             'completed' => $rows->where('status', 'completed')->count(),
             'cancelled' => $rows->where('status', 'cancelled')->count(),
             'average_historical_score' => $this->averageNullable($rows->pluck('historical_score')),
+            'historical_score_evidence_count' => $rows->whereNotNull('historical_score')->count(),
             'learning_gain' => null,
             'evidence_note' => 'Skor legacy adalah bukti historis dan bukan Learning Gain Course.',
         ];

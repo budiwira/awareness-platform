@@ -30,6 +30,7 @@ use App\Models\User;
 use App\Services\AwarenessProgramLearnerReadModel;
 use App\Services\AwarenessProgramService;
 use App\Services\CourseAssignmentService;
+use App\Services\CourseAssignmentLifecycleService;
 use App\Services\CourseLearningGainProjection;
 use App\Services\CourseQuizExhaustionEvidence;
 use App\Services\CourseSequentialAccessService;
@@ -180,6 +181,68 @@ test('tenant report exposes learning evidence without assessment secrets or runt
     ] as $secret) {
         $response->assertDontSee($secret, false);
     }
+});
+
+test('platform reporting reconciles authoritative Course states and assessment evidence across tenants on each request', function () {
+    $alpha = courseAwarenessAssessmentFixture();
+    $alpha['tenant']->forceFill(['name' => 'Alpha Reporting'])->save();
+    unlockAwarenessPosttest($this, $alpha, 2);
+    $alphaPosttest = startAwarenessQuiz($this, $alpha, 'posttestItem');
+    submitAwarenessQuiz($this, $alpha, 'posttestItem', 'posttestQuestions', $alphaPosttest, 4)->assertOk();
+
+    $assignedLearner = User::factory()->create(['tenant_id' => $alpha['tenant']->id, 'role' => UserRole::User]);
+    app(CourseAssignmentService::class)->create($alpha['admin'], $assignedLearner->id, $alpha['course']->id);
+    $progressLearner = User::factory()->create(['tenant_id' => $alpha['tenant']->id, 'role' => UserRole::User]);
+    $inProgress = app(CourseAssignmentService::class)->create($alpha['admin'], $progressLearner->id, $alpha['course']->id);
+    app(CourseAssignmentLifecycleService::class)->start($inProgress);
+
+    $beta = courseAwarenessAssessmentFixture();
+    $beta['tenant']->forceFill(['name' => 'Beta Reporting'])->save();
+    unlockAwarenessPosttest($this, $beta, 2);
+    $clock = now();
+    for ($attemptNumber = 1; $attemptNumber <= 3; $attemptNumber++) {
+        $attempt = startAwarenessQuiz($this, $beta, 'posttestItem');
+        submitAwarenessQuiz($this, $beta, 'posttestItem', 'posttestQuestions', $attempt, 1)->assertOk();
+        if ($attemptNumber < 3) {
+            $clock = $clock->copy()->addHours(2)->addSecond();
+            Carbon::setTestNow($clock);
+        }
+    }
+    Carbon::setTestNow();
+
+    expect($beta['assignment']->fresh()->status)->toBe(CourseAssignmentStatus::NeedsAttention);
+
+    $response = $this->actingAs($alpha['platform'])->get(route('platform.reports'))->assertOk();
+    $response->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('rows.0.name', 'Alpha Reporting')
+        ->where('rows.0.course.assigned', 1)
+        ->where('rows.0.course.in_progress', 1)
+        ->where('rows.0.course.needs_attention', 0)
+        ->where('rows.0.course.completed', 1)
+        ->where('rows.0.course.average_pretest', 50)
+        ->where('rows.0.course.average_best_posttest', 100)
+        ->where('rows.0.course.average_learning_gain', 50)
+        ->where('rows.1.name', 'Beta Reporting')
+        ->where('rows.1.course.assigned', 0)
+        ->where('rows.1.course.in_progress', 0)
+        ->where('rows.1.course.needs_attention', 1)
+        ->where('rows.1.course.completed', 0)
+        ->where('rows.1.course.average_pretest', 50)
+        ->where('rows.1.course.average_best_posttest', 25)
+        ->where('rows.1.course.average_learning_gain', -25)
+        ->where('learning_sources.course.assignments', 4)
+        ->where('learning_sources.course.average_pretest', 50)
+        ->where('learning_sources.course.average_best_posttest', 62.5)
+        ->where('learning_sources.course.average_learning_gain', 12.5));
+
+    $newLearner = User::factory()->create(['tenant_id' => $beta['tenant']->id, 'role' => UserRole::User]);
+    app(CourseAssignmentService::class)->create($beta['admin'], $newLearner->id, $beta['course']->id);
+
+    $this->actingAs($alpha['platform'])->get(route('platform.reports'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('rows.1.course.assigned', 1)
+            ->where('learning_sources.course.assignments', 5));
 });
 
 test('submitted low and zero Pretest establishes one baseline and unlocks protected content without falsifying pass', function () {

@@ -3,7 +3,6 @@ import { computed } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { BaseCard } from '@/Components';
-import ScoreRing from '@/Components/ScoreRing.vue';
 
 const props = defineProps({
     stats: Object,
@@ -11,8 +10,8 @@ const props = defineProps({
     courseStats: Object,
 });
 
-const tierPercent = (count) => {
-    const total = props.stats.tier_baik + props.stats.tier_cukup + props.stats.tier_perlu_perbaikan + props.stats.tier_belum_mengerjakan;
+const statePercent = count => {
+    const total = props.courseStats.assigned + props.courseStats.in_progress + props.courseStats.needs_attention + props.courseStats.completed;
     return total > 0 ? (count / total * 100).toFixed(1) : 0;
 };
 
@@ -85,90 +84,66 @@ const formatDate = (value) => value
             <span class="font-semibold" style="color: var(--brand-contrast)">Kelola Course →</span>
         </Link>
 
-        <!-- Stats utama dengan ScoreRing -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <BaseCard>
-                <div class="flex flex-col items-center">
-                    <ScoreRing :value="stats.avg_awareness_score" :size="120" label="Rata-rata Skor Kesadaran" />
-                </div>
-            </BaseCard>
+        <section class="mb-8" aria-labelledby="course-state-heading">
+            <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+                <div><h2 id="course-state-heading" class="font-display text-xl font-bold t-ink">Status pembelajaran Course</h2><p class="mt-1 text-sm t-muted">Jumlah siklus penugasan menurut state authoritative Course, bukan skor komposit.</p></div>
+                <p class="text-sm font-semibold tabular-nums t-ink">{{ courseStats.completion_rate === null ? 'Belum ada penugasan' : `${courseStats.completion_rate}% selesai` }}</p>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <BaseCard><p class="text-xs font-semibold uppercase tracking-wide t-muted">Ditugaskan</p><p class="mt-2 text-right font-display text-3xl font-bold tabular-nums t-ink">{{ courseStats.assigned }}</p></BaseCard>
+                <BaseCard><p class="text-xs font-semibold uppercase tracking-wide t-muted">Sedang dipelajari</p><p class="mt-2 text-right font-display text-3xl font-bold tabular-nums t-ink">{{ courseStats.in_progress }}</p></BaseCard>
+                <BaseCard><p class="text-xs font-semibold uppercase tracking-wide t-muted">Perlu perhatian</p><p class="mt-2 text-right font-display text-3xl font-bold tabular-nums" style="color:var(--warn)">{{ courseStats.needs_attention }}</p></BaseCard>
+                <BaseCard><p class="text-xs font-semibold uppercase tracking-wide t-muted">Selesai</p><p class="mt-2 text-right font-display text-3xl font-bold tabular-nums t-ink">{{ courseStats.completed }}</p></BaseCard>
+            </div>
+        </section>
 
-            <BaseCard>
-                <div class="flex flex-col items-center">
-                    <ScoreRing :value="stats.completion_rate" :size="120" label="Tingkat Penyelesaian" />
-                </div>
-            </BaseCard>
-
-            <BaseCard title="Distribusi Kesadaran">
-                <div class="space-y-2">
-                    <div class="flex items-center justify-between text-sm">
-                        <span class="chip-brand">Baik</span>
-                        <span class="font-semibold" style="color: var(--ink)">{{ stats.tier_baik }}</span>
-                    </div>
-                    <div class="flex items-center justify-between text-sm">
-                        <span class="badge-warn">Cukup</span>
-                        <span class="font-semibold" style="color: var(--ink)">{{ stats.tier_cukup }}</span>
-                    </div>
-                    <div class="flex items-center justify-between text-sm">
-                        <span class="badge-danger">Perlu Perbaikan</span>
-                        <span class="font-semibold" style="color: var(--ink)">{{ stats.tier_perlu_perbaikan }}</span>
-                    </div>
-                    <div class="flex items-center justify-between text-sm">
-                        <span class="t-muted">Belum Mengerjakan</span>
-                        <span class="font-semibold" style="color: var(--ink)">{{ stats.tier_belum_mengerjakan }}</span>
-                    </div>
-                </div>
-            </BaseCard>
-        </div>
-
-        <!-- Distribusi visual bar -->
-        <BaseCard title="Distribusi Visual" class="mb-8">
+        <BaseCard title="Distribusi state Course" class="mb-8">
             <div class="flex gap-1 h-8 rounded-lg overflow-hidden">
                 <div
-                    v-if="stats.tier_baik > 0"
+                    v-if="courseStats.assigned > 0"
+                    class="transition-all"
+                    style="background: var(--status-ready-fg)"
+                    :style="{ width: statePercent(courseStats.assigned) + '%' }"
+                    :title="`Ditugaskan: ${courseStats.assigned}`"
+                ></div>
+                <div
+                    v-if="courseStats.in_progress > 0"
                     class="transition-all"
                     style="background: var(--brand)"
-                    :style="{ width: tierPercent(stats.tier_baik) + '%' }"
-                    :title="`Baik: ${stats.tier_baik}`"
+                    :style="{ width: statePercent(courseStats.in_progress) + '%' }"
+                    :title="`Sedang dipelajari: ${courseStats.in_progress}`"
                 ></div>
                 <div
-                    v-if="stats.tier_cukup > 0"
+                    v-if="courseStats.needs_attention > 0"
                     class="transition-all"
                     style="background: var(--warn)"
-                    :style="{ width: tierPercent(stats.tier_cukup) + '%' }"
-                    :title="`Cukup: ${stats.tier_cukup}`"
+                    :style="{ width: statePercent(courseStats.needs_attention) + '%' }"
+                    :title="`Perlu perhatian: ${courseStats.needs_attention}`"
                 ></div>
                 <div
-                    v-if="stats.tier_perlu_perbaikan > 0"
+                    v-if="courseStats.completed > 0"
                     class="transition-all"
-                    style="background: var(--danger)"
-                    :style="{ width: tierPercent(stats.tier_perlu_perbaikan) + '%' }"
-                    :title="`Perlu Perbaikan: ${stats.tier_perlu_perbaikan}`"
-                ></div>
-                <div
-                    v-if="stats.tier_belum_mengerjakan > 0"
-                    class="transition-all"
-                    style="background: var(--line)"
-                    :style="{ width: tierPercent(stats.tier_belum_mengerjakan) + '%' }"
-                    :title="`Belum Mengerjakan: ${stats.tier_belum_mengerjakan}`"
+                    style="background: var(--ok)"
+                    :style="{ width: statePercent(courseStats.completed) + '%' }"
+                    :title="`Selesai: ${courseStats.completed}`"
                 ></div>
             </div>
             <div class="flex items-center gap-6 mt-4 text-xs flex-wrap">
                 <div class="flex items-center gap-2">
                     <div class="w-3 h-3 rounded" style="background: var(--brand)"></div>
-                    <span class="text-xs t-muted">Baik ({{ stats.tier_baik }})</span>
+                    <span class="text-xs t-muted">Ditugaskan ({{ courseStats.assigned }})</span>
                 </div>
                 <div class="flex items-center gap-2">
                     <div class="w-3 h-3 rounded" style="background: var(--warn)"></div>
-                    <span class="text-xs t-muted">Cukup ({{ stats.tier_cukup }})</span>
+                    <span class="text-xs t-muted">Sedang dipelajari ({{ courseStats.in_progress }})</span>
                 </div>
                 <div class="flex items-center gap-2">
                     <div class="w-3 h-3 rounded" style="background: var(--danger)"></div>
-                    <span class="text-xs t-muted">Perlu Perbaikan ({{ stats.tier_perlu_perbaikan }})</span>
+                    <span class="text-xs t-muted">Perlu perhatian ({{ courseStats.needs_attention }})</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <div class="w-3 h-3 rounded" style="background: var(--line)"></div>
-                    <span style="color: var(--muted)">Belum Mengerjakan ({{ stats.tier_belum_mengerjakan }})</span>
+                    <div class="w-3 h-3 rounded" style="background: var(--ok)"></div>
+                    <span style="color: var(--muted)">Selesai ({{ courseStats.completed }})</span>
                 </div>
             </div>
         </BaseCard>
@@ -232,7 +207,7 @@ const formatDate = (value) => value
                         <div class="font-display font-semibold t-ink">Laporan</div>
                         <span class="text-xs font-medium t-muted">Lihat</span>
                     </div>
-                    <p class="text-sm mt-1" style="color: var(--muted)">Skor awareness + ekspor CSV.</p>
+                    <p class="text-sm mt-1" style="color: var(--muted)">Bukti Course dan riwayat legacy terpisah.</p>
                 </BaseCard>
             </Link>
             <Link :href="route('tenant.billing.index')">

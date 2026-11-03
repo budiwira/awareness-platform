@@ -7,7 +7,7 @@ import EmptyState from '@/Components/EmptyState.vue';
 
 const props = defineProps({
     summary: { type: Object, required: true },
-    top_tenants_by_risk: { type: Array, default: () => [] },
+    tenant_operational_indicators: { type: Array, default: () => [] },
     plan_distribution: { type: Array, default: () => [] },
     phishing_adoption: { type: Object, required: true },
 });
@@ -66,22 +66,22 @@ const quickLinks = [
         </section>
 
         <div class="mb-8 grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(18rem,0.75fr)]">
-            <section class="min-w-0 fade-in" aria-labelledby="risk-heading">
-                <BaseTableContainer labelled-by="risk-heading">
+            <section class="min-w-0 fade-in" aria-labelledby="operations-heading">
+                <BaseTableContainer labelled-by="operations-heading">
                     <div class="flex flex-col gap-3 border-b px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6" style="border-color: var(--line)">
-                        <div><h2 id="risk-heading" class="font-display text-lg font-bold t-ink">Indikator risiko historis</h2><p class="mt-1 text-xs t-muted">Metodologi legacy Module + phishing; tidak mencakup Course Learning Gain.</p></div>
+                        <div><h2 id="operations-heading" class="font-display text-lg font-bold t-ink">Konteks operasional historis</h2><p class="mt-1 text-xs t-muted">Fakta legacy dan phishing ditampilkan apa adanya, tanpa skor risiko komposit.</p></div>
                         <Link :href="route('platform.tenants.index')" class="dashboard-link">Lihat tenants</Link>
                     </div>
-                    <table v-if="top_tenants_by_risk.length" class="w-full text-sm">
-                        <thead><tr class="border-b text-left t-muted" style="border-color: var(--line)"><th class="px-6 py-3">Organisasi</th><th class="px-6 py-3 text-right">Pengguna</th><th class="px-6 py-3 text-right">Legacy completion</th><th class="px-6 py-3 text-right">Legacy score</th><th class="px-6 py-3 text-right">Klik phishing</th><th class="px-6 py-3 text-right">Indikator historis</th><th class="px-6 py-3">Paket</th></tr></thead>
+                    <table v-if="tenant_operational_indicators.length" class="w-full text-sm">
+                        <thead><tr class="border-b text-left t-muted" style="border-color: var(--line)"><th class="px-6 py-3">Organisasi</th><th class="px-6 py-3 text-right">Pengguna</th><th class="px-6 py-3 text-right">Legacy completion</th><th class="px-6 py-3 text-right">Legacy score</th><th class="px-6 py-3 text-right">Klik phishing</th><th class="px-6 py-3">Paket</th></tr></thead>
                         <tbody>
-                            <tr v-for="(tenant, index) in top_tenants_by_risk" :key="tenant.tenant_id" class="border-b last:border-b-0" style="border-color: var(--line)">
-                                <td class="px-6 py-4"><div class="flex items-center gap-3"><span class="rank" :class="{ 'rank--first': index === 0 }">{{ index + 1 }}</span><span class="font-medium t-ink">{{ tenant.tenant_name }}</span></div></td>
-                                <td class="px-6 py-4 text-right tabular-nums t-ink">{{ formatNumber(tenant.users_count) }}</td><td class="px-6 py-4 text-right tabular-nums t-ink">{{ formatScore(tenant.completion_rate) }}%</td><td class="px-6 py-4 text-right tabular-nums t-ink">{{ formatScore(tenant.avg_score) }}</td><td class="px-6 py-4 text-right font-semibold tabular-nums" style="color: var(--danger)">{{ formatNumber(tenant.phishing_clicked) }}</td><td class="px-6 py-4 text-right font-bold tabular-nums" style="color: var(--danger)">{{ formatScore(tenant.risk_score) }}</td><td class="px-6 py-4"><span class="badge chip-brand">{{ tenant.current_plan }}</span></td>
+                            <tr v-for="tenant in tenant_operational_indicators" :key="tenant.tenant_id" class="border-b last:border-b-0" style="border-color: var(--line)">
+                                <td class="px-6 py-4 font-medium t-ink">{{ tenant.tenant_name }}</td>
+                                <td class="px-6 py-4 text-right tabular-nums t-ink">{{ formatNumber(tenant.users_count) }}</td><td class="px-6 py-4 text-right tabular-nums t-ink">{{ formatScore(tenant.completion_rate) }}%</td><td class="px-6 py-4 text-right tabular-nums t-ink">{{ formatScore(tenant.avg_score) }}</td><td class="px-6 py-4 text-right font-semibold tabular-nums t-ink">{{ formatNumber(tenant.phishing_clicked) }}</td><td class="px-6 py-4"><span class="badge chip-brand">{{ tenant.current_plan }}</span></td>
                             </tr>
                         </tbody>
                     </table>
-                    <EmptyState v-else title="Belum ada data risiko" message="Data akan muncul setelah organisasi memiliki aktivitas awareness." />
+                    <EmptyState v-else title="Belum ada aktivitas historis" message="Data akan muncul setelah organisasi memiliki aktivitas legacy atau phishing." />
                 </BaseTableContainer>
             </section>
 
@@ -119,7 +119,6 @@ const quickLinks = [
 .metric-card { display:flex;min-width:0;align-items:flex-start;gap:var(--sp-4);border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);padding:var(--sp-5);box-shadow:var(--shadow-sm) }
 .metric-icon { display:grid;width:2.75rem;height:2.75rem;flex:0 0 auto;place-items:center;border-radius:var(--r-lg);background:var(--brand-soft);color:var(--brand) }.metric-icon svg{width:1.35rem;height:1.35rem;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.metric-label{color:var(--muted);font-size:.75rem}.metric-value{margin-top:.15rem;color:var(--ink);font-family:var(--font-sans);font-size:2rem;font-weight:700;line-height:1.1;letter-spacing:-.03em}.metric-note{margin-top:.4rem;color:var(--muted);font-size:.7rem}
 .dashboard-link{align-items:center;justify-content:center;border-radius:var(--r-full);color:var(--brand-contrast);font-size:.75rem;font-weight:600;transition:color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}.dashboard-link:hover{color:var(--brand-chip-text)}.dashboard-link:active{transform:translateY(1px)}
-.rank{display:grid;width:1.75rem;height:1.75rem;flex:0 0 auto;place-items:center;border-radius:var(--r-full);background:var(--surface-2);color:var(--muted);font-size:.7rem;font-weight:700}.rank--first{background:var(--danger-bg);color:var(--danger)}
 .attention-item,.workspace-card{display:flex;align-items:center;gap:var(--sp-3);border:1px solid var(--line);border-radius:var(--r-lg);color:var(--muted);transition:border-color var(--dur) var(--ease),background-color var(--dur) var(--ease),color var(--dur) var(--ease),transform var(--dur-fast) var(--ease),box-shadow var(--dur) var(--ease)}.attention-item{padding:var(--sp-3)}.workspace-card{justify-content:space-between;padding:var(--sp-5);background:var(--surface);box-shadow:var(--shadow-sm)}.attention-item:hover,.workspace-card:hover{border-color:var(--brand);background:var(--surface-2);color:var(--brand);box-shadow:var(--shadow-md)}.attention-item:active,.workspace-card:active{transform:translateY(1px)}.attention-value{display:grid;min-width:2.5rem;height:2.5rem;place-items:center;border-radius:var(--r-lg);background:var(--warn-bg);color:var(--warn);font-weight:700;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.dashboard-link,.attention-item,.workspace-card{transition:none}}
 </style>

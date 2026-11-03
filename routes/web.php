@@ -63,18 +63,12 @@ use App\Http\Controllers\User\MyTrainingController as UserTrainingController;
 use App\Http\Controllers\User\TtxSessionController as UserTtxSessionController;
 use App\Http\Middleware\EnsureTrialEmailIsVerified;
 use App\Http\Middleware\EnsureTrialOnboardingIsComplete;
-use App\Models\CaseParticipation;
 use App\Models\CourseAssignment;
-use App\Models\ModuleAssignment;
 use App\Models\PhishingCampaign;
 use App\Models\PhishingTarget;
-use App\Models\QuizAttempt;
 use App\Models\Tenant;
-use App\Models\TtxScore;
 use App\Models\User;
 use App\Services\TenantEntitlement;
-use App\Support\Scoring\AwarenessScore;
-use App\Support\Scoring\CtfAwarenessProjection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -278,51 +272,13 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                 $tenantId = $request->user()->tenant_id;
 
                 $users = User::where('tenant_id', $tenantId)->get();
-                $assignments = ModuleAssignment::where('tenant_id', $tenantId)->get();
-                $attempts = QuizAttempt::where('tenant_id', $tenantId)->whereNull('course_assignment_id')->get();
-                $ctfProjection = app(CtfAwarenessProjection::class);
-                $totalCtfAwarenessWeight = $ctfProjection->eligibleWeight();
-
-                $gAssign = $assignments->groupBy('user_id');
-                $gQuiz = $attempts->groupBy('user_id');
-                $gCase = CaseParticipation::where('tenant_id', $tenantId)->get()->groupBy('user_id');
-                $gCtfContribution = $ctfProjection->contributionsForUsers($tenantId, $users->pluck('id'))->groupBy('user_id');
-                $gTtx = TtxScore::where('tenant_id', $tenantId)->get()->groupBy('user_id');
                 $gPhishing = PhishingTarget::whereHas('campaign', function ($q) use ($tenantId) {
                     $q->where('tenant_id', $tenantId);
                 })->get()->groupBy('user_id');
 
-                $scorer = new AwarenessScore;
                 $entitlement = $request->user()->tenant ? app(TenantEntitlement::class)->getEntitledFeatures($request->user()->tenant) : null;
-
-                // Hitung awareness score per user
-                $scores = $users->map(function ($u) use ($scorer, $gAssign, $gQuiz, $gCase, $gCtfContribution, $gTtx, $gPhishing, $totalCtfAwarenessWeight, $entitlement) {
-                    $awareness = $scorer->compute(
-                        $gAssign->get($u->id, collect()),
-                        $gQuiz->get($u->id, collect()),
-                        $gCase->get($u->id, collect()),
-                        $gCtfContribution->get($u->id, collect()),
-                        $gTtx->get($u->id, collect()),
-                        $totalCtfAwarenessWeight,
-                        $entitlement,
-                        $gPhishing->get($u->id, collect())
-                    );
-
-                    return $awareness['overall'];
-                });
-
-                $avgScore = $scores->count() > 0 ? (int) round($scores->avg()) : 0;
-
-                // Distribusi 4 tier
-                $baik = $scores->filter(fn ($s) => $s >= 70)->count();
-                $cukup = $scores->filter(fn ($s) => $s >= 40 && $s < 70)->count();
-                $perluPerbaikan = $scores->filter(fn ($s) => $s > 0 && $s < 40)->count();
-                $belumMengerjakan = $scores->filter(fn ($s) => $s === 0)->count();
-
-                // % penugasan completed
-                $completionRate = $assignments->count() > 0
-                    ? (int) round($assignments->where('status', 'completed')->count() / $assignments->count() * 100)
-                    : 0;
+                $courseAssignments = CourseAssignment::where('tenant_id', $tenantId)->get();
+                $courseDenominator = $courseAssignments->where('status.value', '!=', 'cancelled')->count();
 
                 // Phishing awareness stats (jika tenant punya fitur phishing)
                 $phishingStats = null;
@@ -358,18 +314,19 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                         'total_users' => $users->count(),
                         'active_users' => $users->where('is_active', true)->count(),
                         'admins' => $users->where('role', UserRole::TenantAdmin->value)->count(),
-                        'avg_awareness_score' => $avgScore,
-                        'completion_rate' => $completionRate,
-                        'tier_baik' => $baik,
-                        'tier_cukup' => $cukup,
-                        'tier_perlu_perbaikan' => $perluPerbaikan,
-                        'tier_belum_mengerjakan' => $belumMengerjakan,
                     ],
                     'phishingStats' => $phishingStats,
                     'courseStats' => [
-                        'active' => CourseAssignment::where('tenant_id', $tenantId)->whereIn('status', ['assigned', 'in_progress'])->count(),
-                        'needs_attention' => CourseAssignment::where('tenant_id', $tenantId)->where('status', 'needs_attention')->count(),
-                        'completed' => CourseAssignment::where('tenant_id', $tenantId)->where('status', 'completed')->count(),
+                        'assigned' => $courseAssignments->where('status.value', 'assigned')->count(),
+                        'in_progress' => $courseAssignments->where('status.value', 'in_progress')->count(),
+                        'active' => $courseAssignments->whereIn('status.value', ['assigned', 'in_progress'])->count(),
+                        'needs_attention' => $courseAssignments->where('status.value', 'needs_attention')->count(),
+                        'completed' => $courseAssignments->where('status.value', 'completed')->count(),
+                        'cancelled' => $courseAssignments->where('status.value', 'cancelled')->count(),
+                        'total' => $courseAssignments->count(),
+                        'completion_rate' => $courseDenominator > 0
+                            ? (int) round($courseAssignments->where('status.value', 'completed')->count() / $courseDenominator * 100)
+                            : null,
                     ],
                 ]);
             })->name('dashboard');
