@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\UserRole;
-use App\Http\Controllers\CtfEventLeaderboardController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\CtfEventLeaderboardController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PhishingTrapController;
 use App\Http\Controllers\Platform\AwarenessTaxonomyController as PlatformAwarenessTaxonomyController;

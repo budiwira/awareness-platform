@@ -2,12 +2,13 @@
 
 namespace App\Services\Reporting;
 
+use App\Enums\UserRole;
 use App\Models\Package;
 use App\Models\PhishingCampaign;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Enums\UserRole;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class PlatformAnalyticsService
@@ -168,11 +169,13 @@ class PlatformAnalyticsService
         return array_slice($indicators, 0, 5);
     }
 
-    /** @param \Illuminate\Support\Collection<int, array<string, mixed>> $rows */
+    /** @param Collection<int, array<string, mixed>> $rows */
     private function weightedAverage($rows, string $averageKey, string $countKey): ?float
     {
         $evidenceCount = (int) $rows->sum($countKey);
-        if ($evidenceCount === 0) return null;
+        if ($evidenceCount === 0) {
+            return null;
+        }
 
         $weightedTotal = $rows->sum(fn (array $row): float => (float) ($row[$averageKey] ?? 0) * (int) ($row[$countKey] ?? 0));
 

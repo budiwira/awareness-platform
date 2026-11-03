@@ -1,9 +1,9 @@
 <?php
 
-use App\Models\ModuleAssignment;
 use App\Models\Course;
 use App\Models\CourseAssignment;
 use App\Models\CourseVersion;
+use App\Models\ModuleAssignment;
 use App\Models\Tenant;
 use App\Models\TrainingModule;
 use App\Models\User;

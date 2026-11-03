@@ -1,10 +1,10 @@
 <?php
 
-use App\Models\Tenant;
-use App\Models\User;
 use App\Models\Course;
 use App\Models\CourseAssignment;
 use App\Models\CourseVersion;
+use App\Models\Tenant;
+use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('platform dashboard exposes real platform stats', function () {
