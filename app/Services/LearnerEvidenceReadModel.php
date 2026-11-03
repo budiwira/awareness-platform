@@ -55,6 +55,7 @@ class LearnerEvidenceReadModel
             ->where('learner_id', $learner->id)
             ->where(function ($query) use ($targetIds): void {
                 $query->whereIn('status', [
+                    CourseAssignmentStatus::InProgress->value,
                     CourseAssignmentStatus::Completed->value,
                     CourseAssignmentStatus::Cancelled->value,
                     CourseAssignmentStatus::NeedsAttention->value,
@@ -62,6 +63,9 @@ class LearnerEvidenceReadModel
             })
             ->with([
                 'courseVersion:id,title,version_number',
+                'courseVersion.modules:id,course_version_id',
+                'courseVersion.modules.learningItems:id,course_module_id,is_required',
+                'completions:id,course_assignment_id,learning_item_id',
                 'certificate:id,course_assignment_id',
             ])
             ->orderByRaw('COALESCE(completed_at, cancelled_at, started_at, assigned_at) DESC')
@@ -82,6 +86,16 @@ class LearnerEvidenceReadModel
             $additionalLearning = $additionalLearningIds->has($assignment->id);
             $presentation = $this->historyState($assignment->status);
             $version = $assignment->getRelation('courseVersion');
+            $requiredItemIds = $version instanceof CourseVersion
+                ? $version->modules->flatMap->learningItems->where('is_required', true)->pluck('id')
+                : collect();
+            $completedRequired = $assignment->completions
+                ->whereIn('learning_item_id', $requiredItemIds)
+                ->count();
+            $requiredTotal = $requiredItemIds->count();
+            $percentage = $requiredTotal > 0
+                ? (int) round($completedRequired / $requiredTotal * 100)
+                : 0;
 
             return [
                 'course_title' => $version instanceof CourseVersion ? $version->title : 'Course tersimpan',
@@ -93,6 +107,14 @@ class LearnerEvidenceReadModel
                 'assigned_at' => $assignment->assigned_at?->toIso8601String(),
                 'completed_at' => $assignment->completed_at?->toIso8601String(),
                 'cancelled_at' => $assignment->cancelled_at?->toIso8601String(),
+                'progress' => [
+                    'completed_required' => $completedRequired,
+                    'required_total' => $requiredTotal,
+                    'percentage' => $percentage,
+                ],
+                'continue_url' => $assignment->status === CourseAssignmentStatus::InProgress
+                    ? route('user.courses.continue', $assignment)
+                    : null,
                 'certificate_url' => $assignment->certificate === null
                     ? null
                     : route('user.courses.certificate', $assignment),
@@ -109,7 +131,7 @@ class LearnerEvidenceReadModel
             CourseAssignmentStatus::Completed => ['label' => 'Selesai', 'description' => 'Pembelajaran ini telah diselesaikan dan buktinya tetap tersimpan.', 'variant' => 'completed'],
             CourseAssignmentStatus::Cancelled => ['label' => 'Dibatalkan', 'description' => 'Siklus pembelajaran ini telah dibatalkan. Tidak ada tindakan lanjutan.', 'variant' => 'neutral'],
             CourseAssignmentStatus::NeedsAttention => ['label' => 'Perlu perhatian', 'description' => 'Course memerlukan tindakan sebelum dapat dilanjutkan. Progres tersimpan.', 'variant' => 'warning'],
-            CourseAssignmentStatus::InProgress => ['label' => 'Sedang dipelajari', 'description' => 'Pembelajaran tambahan ini masih berlangsung.', 'variant' => 'active'],
+            CourseAssignmentStatus::InProgress => ['label' => 'Sedang dipelajari', 'description' => 'Pembelajaran ini masih berlangsung. Progres tersimpan dan dapat dilanjutkan.', 'variant' => 'active'],
             CourseAssignmentStatus::Assigned => ['label' => 'Ditugaskan', 'description' => 'Pembelajaran tambahan ini telah ditugaskan.', 'variant' => 'info'],
         };
     }

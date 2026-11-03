@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** @return array<string, mixed> */
-function learnerEvidenceFixture(): array
+function learnerEvidenceFixture(int $requiredItemCount = 1, int $completedItemCount = 1): array
 {
     $tenant = Tenant::factory()->create();
     $platform = User::factory()->superAdmin()->create();
@@ -61,17 +61,21 @@ function learnerEvidenceFixture(): array
         'title' => 'Modul',
         'position' => 1,
     ]);
-    $item = LearningItem::forceCreate([
-        'course_module_id' => $module->id,
-        'type' => 'article',
-        'title' => 'Artikel Wajib',
-        'position' => 1,
-        'is_required' => true,
-    ]);
-    ArticleContent::forceCreate([
-        'learning_item_id' => $item->id,
-        'content_html' => '<p>Konten aman.</p>',
-    ]);
+    $items = collect(range(1, $requiredItemCount))->map(function (int $position) use ($module): LearningItem {
+        $item = LearningItem::forceCreate([
+            'course_module_id' => $module->id,
+            'type' => 'article',
+            'title' => 'Artikel Wajib '.$position,
+            'position' => $position,
+            'is_required' => true,
+        ]);
+        ArticleContent::forceCreate([
+            'learning_item_id' => $item->id,
+            'content_html' => '<p>Konten aman.</p>',
+        ]);
+
+        return $item;
+    });
     DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
     DB::statement('SET CONSTRAINTS ALL DEFERRED');
     $version->forceFill([
@@ -82,10 +86,29 @@ function learnerEvidenceFixture(): array
     $course->forceFill(['current_published_version_id' => $version->id])->save();
     $package->courses()->attach($course->id, ['created_by' => $platform->id, 'created_at' => now()]);
     $assignment = app(CourseAssignmentService::class)->create($admin, $learner->id, $course->id);
-    app(CourseCompletionService::class)->completeArticle($learner, $assignment, $item->id);
+    $items->take($completedItemCount)->each(
+        fn (LearningItem $item) => app(CourseCompletionService::class)->completeArticle($learner, $assignment->fresh(), $item->id)
+    );
+    $item = $items->first();
 
-    return compact('tenant', 'platform', 'admin', 'learner', 'package', 'subscription', 'course', 'version', 'item', 'assignment');
+    return compact('tenant', 'platform', 'admin', 'learner', 'package', 'subscription', 'course', 'version', 'item', 'items', 'assignment');
 }
+
+test('in-progress Course appears in learning history with server-authoritative progress', function () {
+    $fixture = learnerEvidenceFixture(requiredItemCount: 3, completedItemCount: 2);
+    $history = app(LearnerEvidenceReadModel::class)->history($fixture['learner'])['history']['data'];
+
+    expect($history)->toHaveCount(1)
+        ->and($history[0]['status_label'])->toBe('Sedang dipelajari')
+        ->and($history[0]['badge_variant'])->toBe('active')
+        ->and($history[0]['progress'])->toBe([
+            'completed_required' => 2,
+            'required_total' => 3,
+            'percentage' => 67,
+        ])
+        ->and($history[0]['continue_url'])->toBe(route('user.courses.continue', $fixture['assignment']))
+        ->and($history[0]['certificate_url'])->toBeNull();
+});
 
 test('learner evidence remains assignment specific after entitlement loss and Course retirement', function () {
     $fixture = learnerEvidenceFixture();

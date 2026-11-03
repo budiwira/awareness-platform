@@ -45,7 +45,7 @@ const retry = () => router.reload({ only: ['history', 'error'] });
                 <div>
                     <p class="text-xs font-bold uppercase tracking-[0.16em]" style="color:var(--brand-contrast)">Progres</p>
                     <h1 id="history-title" class="mt-1 font-display text-3xl font-bold t-ink sm:text-4xl">Learning History</h1>
-                    <p class="mt-2 max-w-2xl text-sm leading-6 t-muted sm:text-base">Tinjau bukti Course yang telah Anda selesaikan atau ikuti sebelumnya. Setiap siklus penugasan tetap dicatat secara terpisah.</p>
+                    <p class="mt-2 max-w-2xl text-sm leading-6 t-muted sm:text-base">Pantau pembelajaran yang sedang berjalan serta bukti Course yang telah selesai. Setiap siklus penugasan tetap dicatat secara terpisah.</p>
                 </div>
             </header>
 
@@ -82,9 +82,23 @@ const retry = () => router.reload({ only: ['history', 'error'] });
                                     <h2 class="mt-3 font-display text-xl font-bold leading-snug t-ink">{{ entry.course_title }}</h2>
                                     <p v-if="entry.course_version" class="mt-1 text-sm t-muted">Course {{ entry.course_version }}</p>
                                     <p class="mt-3 max-w-2xl text-sm leading-6 t-muted">{{ entry.status_description }}</p>
+                                    <div v-if="entry.continue_url" class="mt-4 max-w-xl" data-testid="history-progress">
+                                        <div class="mb-2 flex items-center justify-between gap-4 text-sm">
+                                            <span class="font-semibold t-ink">Progres pembelajaran</span>
+                                            <span class="font-semibold tabular-nums t-ink">{{ entry.progress.percentage }}%</span>
+                                        </div>
+                                        <div class="history-progress" role="progressbar" :aria-label="`Progres ${entry.course_title}`" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="entry.progress.percentage">
+                                            <span :style="{ width: `${entry.progress.percentage}%` }" />
+                                        </div>
+                                        <p class="mt-2 text-xs t-muted">{{ entry.progress.completed_required }} dari {{ entry.progress.required_total }} materi wajib selesai</p>
+                                    </div>
                                 </div>
 
-                                <Link v-if="entry.certificate_url" :href="entry.certificate_url" class="btn btn-secondary min-h-[44px] self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" :aria-label="`Lihat sertifikat ${entry.course_title}`">
+                                <Link v-if="entry.continue_url" :href="entry.continue_url" class="btn btn-primary min-h-[44px] self-start" :aria-label="`Lanjutkan ${entry.course_title}`">
+                                    Lanjutkan Course
+                                    <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
+                                </Link>
+                                <Link v-else-if="entry.certificate_url" :href="entry.certificate_url" class="btn btn-secondary min-h-[44px] self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" :aria-label="`Lihat sertifikat ${entry.course_title}`">
                                     Lihat sertifikat
                                     <svg class="h-4 w-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" /></svg>
                                 </Link>
@@ -118,7 +132,7 @@ const retry = () => router.reload({ only: ['history', 'error'] });
             </template>
 
             <section v-else class="card" aria-label="Learning History kosong">
-                <EmptyState title="Belum ada riwayat pembelajaran" message="Course yang telah Anda selesaikan atau ikuti sebelumnya akan muncul di sini.">
+                <EmptyState title="Belum ada aktivitas pembelajaran" message="Course yang sedang Anda pelajari atau telah selesai akan muncul di sini.">
                     <template #icon>
                         <svg class="mx-auto mb-3 h-10 w-10" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="var(--brand)" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.4 2.5L3 8" /><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v5h5M12 7v5l3 2" /></svg>
                     </template>
@@ -133,9 +147,10 @@ const retry = () => router.reload({ only: ['history', 'error'] });
 .history-hero__icon { display:grid; width:3rem; height:3rem; flex:none; place-items:center; border-radius:1rem; background:var(--brand-soft); color:var(--brand-contrast); }
 .history-list { position:relative; display:grid; gap:1rem; }.history-list::before { position:absolute; top:1.5rem; bottom:1.5rem; left:.35rem; width:1px; background:var(--line); content:""; }.history-item { position:relative; padding-left:1.5rem; }.history-marker { position:absolute; top:1.7rem; left:0; z-index:1; width:.75rem; height:.75rem; border:2px solid var(--surface); border-radius:999px; background:var(--brand); box-shadow:0 0 0 2px var(--brand-soft); }
 .history-card { box-shadow:var(--shadow-sm); transition:border-color 180ms ease,box-shadow 180ms ease,transform 180ms ease; }.history-card:hover { border-color:var(--card-hover); box-shadow:var(--shadow-md); transform:translateY(-2px); }
+.history-progress { height:.55rem; overflow:hidden; border-radius:999px; background:var(--track); }.history-progress span { display:block; height:100%; border-radius:inherit; background:var(--brand); transition:width 180ms ease; }
 .history-date dt { color:var(--ink); font-size:.75rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }.history-date dd { margin-top:.3rem; color:var(--ink); font-size:.875rem; font-weight:600; }
 .pagination-card { display:flex; align-items:center; justify-content:space-between; gap:.75rem; border:1px solid var(--line); border-radius:1.25rem; padding:.75rem; background:var(--surface); }
 .pagination-link { display:inline-flex; min-height:44px; align-items:center; justify-content:center; border-radius:999px; padding:.55rem 1rem; color:var(--ink); font-size:.875rem; font-weight:600; transition:background-color 150ms ease,transform 150ms ease; }.pagination-link:hover { background:var(--surface-2); }.pagination-link:active { transform:translateY(1px); }.pagination-link:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }.pagination-link.is-disabled { color:var(--muted); opacity:.6; }
 @media (max-width:480px) { .history-hero { flex-direction:column; }.pagination-card { flex-wrap:wrap; }.pagination-card p { order:-1; width:100%; text-align:center; } }
-@media (prefers-reduced-motion:reduce) { .history-card { transition:none; }.history-card:hover { transform:none; } }
+@media (prefers-reduced-motion:reduce) { .history-card,.history-progress span { transition:none; }.history-card:hover { transform:none; } }
 </style>
