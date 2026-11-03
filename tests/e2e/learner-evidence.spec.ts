@@ -66,8 +66,8 @@ test('Certificates preserves recurring evidence with secure access across respon
 
   const drawer = await openLearnerNavigation(page);
   await expect(drawer.getByRole('link', { name: 'Sertifikat' })).toHaveAttribute('aria-current', 'page');
-  await expect(drawer.getByRole('link', { name: 'Riwayat Pembelajaran' })).toBeVisible();
-  await drawer.getByRole('link', { name: 'Riwayat Pembelajaran' }).click();
+  await expect(drawer.getByRole('link', { name: 'Hasil & Progres', exact: true })).toBeVisible();
+  await drawer.getByRole('link', { name: 'Hasil & Progres', exact: true }).click();
   await page.waitForURL('**/me/learning-history');
   await page.goBack();
   await page.waitForURL('**/me/certificates');
@@ -97,6 +97,12 @@ test('Learning History keeps distinct safe cycles and evidence-only states', asy
   await login(page, fixture.dashboardActiveLearnerEmail);
   await page.goto('/me/learning-history');
 
+  const activeEntry = page.locator('article').filter({ hasText: 'Course Keamanan E2E' });
+  await expect(activeEntry).toHaveCount(1);
+  await expect(activeEntry.getByText('Sedang dipelajari', { exact: true })).toBeVisible();
+  await expect(activeEntry.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '33');
+  await expect(activeEntry.getByRole('link', { name: 'Lanjutkan Course' })).toBeVisible();
+
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(value => localStorage.setItem('theme', value), theme);
     for (const width of [390, 768, 1440]) {
@@ -113,7 +119,7 @@ test('Learning History keeps distinct safe cycles and evidence-only states', asy
   }
 
   const drawer = await openLearnerNavigation(page);
-  await expect(drawer.getByRole('link', { name: 'Riwayat Pembelajaran' })).toHaveAttribute('aria-current', 'page');
+  await expect(drawer.getByRole('link', { name: 'Hasil & Progres', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.keyboard.press('Escape');
 
   await login(page, fixture.entitlementHistoryLearnerEmail);
@@ -144,7 +150,7 @@ test('Learning History keeps distinct safe cycles and evidence-only states', asy
 
   await login(page, fixture.dashboardEmptyLearnerEmail);
   await page.goto('/me/learning-history');
-  await expect(page.getByRole('heading', { name: 'Belum ada riwayat pembelajaran' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Belum ada aktivitas pembelajaran' })).toBeVisible();
   await expectHealthy(page);
 
   expect(health.consoleErrors).toEqual([]);

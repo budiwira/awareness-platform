@@ -65,11 +65,11 @@ test('learner shell uses one accessible drawer across supported widths and theme
       await expect(drawer.getByRole('link', { name: 'Leaderboard' })).toHaveCount(0);
       await expect(drawer.getByRole('link', { name: 'Learning Paths' })).toHaveCount(0);
       await expect(drawer.getByRole('link', { name: 'Riwayat Training Legacy' })).toHaveCount(0);
-      await expect(drawer.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+      await expect(drawer.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
 
       await drawer.getByRole('link', { name: 'Badge' }).focus();
       await page.keyboard.press('Tab');
-      await expect(drawer.getByRole('button', { name: 'Tutup menu navigasi' })).toBeFocused();
+      await expect(drawer.getByRole('link', { name: 'Kembali ke dashboard' })).toBeFocused();
 
       if (theme === 'light' && width === 390) {
         await page.mouse.click(width - 4, 120);
@@ -133,15 +133,65 @@ test('theme fallback follows the system and saved preference wins', async ({ pag
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
-test('platform and tenant admins retain the permanent desktop navigation', async ({ page }) => {
+test('platform and tenant admins use the shared drawer with role-safe destinations', async ({ page }) => {
+  test.setTimeout(120_000);
   const failures = observeRuntimeFailures(page);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  for (const email of [fixture.adminEmail, 'superadmin@platform.local']) {
-    await login(page, email);
-    await expect(page.locator('.app-shell > aside')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Buka menu navigasi' })).toBeHidden();
-    await expect(page.getByRole('link', { name: 'Dashboard' }).first()).toBeVisible();
+  const actors = [
+    {
+      email: fixture.adminEmail,
+      dashboard: '/tenant/dashboard',
+      audit: '/tenant/audit-logs',
+      expectedSections: ['Pembelajaran', 'Latihan', 'Pengaturan'],
+      expectedLinks: ['Laporan', 'Audit Log', 'Training Legacy'],
+    },
+    {
+      email: 'superadmin@platform.local',
+      dashboard: '/platform/dashboard',
+      audit: '/platform/audit-logs',
+      expectedSections: ['Content'],
+      expectedLinks: ['Reports', 'Audit Log'],
+    },
+  ];
+
+  for (const actor of actors) {
+    await login(page, actor.email);
+    await expect(page.locator('.app-shell > aside')).toHaveCount(0);
+    const trigger = page.getByRole('button', { name: 'Buka menu navigasi' });
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    const drawer = page.getByRole('dialog', { name: 'SecurAware' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(drawer.getByRole('link', { name: 'Kembali ke dashboard' })).toHaveAttribute('href', new RegExp(`${actor.dashboard}$`));
+    for (const section of actor.expectedSections) await expect(drawer.getByRole('button', { name: section, exact: true })).toBeVisible();
+    for (const label of actor.expectedLinks) await expect(drawer.getByRole('link', { name: label, exact: true })).toBeVisible();
+
+    await drawer.getByRole('link', { name: 'Audit Log', exact: true }).click();
+    await page.waitForURL(`**${actor.audit}`);
+    await expect(page.getByRole('heading', { name: 'Audit Log', exact: true })).toBeVisible();
+    await expect(page).toHaveTitle(/Audit Log - SecurAware$/);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await assertNoSeriousAxeViolations(page);
+
+    const profileLink = page.getByRole('link', { name: 'Buka profil' });
+    await expect(profileLink).toBeVisible();
+    await expect(profileLink).toHaveAttribute('href', /\/profile$/);
+
+    if (actor.dashboard.startsWith('/platform')) {
+      await page.goto('/platform/reports');
+      await expect(page.getByRole('heading', { level: 1, name: 'Adopsi Course dan riwayat legacy' })).toBeVisible();
+      await expect(page.getByText('Current learning adoption', { exact: true })).toBeVisible();
+      await expect(page.getByText(/Risk Score|Tenant Berisiko/i)).toHaveCount(0);
+    } else {
+      await page.goto('/tenant/dashboard');
+      await expect(page.getByRole('heading', { name: 'Status pembelajaran Course' })).toBeVisible();
+      await expect(page.getByText('Distribusi state Course', { exact: true })).toBeVisible();
+      await expect(page.getByText(/Awareness Score|Tier Risiko/i)).toHaveCount(0);
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await assertNoSeriousAxeViolations(page);
   }
 
   expect(failures.consoleErrors).toEqual([]);
