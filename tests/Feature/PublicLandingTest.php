@@ -153,4 +153,15 @@ class PublicLandingTest extends TestCase
         $this->assertStringNotContainsString('imgUimand.svg', $retiredRepresentations);
         $this->assertStringNotContainsString('>SA<', $retiredRepresentations);
     }
+
+    public function test_browser_branding_uses_securaware_title_and_official_asset(): void
+    {
+        $blade = file_get_contents(resource_path('views/app.blade.php'));
+        $bootstrap = file_get_contents(resource_path('js/app.js'));
+
+        $this->assertStringContainsString('<title inertia>SecurAware</title>', $blade);
+        $this->assertStringContainsString('securaware-official-logo.png', $blade);
+        $this->assertStringContainsString("const appName = 'SecurAware'", $bootstrap);
+        $this->assertStringNotContainsString("'Laravel'", $bootstrap);
+    }
 }

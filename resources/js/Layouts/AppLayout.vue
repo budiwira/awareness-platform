@@ -41,12 +41,7 @@ const lifecycleBanner = computed(() => {
     return { variant: 'info', text: `Free Trial berakhir dalam ${days} hari. Tinjau paket agar akses tetap berjalan.`, action: 'Lihat paket' };
 });
 const showNavigation = ref(false);
-let desktopMediaQuery;
 let themeMediaQuery;
-
-const syncNavigationWithBreakpoint = (event) => {
-    if (event.matches && !isLearner.value) closeNavigation();
-};
 
 const openNavigation = () => { showNavigation.value = true; };
 const closeNavigation = () => { showNavigation.value = false; };
@@ -66,9 +61,6 @@ onMounted(() => {
 
     themeMediaQuery.addEventListener('change', syncThemeWithSystem);
 
-    desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
-    syncNavigationWithBreakpoint(desktopMediaQuery);
-    desktopMediaQuery.addEventListener('change', syncNavigationWithBreakpoint);
 });
 
 const syncThemeWithSystem = (event) => {
@@ -78,7 +70,6 @@ const syncThemeWithSystem = (event) => {
 };
 
 onBeforeUnmount(() => {
-    desktopMediaQuery?.removeEventListener('change', syncNavigationWithBreakpoint);
     themeMediaQuery?.removeEventListener('change', syncThemeWithSystem);
 });
 
@@ -112,6 +103,12 @@ const navIcons = {
     legacy: ['M3 12a9 9 0 109-9 9.8 9.8 0 00-6.4 2.5L3 8', 'M3 3v5h5M12 7v5l3 2'],
 };
 
+const dashboardRoute = computed(() => ({
+    super_admin: 'platform.dashboard',
+    tenant_admin: 'tenant.dashboard',
+    user: 'user.dashboard',
+}[user.value?.role] ?? 'home'));
+
 const menus = computed(() => {
     const role = user.value?.role;
     const entitlements = page.props.entitlements;
@@ -137,26 +134,29 @@ const menus = computed(() => {
 
     if (role === 'tenant_admin') {
         return [
-            { section: 'Organisasi', items: [
-                { label: 'Dashboard', route: 'tenant.dashboard' },
-                { label: 'Pengguna', route: 'tenant.users.index' },
-                { label: 'Organisasi', route: 'tenant.organization.index' },
-                { label: 'Penugasan Course', route: 'tenant.course-assignments.index' },
-                { label: 'Course Perlu Perhatian', route: 'tenant.course-assignments.needs-attention' },
+            { section: 'Beranda', items: [
+                { label: 'Dashboard', route: 'tenant.dashboard', icon: 'dashboard' },
             ]},
-            { section: 'Simulasi', items: [
-                { label: 'Phishing', route: 'tenant.phishing.index', locked: !entitlements?.features?.includes('phishing') },
-                { label: 'CTF Events', route: 'tenant.ctf.events.index', activePrefix: '/tenant/ctf/events', locked: !entitlements?.features?.includes('ctf') },
-                { label: 'Tabletop', route: 'tenant.ttx.sessions.index', activePrefix: '/tenant/ttx', locked: !entitlements?.features?.includes('ttx') },
+            { section: 'Pembelajaran', collapsible: true, icon: 'courses', items: [
+                { label: 'Penugasan Course', route: 'tenant.course-assignments.index', icon: 'courses' },
+                { label: 'Penugasan Learning Path', route: 'tenant.learning-path-assignments.index', activePrefixes: ['/tenant/learning-path-assignments', '/tenant/learning-paths'], icon: 'paths' },
+                { label: 'Perlu Perhatian', route: 'tenant.course-assignments.needs-attention', icon: 'reports', secondary: true },
             ]},
-            { section: 'Analitik', items: [
-                { label: 'Laporan', route: 'tenant.reports' },
+            { section: 'Latihan', collapsible: true, icon: 'ctf', items: [
+                { label: 'CTF Events', route: 'tenant.ctf.events.index', activePrefix: '/tenant/ctf/events', icon: 'ctf', locked: !entitlements?.features?.includes('ctf') },
+                { label: 'Tabletop', route: 'tenant.ttx.sessions.index', activePrefix: '/tenant/ttx', icon: 'tabletop', locked: !entitlements?.features?.includes('ttx') },
+                { label: 'Phishing', route: 'tenant.phishing.index', icon: 'reports', locked: !entitlements?.features?.includes('phishing'), secondary: true },
             ]},
-            { section: 'Langganan', items: [
-                { label: 'Langganan', route: 'tenant.billing.index' },
+            { section: 'Insight', items: [
+                { label: 'Laporan', route: 'tenant.reports', icon: 'reports' },
             ]},
-            { section: 'Kompatibilitas', items: [
-                { label: 'Training Legacy', route: 'tenant.assignments.index' },
+            { section: 'Pengaturan', collapsible: true, icon: 'tenants', items: [
+                { label: 'Pengguna', route: 'tenant.users.index', icon: 'users' },
+                { label: 'Struktur Organisasi', route: 'tenant.organization.index', icon: 'tenants' },
+                { label: 'Langganan', route: 'tenant.billing.index', icon: 'billing' },
+            ]},
+            { section: 'Riwayat', subdued: true, items: [
+                { label: 'Training Legacy', route: 'tenant.assignments.index', icon: 'legacy', secondary: true },
             ]},
         ];
     }
@@ -211,7 +211,7 @@ const isActive = (item) => {
     return item.route === longest.route;
 };
 
-const expandedGroups = ref({ Content: false });
+const expandedGroups = ref({ Content: false, Pembelajaran: false, Latihan: false, Pengaturan: false });
 const groupHasActiveItem = (group) => group.items.some(isActive);
 const isGroupExpanded = (group) => !group.collapsible || expandedGroups.value[group.section] === true;
 const toggleGroup = (group) => {
@@ -233,66 +233,12 @@ const logout = () => router.post(route('logout'));
 
 <template>
     <div class="app-shell min-h-screen w-full min-w-0 flex" :data-surface="surface">
-        <!-- Sidebar desktop -->
-        <aside v-if="!isLearner" class="app-shell-sidebar hidden lg:flex lg:flex-col w-64 shrink-0" style="background: var(--shell-sidebar-bg)">
-            <div class="flex items-center px-6 h-16 border-b b-line">
-                <ApplicationLogo class="block h-auto w-full max-w-[190px]" />
-            </div>
-
-            <nav class="flex-1 overflow-y-auto px-4 py-6 space-y-6">
-                <div v-for="group in menus" :key="group.section">
-                    <button
-                        v-if="group.collapsible"
-                        type="button"
-                        class="app-nav-group-toggle mb-2 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
-                        :class="groupHasActiveItem(group) ? 'has-active-child' : ''"
-                        :aria-expanded="isGroupExpanded(group)"
-                        :aria-controls="`desktop-${group.section.toLowerCase()}-navigation`"
-                        @click="toggleGroup(group)"
-                    >
-                        <svg class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                            <path v-for="path in navIcons[group.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" />
-                        </svg>
-                        <span class="flex-1 text-left">{{ group.section }}</span>
-                        <svg class="h-4 w-4 shrink-0 transition-transform duration-150" :class="isGroupExpanded(group) ? 'rotate-180' : ''" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
-                        </svg>
-                    </button>
-                    <div v-else :class="['px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider t-muted', group.visuallyHiddenSection ? 'sr-only' : '']">
-                        {{ group.section }}
-                    </div>
-                    <div v-show="isGroupExpanded(group)" :id="`desktop-${group.section.toLowerCase()}-navigation`" class="space-y-1">
-                        <Link
-                            v-for="item in group.items"
-                            :key="item.route"
-                            :href="route(item.route)"
-                            class="app-nav-item relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nav-active-text)] focus-visible:ring-offset-2"
-                            :class="[isActive(item) ? 'is-active font-medium' : '', group.collapsible ? 'pl-5' : '', group.subdued || item.secondary ? 'text-xs' : '', item.secondary ? 'ml-8' : '']"
-                            :aria-current="isActive(item) ? 'page' : undefined"
-                        >
-                            <svg v-if="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                                <path v-for="path in navIcons[item.icon]" :key="path" stroke-linecap="round" stroke-linejoin="round" :d="path" />
-                            </svg>
-                            <span class="flex-1">{{ item.label }}</span>
-                            <svg v-if="item.locked" class="w-4 h-4" style="color: var(--warn)" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                            </svg>
-                        </Link>
-                    </div>
-                </div>
-            </nav>
-
-            <div class="px-6 py-4 border-t b-line text-[11px] t-muted">
-                {{ user?.tenant_name ?? 'Platform Operations' }}
-            </div>
-        </aside>
-
         <NavigationDrawer :show="showNavigation" labelledby="navigation-drawer-title" @close="closeNavigation">
             <template #header="{ close }">
                 <div class="flex h-16 items-center justify-between border-b b-line px-5">
-                    <div class="flex min-w-0 items-center">
+                    <Link :href="route(dashboardRoute)" class="flex min-h-[44px] min-w-0 items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" aria-label="Kembali ke dashboard" @click="closeNavigation">
                         <ApplicationLogo id="navigation-drawer-title" class="block h-auto w-[180px]" />
-                    </div>
+                    </Link>
                     <button type="button" data-navigation-close class="min-h-[44px] min-w-[44px] rounded-xl p-2 t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" aria-label="Tutup menu navigasi" @click="close">
                         <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
@@ -333,24 +279,32 @@ const logout = () => router.post(route('logout'));
                     </div>
                 </div>
             </nav>
-            <div v-if="isLearner && user?.tenant_name" class="border-t b-line px-6 py-4 text-xs t-muted">{{ user.tenant_name }}</div>
+            <div v-if="user?.tenant_name" class="border-t b-line px-6 py-4 text-xs t-muted">{{ user.tenant_name }}</div>
         </NavigationDrawer>
 
         <!-- Konten -->
         <div class="flex-1 flex flex-col min-w-0">
             <header class="app-shell-topbar h-16 min-w-0 flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-30 backdrop-blur relative" style="background: var(--shell-topbar-bg)">
                 <div class="flex min-w-0 items-center gap-3">
-                    <button type="button" :class="['min-h-[44px] min-w-[44px] rounded-xl p-2 t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2', isLearner ? '' : 'lg:hidden']" aria-label="Buka menu navigasi" aria-controls="navigation-drawer" :aria-expanded="showNavigation" @click="openNavigation">
+                    <button type="button" class="min-h-[44px] min-w-[44px] rounded-xl p-2 t-muted transition-colors duration-150 hover:bg-surface2 hover:t-ink active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2" aria-label="Buka menu navigasi" aria-controls="navigation-drawer" :aria-expanded="showNavigation" @click="openNavigation">
                         <svg class="h-5 w-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                         </svg>
                     </button>
                     <template v-if="isLearner">
-                        <ApplicationLogo class="block h-auto w-[132px] sm:w-[154px]" />
+                        <Link :href="route(dashboardRoute)" class="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" aria-label="Kembali ke dashboard">
+                            <ApplicationLogo class="block h-auto w-[132px] sm:w-[154px]" />
+                        </Link>
                         <div class="hidden h-6 w-px bg-[var(--line)] sm:block" aria-hidden="true" />
                         <div class="hidden truncate text-sm font-medium t-muted sm:block">{{ title }}</div>
                     </template>
-                    <div v-else class="truncate font-display text-lg font-bold t-ink">{{ title }}</div>
+                    <template v-else>
+                        <Link :href="route(dashboardRoute)" class="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" aria-label="Kembali ke dashboard">
+                            <ApplicationLogo class="block h-auto w-[132px] sm:w-[154px]" />
+                        </Link>
+                        <div class="hidden h-6 w-px bg-[var(--line)] sm:block" aria-hidden="true" />
+                        <div class="hidden truncate font-display text-lg font-bold t-ink sm:block">{{ title }}</div>
+                    </template>
                 </div>
 
                 <div class="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -386,7 +340,7 @@ const logout = () => router.post(route('logout'));
                         {{ user.tenant_name }}
                     </span>
 
-                    <div v-if="!isLearner" class="flex items-center gap-3">
+                    <Link v-if="!isLearner" :href="route('profile.edit')" class="flex min-h-[44px] items-center gap-3 rounded-xl px-2 transition-colors duration-150 hover:bg-surface2 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]" aria-label="Buka profil">
                         <div 
                             v-if="user?.avatar_path"
                             class="w-8 h-8 rounded-full ring-2 overflow-hidden bg-cover bg-center"
@@ -403,7 +357,7 @@ const logout = () => router.post(route('logout'));
                             <div class="text-sm font-medium t-ink">{{ user?.name }}</div>
                             <div class="text-[11px] t-muted">{{ user?.role_label }}</div>
                         </div>
-                    </div>
+                    </Link>
 
                     <button v-if="!isLearner" class="min-h-[44px] min-w-[44px] rounded-lg transition-colors t-muted hover:bg-surface2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 active:translate-y-px" type="button" aria-label="Keluar" title="Keluar" @click="logout" @mouseenter="$event.currentTarget.style.color = 'var(--danger)'" @mouseleave="$event.currentTarget.style.color = ''">
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

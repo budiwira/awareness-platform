@@ -8,7 +8,7 @@ import 'nprogress/nprogress.css';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = 'SecurAware';
 
 NProgress.configure({
     barSelector: '[role="progressbar"]',
