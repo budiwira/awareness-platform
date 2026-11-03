@@ -84,13 +84,38 @@ it('requires the explicit flagship marker and refuses production before bootstra
 });
 
 it('prepares an exact isolated flagship process environment including explicit empty DB URL', function () {
-    FlagshipDemoSafety::prepareProcessEnvironment();
+    $names = ['APP_ENV', 'DB_CONNECTION', 'DB_DATABASE', 'DB_OWNER_DATABASE', 'DB_URL'];
+    $previous = collect($names)->mapWithKeys(fn (string $name): array => [$name => [
+        'process' => getenv($name),
+        'env_exists' => array_key_exists($name, $_ENV),
+        'env' => $_ENV[$name] ?? null,
+        'server_exists' => array_key_exists($name, $_SERVER),
+        'server' => $_SERVER[$name] ?? null,
+    ]]);
 
-    expect(getenv('APP_ENV'))->toBe('flagship-demo')
-        ->and(getenv('DB_DATABASE'))->toBe('awareness_flagship_demo')
-        ->and(getenv('DB_OWNER_DATABASE'))->toBe('awareness_flagship_demo')
-        ->and(array_key_exists('DB_URL', $_ENV))->toBeTrue()
-        ->and($_ENV['DB_URL'])->toBe('');
+    try {
+        FlagshipDemoSafety::prepareProcessEnvironment();
+
+        expect(getenv('APP_ENV'))->toBe('flagship-demo')
+            ->and(getenv('DB_DATABASE'))->toBe('awareness_flagship_demo')
+            ->and(getenv('DB_OWNER_DATABASE'))->toBe('awareness_flagship_demo')
+            ->and(array_key_exists('DB_URL', $_ENV))->toBeTrue()
+            ->and($_ENV['DB_URL'])->toBe('');
+    } finally {
+        foreach ($previous as $name => $state) {
+            $state['process'] === false ? putenv($name) : putenv("{$name}={$state['process']}");
+            if ($state['env_exists']) {
+                $_ENV[$name] = $state['env'];
+            } else {
+                unset($_ENV[$name]);
+            }
+            if ($state['server_exists']) {
+                $_SERVER[$name] = $state['server'];
+            } else {
+                unset($_SERVER[$name]);
+            }
+        }
+    }
 });
 
 it('checks server-reported identities before allowing a direct destructive artisan command', function () {
