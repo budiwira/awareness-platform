@@ -46,6 +46,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
+use Tests\Support\CoursePosttestTestClock;
+
+afterEach(function (): void {
+    Carbon::setTestNow();
+});
 
 function courseAwarenessAssessmentFixture(): array
 {
@@ -184,6 +189,7 @@ test('tenant report exposes learning evidence without assessment secrets or runt
 });
 
 test('platform reporting reconciles authoritative Course states and assessment evidence across tenants on each request', function () {
+    $clock = CoursePosttestTestClock::freeze(3);
     $alpha = courseAwarenessAssessmentFixture();
     $alpha['tenant']->forceFill(['name' => 'Alpha Reporting'])->save();
     unlockAwarenessPosttest($this, $alpha, 2);
@@ -199,7 +205,6 @@ test('platform reporting reconciles authoritative Course states and assessment e
     $beta = courseAwarenessAssessmentFixture();
     $beta['tenant']->forceFill(['name' => 'Beta Reporting'])->save();
     unlockAwarenessPosttest($this, $beta, 2);
-    $clock = now();
     for ($attemptNumber = 1; $attemptNumber <= 3; $attemptNumber++) {
         $attempt = startAwarenessQuiz($this, $beta, 'posttestItem');
         submitAwarenessQuiz($this, $beta, 'posttestItem', 'posttestQuestions', $attempt, 1)->assertOk();
@@ -310,9 +315,9 @@ test('expired Pretest is preserved without baseline or unlock and permits a repl
 });
 
 test('Posttest enforces cooldown three submissions exhaustion and absolute grant denial', function () {
+    $clock = CoursePosttestTestClock::freeze(3);
     $fixture = courseAwarenessAssessmentFixture();
     unlockAwarenessPosttest($this, $fixture);
-    $clock = now();
 
     foreach ([1, 2, 3] as $number) {
         $attempt = startAwarenessQuiz($this, $fixture, 'posttestItem');
@@ -357,7 +362,7 @@ test('Posttest enforces cooldown three submissions exhaustion and absolute grant
 });
 
 test('exhausted Awareness Posttest propagates non-completion across Course Program Path remediation and reporting', function () {
-    Carbon::setTestNow();
+    $clock = CoursePosttestTestClock::freeze(3);
     $fixture = courseAwarenessAssessmentFixture();
     $programs = app(AwarenessProgramService::class);
     $serverNow = CarbonImmutable::parse(DB::scalar('SELECT CURRENT_TIMESTAMP'));
@@ -425,7 +430,6 @@ test('exhausted Awareness Posttest propagates non-completion across Course Progr
 
     unlockAwarenessPosttest($this, $fixture, baselineCorrect: 1);
     $baseline = app(CourseLearningGainProjection::class)->forAssignment($fixture['assignment']->fresh())['baseline_pretest_score'];
-    $clock = now();
     foreach ([1, 2, 3] as $number) {
         $attempt = startAwarenessQuiz($this, $fixture, 'posttestItem');
         submitAwarenessQuiz($this, $fixture, 'posttestItem', 'posttestQuestions', $attempt, 0)->assertOk();
@@ -521,9 +525,9 @@ test('exhausted Awareness Posttest propagates non-completion across Course Progr
 });
 
 test('Posttest pass on attempt one two or three completes the Course and retains the best score', function (int $passingAttempt) {
+    $clock = CoursePosttestTestClock::freeze(3);
     $fixture = courseAwarenessAssessmentFixture();
     unlockAwarenessPosttest($this, $fixture, baselineCorrect: 1);
-    $clock = now();
 
     for ($number = 1; $number <= $passingAttempt; $number++) {
         $attempt = startAwarenessQuiz($this, $fixture, 'posttestItem');
@@ -546,6 +550,43 @@ test('Posttest pass on attempt one two or three completes the Course and retains
         ->and($projection['learning_gain'])->toBe(75)
         ->and($projection['posttest_passed'])->toBeTrue();
 })->with([1, 2, 3]);
+
+test('Posttest retry remains blocked before and opens exactly at the two hour boundary', function () {
+    CoursePosttestTestClock::run(2, function (Carbon $clock): void {
+        $fixture = courseAwarenessAssessmentFixture();
+        unlockAwarenessPosttest($this, $fixture);
+        $first = startAwarenessQuiz($this, $fixture, 'posttestItem');
+        submitAwarenessQuiz($this, $fixture, 'posttestItem', 'posttestQuestions', $first, 0)->assertOk();
+
+        Carbon::setTestNow($clock->copy()->addHours(2)->subSecond());
+        $this->actingAs($fixture['learner'])->postJson(
+            route('user.courses.items.quiz.start', [$fixture['assignment'], $fixture['posttestItem']->id]),
+        )->assertUnprocessable();
+
+        Carbon::setTestNow($clock->copy()->addHours(2));
+        $retry = startAwarenessQuiz($this, $fixture, 'posttestItem');
+
+        expect($retry->attempt_number)->toBe(2)
+            ->and($retry->started_at->greaterThanOrEqualTo($first->fresh()->submitted_at))->toBeTrue();
+    }, boundaryBufferSeconds: 0);
+});
+
+test('Posttest database clock fixture clears frozen Carbon time after failure', function () {
+    $failure = null;
+
+    try {
+        CoursePosttestTestClock::run(2, function (): never {
+            expect(Carbon::hasTestNow())->toBeTrue();
+
+            throw new RuntimeException('synthetic clock cleanup failure');
+        });
+    } catch (RuntimeException $exception) {
+        $failure = $exception;
+    }
+
+    expect($failure?->getMessage())->toBe('synthetic clock cleanup failure')
+        ->and(Carbon::hasTestNow())->toBeFalse();
+});
 
 test('Learning Gain preserves zero and negative percentage-point values', function (int $baselineCorrect, int $posttestCorrect, int $gain) {
     $fixture = courseAwarenessAssessmentFixture();
