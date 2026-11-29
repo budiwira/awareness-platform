@@ -6,8 +6,9 @@ use App\Models\User;
 use App\Notifications\UserDeletedByAdmin;
 use Illuminate\Support\Facades\Notification;
 
-test('super admin can view all users across tenants', function () {
+test('platform user management lists tenant users across tenants without platform admin accounts', function () {
     $superAdmin = User::factory()->superAdmin()->create();
+    $otherSuperAdmin = User::factory()->superAdmin()->create();
     $tenant1 = Tenant::factory()->create();
     $tenant2 = Tenant::factory()->create();
 
@@ -18,8 +19,25 @@ test('super admin can view all users across tenants', function () {
 
     $response->assertOk();
     $users = $response->viewData('page')['props']['users'];
-    // 1 super admin + 3 tenant1 + 2 tenant2 = 6
-    expect($users)->toHaveCount(6);
+    expect($users)->toHaveCount(5)
+        ->and(collect($users)->pluck('id'))->not->toContain($superAdmin->id)
+        ->and(collect($users)->pluck('id'))->not->toContain($otherSuperAdmin->id)
+        ->and(collect($users)->pluck('role')->unique()->all())->not->toContain('super_admin');
+});
+
+test('platform admin accounts stay hidden from generic user search', function () {
+    $actor = User::factory()->superAdmin()->create();
+    $target = User::factory()->superAdmin()->create([
+        'name' => 'Protected Platform Operator',
+        'email' => 'protected-platform-operator@example.test',
+    ]);
+
+    foreach ([$target->name, $target->email] as $search) {
+        $response = $this->actingAs($actor)->get(route('platform.users.index', ['search' => $search]));
+
+        $response->assertOk();
+        expect($response->viewData('page')['props']['users'])->toBeEmpty();
+    }
 });
 
 test('super admin can search users by name', function () {
@@ -68,21 +86,37 @@ test('super admin can soft delete user from any tenant', function () {
     $userToDelete->refresh();
     expect($userToDelete->deleted_at)->not->toBeNull();
 
-    $this->assertDatabaseHas('audit_logs', ['action' => 'user.soft_deleted_by_admin']);
+    $this->assertDatabaseHas('audit_logs', [
+        'actor_user_id' => $superAdmin->id,
+        'action' => 'user.soft_deleted_by_admin',
+        'subject_type' => User::class,
+        'subject_id' => (string) $userToDelete->id,
+    ]);
 
     Notification::assertSentTo($tenantAdmin, UserDeletedByAdmin::class);
 });
 
-test('super admin cannot delete themselves', function () {
-    $superAdmin = User::factory()->superAdmin()->create();
+test('generic platform user mutation hides own and other platform admin targets', function () {
+    $actor = User::factory()->superAdmin()->create();
+    $otherSuperAdmin = User::factory()->superAdmin()->create();
 
-    $response = $this->actingAs($superAdmin)
-        ->post(route('platform.users.destroy'), ['user_id' => $superAdmin->id]);
+    foreach ([$actor, $otherSuperAdmin] as $target) {
+        $this->actingAs($actor)
+            ->post(route('platform.users.destroy'), ['user_id' => $target->id])
+            ->assertNotFound();
 
-    $response->assertSessionHasErrors('user_id');
+        expect($target->fresh()->deleted_at)->toBeNull();
+    }
 
-    $superAdmin->refresh();
-    expect($superAdmin->deleted_at)->toBeNull();
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'user.soft_deleted_by_admin']);
+});
+
+test('platform users interface explains that platform admin governance is separate', function () {
+    $page = file_get_contents(resource_path('js/Pages/Platform/Users/Index.vue'));
+
+    expect($page)
+        ->toContain('Akun Platform Admin dikelola terpisah dan tidak ditampilkan di sini.')
+        ->not->toContain("super_admin: 'Super admin'");
 });
 
 test('soft deleted user cannot login', function () {
