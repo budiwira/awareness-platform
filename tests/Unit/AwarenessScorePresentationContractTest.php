@@ -22,7 +22,12 @@ test('Awareness leaderboard has loading error empty unassessed and assessed pres
         ->toContain('currentUserPosition ? `#${currentUserPosition}` : \'—\'')
         ->toContain('totalEligibleRankedParticipants')
         ->toContain('totalOptedInPopulation')
-        ->not->toContain('getTierLabel(currentUserData.score)');
+        ->not->toContain('getTierLabel')
+        ->not->toContain('getTierColor')
+        ->not->toContain('entry.avatar_path')
+        ->not->toContain('Perlu Perbaikan')
+        ->not->toContain("return 'Cukup'")
+        ->not->toContain("return 'Baik'");
 });
 
 test('Course first Dashboard remains free of an Awareness Score presentation card', function () {

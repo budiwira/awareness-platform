@@ -37,17 +37,6 @@ onBeforeUnmount(() => {
   stopException();
 });
 
-const getTierColor = (score) => {
-  if (score >= 90) return 'var(--brand-contrast)';
-  if (score >= 70) return 'var(--warn)';
-  return 'var(--danger)';
-};
-
-const getTierLabel = (score) => {
-  if (score >= 90) return 'Baik';
-  if (score >= 70) return 'Cukup';
-  return 'Perlu Perbaikan';
-};
 </script>
 
 <template>
@@ -68,7 +57,7 @@ const getTierLabel = (score) => {
             </div>
           </div>
           <div class="text-right">
-            <div class="font-display font-bold" :class="currentUserData.status === 'assessed' ? 'text-3xl' : 'text-xl t-ink'" :style="currentUserData.status === 'assessed' ? { color: getTierColor(currentUserData.score) } : undefined">
+            <div class="font-display font-bold t-ink" :class="currentUserData.status === 'assessed' ? 'text-3xl' : 'text-xl'">
               {{ currentUserData.display }}
             </div>
             <div class="text-xs t-muted">{{ currentUserData.status === 'assessed' ? 'Awareness Score' : 'Belum ada bukti evaluatif' }}</div>
@@ -96,9 +85,9 @@ const getTierLabel = (score) => {
         <div v-else-if="leaderboard.length" class="divide-y divide-divider">
           <div
             v-for="(entry, index) in leaderboard"
-            :key="entry.id"
+            :key="entry.rank"
             class="p-4 flex items-center gap-4 transition-colors duration-150 hover:bg-surface2"
-            :style="entry.id === currentUserData?.id ? 'background: var(--brand-soft)' : undefined"
+            :style="entry.rank === currentUserPosition ? 'background: var(--brand-soft)' : undefined"
           >
             <!-- Rank -->
             <div 
@@ -110,31 +99,17 @@ const getTierLabel = (score) => {
                 'bg-surface-2 t-muted': index > 2,
               }"
             >
-              {{ index + 1 }}
+              {{ entry.rank }}
             </div>
 
-            <!-- Avatar & Name -->
-            <div class="flex items-center gap-3 flex-1 min-w-0">
-              <div class="w-10 h-10 rounded-full bg-surface-2 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                <img 
-                  v-if="entry.avatar_path" 
-                  :src="`/storage/${entry.avatar_path}`" 
-                  :alt="entry.name"
-                  class="w-full h-full object-cover"
-                />
-                <svg v-else class="w-5 h-5 t-muted" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/>
-                </svg>
-              </div>
-              <div class="truncate">
-                <div class="font-semibold t-ink truncate">{{ entry.name }}</div>
-                <div class="text-xs t-muted">{{ getTierLabel(entry.score) }}</div>
-              </div>
+            <!-- Name -->
+            <div class="flex-1 min-w-0">
+              <div class="font-semibold t-ink truncate">{{ entry.name }}</div>
             </div>
 
             <!-- Score -->
             <div class="text-right flex-shrink-0">
-              <div class="text-2xl font-display font-bold" :style="{ color: getTierColor(entry.score) }">
+              <div class="text-2xl font-display font-bold t-ink">
                 {{ entry.score }}
               </div>
             </div>

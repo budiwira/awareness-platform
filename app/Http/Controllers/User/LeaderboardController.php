@@ -30,13 +30,12 @@ class LeaderboardController extends Controller
 
         $scores = $this->awarenessScore->forLearners($users);
 
-        $leaderboard = $users->map(function (User $u) use ($scores) {
+        $ranked = $users->map(function (User $u) use ($scores) {
             $scoreData = $scores->get($u->id);
 
             return [
                 'id' => $u->id,
                 'name' => $u->name,
-                'avatar_path' => $u->avatar_path,
                 'score' => $scoreData['overall'],
                 'status' => $scoreData['status'],
                 'display' => $scoreData['display'],
@@ -48,17 +47,19 @@ class LeaderboardController extends Controller
                     ?: ($left['id'] <=> $right['id']);
             })->values();
 
-        // Ambil top 20
-        $top20 = $leaderboard->take(20);
-
         // Cari posisi current user
         $currentUserPosition = null;
         $currentUserData = null;
 
-        foreach ($leaderboard as $index => $entry) {
+        foreach ($ranked as $index => $entry) {
             if ($entry['id'] === $user->id) {
                 $currentUserPosition = $index + 1;
-                $currentUserData = $entry;
+                $currentUserData = [
+                    'name' => $entry['name'],
+                    'score' => $entry['score'],
+                    'status' => $entry['status'],
+                    'display' => $entry['display'],
+                ];
                 break;
             }
         }
@@ -67,9 +68,7 @@ class LeaderboardController extends Controller
             $currentScore = $scores->get($user->id) ?? $this->awarenessScore->forLearner($user);
             if ($currentScore['status'] === 'unassessed') {
                 $currentUserData = [
-                    'id' => $user->id,
                     'name' => $user->name,
-                    'avatar_path' => $user->avatar_path,
                     'score' => 0,
                     'status' => 'unassessed',
                     'display' => 'Belum Dinilai',
@@ -77,12 +76,20 @@ class LeaderboardController extends Controller
             }
         }
 
+        $publicLeaderboard = $ranked->take(20)->values()->map(
+            fn (array $entry, int $index): array => [
+                'rank' => $index + 1,
+                'name' => $entry['name'],
+                'score' => $entry['score'],
+            ]
+        );
+
         return Inertia::render('User/Leaderboard', [
-            'leaderboard' => $top20,
+            'leaderboard' => $publicLeaderboard,
             'currentUserPosition' => $currentUserPosition,
             'currentUserData' => $currentUserData,
-            'totalParticipants' => $leaderboard->count(),
-            'totalEligibleRankedParticipants' => $leaderboard->count(),
+            'totalParticipants' => $ranked->count(),
+            'totalEligibleRankedParticipants' => $ranked->count(),
             'totalOptedInPopulation' => $users->count(),
         ]);
     }
