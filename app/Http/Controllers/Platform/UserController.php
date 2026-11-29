@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Platform;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Notifications\UserDeletedByAdmin;
@@ -16,7 +17,8 @@ class UserController extends Controller
         $search = $request->input('search');
 
         $query = User::with('tenant')
-            ->withTrashed();
+            ->withTrashed()
+            ->where('role', '!=', UserRole::SuperAdmin->value);
 
         if ($search) {
             $query->where(function ($q) use ($search) {
@@ -50,14 +52,9 @@ class UserController extends Controller
             'user_id' => ['required', 'exists:users,id'],
         ]);
 
-        $userToDelete = User::withTrashed()->findOrFail($validated['user_id']);
-
-        // Guard: super admin tidak bisa soft delete diri sendiri
-        if ($userToDelete->id === $request->user()->id) {
-            return redirect()->back()->withErrors([
-                'user_id' => 'Anda tidak bisa menghapus akun Anda sendiri.',
-            ]);
-        }
+        $userToDelete = User::withTrashed()
+            ->where('role', '!=', UserRole::SuperAdmin->value)
+            ->findOrFail($validated['user_id']);
 
         // Soft delete
         $userToDelete->delete();

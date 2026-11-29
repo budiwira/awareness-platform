@@ -54,13 +54,11 @@ const filteredUsers = computed(() => props.users.filter(user =>
 const hasFilters = computed(() => Boolean(searchInput.value.trim() || tenantSelect.value));
 
 const roleLabel = role => ({
-    super_admin: 'Super admin',
     tenant_admin: 'Admin tenant',
     user: 'Pengguna',
 }[role] ?? role);
 
 const roleVariant = role => ({
-    super_admin: 'brand',
     tenant_admin: 'info',
     user: 'neutral',
 }[role] ?? 'neutral');
@@ -170,7 +168,7 @@ onBeforeUnmount(stopException);
                     <div class="min-w-0">
                         <p class="text-xs font-semibold uppercase tracking-wider t-muted">Manajemen lintas tenant</p>
                         <h2 id="users-heading" class="font-display text-2xl t-ink mt-2">Pengguna platform</h2>
-                        <p class="text-sm t-muted mt-2">Tinjau identitas, peran, tenant, dan status akses pengguna.</p>
+                        <p class="text-sm t-muted mt-2">Tinjau identitas, peran, tenant, dan status akses pengguna tenant. Akun Platform Admin dikelola terpisah dan tidak ditampilkan di sini.</p>
                     </div>
                     <div class="users-total text-right">
                         <p class="text-xs t-muted">{{ props.search ? 'Hasil pencarian' : 'Total pengguna' }}</p>
