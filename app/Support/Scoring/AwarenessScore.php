@@ -29,6 +29,8 @@ class AwarenessScore
     /**
      * Hitung awareness score yang explainable dari 6 sinyal.
      * $entitledFeatures: array fitur yang aktif untuk tenant (null = full features).
+     *
+     * @return array{status: string, assessed: bool, overall: int, display: string, breakdown: array<int, array<string, mixed>>}
      */
     public function compute(
         Collection $assignments,
@@ -40,20 +42,13 @@ class AwarenessScore
         ?array $entitledFeatures = null,
         ?Collection $phishingTargets = null
     ): array {
-        $completion = $this->completion($assignments);
-        $quiz = $this->quizPerformance($quizAttempts);
-        $case = $this->casePerformance($caseParticipations);
-        $ctf = $this->ctfEngagement($ctfAwarenessContributions, $totalCtfAwarenessWeight);
-        $ttx = $this->ttxPerformance($ttxScores);
-        $phishingAwareness = $this->phishingAwareness($phishingTargets ?? collect());
-
-        $scores = [
-            'completion' => $completion,
-            'quiz' => $quiz,
-            'case' => $case,
-            'ctf' => $ctf,
-            'ttx' => $ttx,
-            'phishing_awareness' => $phishingAwareness,
+        $signals = [
+            'completion' => $this->completion($assignments),
+            'quiz' => $this->quizPerformance($quizAttempts),
+            'case' => $this->casePerformance($caseParticipations),
+            'ctf' => $this->ctfEngagement($ctfAwarenessContributions, $totalCtfAwarenessWeight),
+            'ttx' => $this->ttxPerformance($ttxScores),
+            'phishing_awareness' => $this->phishingAwareness($phishingTargets ?? collect()),
         ];
 
         // Tentukan sinyal yang ter-entitle
@@ -68,35 +63,46 @@ class AwarenessScore
 
         $overall = 0;
         $breakdown = [];
+        $assessed = false;
 
         foreach (self::WEIGHTS as $key => $weight) {
             $isLocked = in_array($key, $lockedSignals, true);
+            $evaluated = ! $isLocked && $signals[$key]['evaluated'];
 
             if ($isLocked) {
                 $breakdown[] = [
                     'key' => $key,
                     'label' => $this->labelForKey($key),
-                    'score' => (int) round($scores[$key]),
+                    'score' => 0,
                     'weight' => (int) (self::WEIGHTS[$key] * 100),
                     'locked' => true,
+                    'evaluated' => false,
                     'note' => 'Tidak termasuk dalam Package',
                 ];
             } else {
                 $normalizedWeight = $entitledWeightSum > 0 ? $weight / $entitledWeightSum : 0;
-                $overall += $scores[$key] * $normalizedWeight;
+                $overall += $signals[$key]['score'] * $normalizedWeight;
+                $assessed = $assessed || $evaluated;
 
                 $breakdown[] = [
                     'key' => $key,
                     'label' => $this->labelForKey($key),
-                    'score' => (int) round($scores[$key]),
+                    'score' => (int) round($signals[$key]['score']),
                     'weight' => (int) round($normalizedWeight * 100),
                     'locked' => false,
+                    'evaluated' => $evaluated,
+                    ...($evaluated ? [] : ['note' => 'Belum ada bukti evaluatif']),
                 ];
             }
         }
 
+        $overall = $assessed ? (int) round($overall) : 0;
+
         return [
-            'overall' => (int) round($overall),
+            'status' => $assessed ? 'assessed' : 'unassessed',
+            'assessed' => $assessed,
+            'overall' => $overall,
+            'display' => $assessed ? (string) $overall : 'Belum Dinilai',
             'breakdown' => $breakdown,
         ];
     }
@@ -130,68 +136,85 @@ class AwarenessScore
         };
     }
 
-    private function completion(Collection $assignments): float
+    /** @return array{score: float, evaluated: bool} */
+    private function completion(Collection $assignments): array
     {
-        if ($assignments->count() === 0) {
-            return 0;
+        $completed = $assignments->where('status', 'completed')->count();
+        if ($completed === 0) {
+            return $this->signal(0, false);
         }
 
-        $completed = $assignments->where('status', 'completed')->count();
-
-        return ($completed / $assignments->count()) * 100;
+        return $this->signal(($completed / $assignments->count()) * 100, true);
     }
 
-    private function quizPerformance(Collection $quizAttempts): float
+    /** @return array{score: float, evaluated: bool} */
+    private function quizPerformance(Collection $quizAttempts): array
     {
-        $bestPerQuiz = $quizAttempts->groupBy('quiz_id')->map(fn ($g) => $g->max('score'));
+        $submitted = $quizAttempts
+            ->whereNull('course_assignment_id')
+            ->where('status', 'submitted')
+            ->whereNotNull('score');
+        $bestPerQuiz = $submitted->groupBy('quiz_id')->map(fn ($g) => $g->max('score'));
 
         if ($bestPerQuiz->count() === 0) {
-            return 0;
+            return $this->signal(0, false);
         }
 
-        return $bestPerQuiz->avg();
+        return $this->signal((float) $bestPerQuiz->avg(), true);
     }
 
-    private function casePerformance(Collection $caseParticipations): float
+    /** @return array{score: float, evaluated: bool} */
+    private function casePerformance(Collection $caseParticipations): array
     {
-        $scored = $caseParticipations->whereNotNull('score');
+        $scored = $caseParticipations
+            ->where('status', 'completed')
+            ->whereNotNull('score');
 
         if ($scored->count() === 0) {
-            return 0;
+            return $this->signal(0, false);
         }
 
-        return $scored->avg('score');
+        return $this->signal((float) $scored->avg('score'), true);
     }
 
-    private function ctfEngagement(Collection $ctfAwarenessContributions, int $totalCtfAwarenessWeight): float
+    /** @return array{score: float, evaluated: bool} */
+    private function ctfEngagement(Collection $ctfAwarenessContributions, int $totalCtfAwarenessWeight): array
     {
-        if ($totalCtfAwarenessWeight <= 0) {
-            return 0;
+        if ($totalCtfAwarenessWeight <= 0 || $ctfAwarenessContributions->isEmpty()) {
+            return $this->signal(0, false);
         }
 
         $earned = $ctfAwarenessContributions->sum('awareness_score_weight');
 
-        return min(100, ($earned / $totalCtfAwarenessWeight) * 100);
+        return $this->signal(min(100, ($earned / $totalCtfAwarenessWeight) * 100), true);
     }
 
-    private function ttxPerformance(Collection $ttxScores): float
+    /** @return array{score: float, evaluated: bool} */
+    private function ttxPerformance(Collection $ttxScores): array
     {
-        if ($ttxScores->count() === 0) {
-            return 0;
+        $scored = $ttxScores->whereNotNull('score');
+        if ($scored->count() === 0) {
+            return $this->signal(0, false);
         }
 
-        return $ttxScores->avg('score');
+        return $this->signal((float) $scored->avg('score'), true);
     }
 
-    private function phishingAwareness(Collection $phishingTargets): float
+    /** @return array{score: float, evaluated: bool} */
+    private function phishingAwareness(Collection $phishingTargets): array
     {
-        if ($phishingTargets->count() === 0) {
-            return 100; // Belum diuji = asumsi aman
-        }
+        $clicked = $phishingTargets
+            ->where('status', 'clicked')
+            ->whereNotNull('clicked_at');
 
-        $clicked = $phishingTargets->where('status', 'clicked')->count();
-        $clickRate = ($clicked / $phishingTargets->count()) * 100;
+        // V1 only has trustworthy negative evidence. A click must never add
+        // readiness credit, while sent/no-interaction rows remain unevaluated.
+        return $this->signal(0, $clicked->isNotEmpty());
+    }
 
-        return max(0, 100 - ($clickRate * 0.5));
+    /** @return array{score: float, evaluated: bool} */
+    private function signal(float $score, bool $evaluated): array
+    {
+        return ['score' => $score, 'evaluated' => $evaluated];
     }
 }

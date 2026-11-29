@@ -1,6 +1,6 @@
 <script setup>
-import { computed } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { onBeforeUnmount, ref } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 
@@ -9,6 +9,32 @@ const props = defineProps({
   currentUserPosition: Number,
   currentUserData: Object,
   totalParticipants: Number,
+  totalEligibleRankedParticipants: Number,
+  totalOptedInPopulation: Number,
+});
+
+const loading = ref(false);
+const loadError = ref('');
+const stopStart = router.on('start', () => {
+  loading.value = true;
+  loadError.value = '';
+});
+const stopFinish = router.on('finish', () => {
+  loading.value = false;
+});
+const stopException = router.on('exception', () => {
+  loading.value = false;
+  loadError.value = 'Leaderboard belum dapat dimuat. Periksa koneksi lalu coba lagi.';
+});
+const retry = () => router.reload({
+  only: ['leaderboard', 'currentUserPosition', 'currentUserData', 'totalParticipants', 'totalEligibleRankedParticipants', 'totalOptedInPopulation'],
+  onError: () => { loadError.value = 'Leaderboard belum dapat dimuat. Periksa koneksi lalu coba lagi.'; },
+});
+
+onBeforeUnmount(() => {
+  stopStart();
+  stopFinish();
+  stopException();
 });
 
 const getTierColor = (score) => {
@@ -28,24 +54,24 @@ const getTierLabel = (score) => {
   <Head title="Leaderboard" />
   
   <AppLayout title="Leaderboard">
-    <div class="max-w-4xl mx-auto space-y-6">
+    <div class="fade-in max-w-4xl mx-auto space-y-6">
       <!-- Current User Position -->
       <div v-if="currentUserData" class="card p-6">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-4">
             <div class="text-4xl font-display font-bold t-brand">
-              #{{ currentUserPosition }}
+              {{ currentUserPosition ? `#${currentUserPosition}` : '—' }}
             </div>
             <div>
-              <div class="text-sm t-muted">Posisi Anda</div>
+              <div class="text-sm t-muted">{{ currentUserData.status === 'assessed' ? 'Posisi Anda' : 'Status Anda' }}</div>
               <div class="font-semibold t-ink">{{ currentUserData.name }}</div>
             </div>
           </div>
           <div class="text-right">
-            <div class="text-3xl font-display font-bold" :style="{ color: getTierColor(currentUserData.score) }">
-              {{ currentUserData.score }}
+            <div class="font-display font-bold" :class="currentUserData.status === 'assessed' ? 'text-3xl' : 'text-xl t-ink'" :style="currentUserData.status === 'assessed' ? { color: getTierColor(currentUserData.score) } : undefined">
+              {{ currentUserData.display }}
             </div>
-            <div class="text-xs t-muted">Awareness Score</div>
+            <div class="text-xs t-muted">{{ currentUserData.status === 'assessed' ? 'Awareness Score' : 'Belum ada bukti evaluatif' }}</div>
           </div>
         </div>
       </div>
@@ -54,10 +80,20 @@ const getTierLabel = (score) => {
       <div class="card overflow-hidden">
         <div class="p-4 border-b border-divider">
           <h2 class="font-semibold t-ink">Top 20 Peringkat</h2>
-          <p class="text-sm t-muted">{{ totalParticipants }} peserta</p>
+          <p class="text-sm t-muted">{{ totalEligibleRankedParticipants }} peserta dinilai dari {{ totalOptedInPopulation }} learner yang ikut leaderboard</p>
         </div>
 
-        <div class="divide-y divide-divider">
+        <div v-if="loading" class="space-y-3 p-4" aria-live="polite" aria-label="Memuat leaderboard">
+          <div v-for="row in 5" :key="row" class="skeleton h-14 rounded-xl" aria-hidden="true" />
+        </div>
+
+        <section v-else-if="loadError" class="p-6" role="alert" aria-labelledby="leaderboard-error-title">
+          <h3 id="leaderboard-error-title" class="font-display text-lg font-semibold t-ink">Leaderboard belum dapat dimuat</h3>
+          <p class="mt-2 text-sm t-muted">{{ loadError }}</p>
+          <button type="button" class="mt-4 inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold t-brand transition duration-150 hover:bg-surface2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:translate-y-px" style="outline-color: var(--brand)" @click="retry">Coba lagi</button>
+        </section>
+
+        <div v-else-if="leaderboard.length" class="divide-y divide-divider">
           <div
             v-for="(entry, index) in leaderboard"
             :key="entry.id"
@@ -106,7 +142,7 @@ const getTierLabel = (score) => {
         </div>
 
         <!-- Empty State -->
-        <EmptyState v-if="leaderboard.length === 0" title="Belum ada data" message="Leaderboard akan tampil setelah user menyelesaikan aktivitas." />
+        <EmptyState v-else title="Belum ada peserta yang dinilai" message="Leaderboard akan tampil setelah learner menyelesaikan aktivitas evaluatif." />
       </div>
 
       <!-- Info -->

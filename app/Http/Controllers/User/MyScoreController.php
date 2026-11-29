@@ -3,22 +3,17 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
-use App\Models\CaseParticipation;
 use App\Models\ModuleAssignment;
-use App\Models\PhishingTarget;
 use App\Models\QuizAttempt;
-use App\Models\TtxScore;
 use App\Services\Reporting\LearningEvidenceReconciliation;
-use App\Services\TenantEntitlement;
-use App\Support\Scoring\AwarenessScore;
-use App\Support\Scoring\CtfAwarenessProjection;
+use App\Support\Scoring\AwarenessScoreProjection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class MyScoreController extends Controller
 {
     public function __construct(
-        private CtfAwarenessProjection $ctfAwarenessProjection,
+        private AwarenessScoreProjection $awarenessScore,
         private LearningEvidenceReconciliation $learningEvidence,
     ) {}
 
@@ -32,19 +27,7 @@ class MyScoreController extends Controller
         $attempts = QuizAttempt::with('quiz:id,title')
             ->where('user_id', $userId)->whereNull('course_assignment_id')->orderBy('created_at', 'desc')->get();
 
-        $cases = CaseParticipation::where('user_id', $userId)->get();
-        $ctfContributions = $this->ctfAwarenessProjection->contributionsForUser(
-            $request->user()->tenant_id,
-            $userId
-        );
-        $ttx = TtxScore::where('user_id', $userId)->get();
-        $phishingTargets = PhishingTarget::where('user_id', $userId)->get();
-
-        $totalCtfAwarenessWeight = $this->ctfAwarenessProjection->eligibleWeight();
-        $tenant = $request->user()->tenant;
-        $entitlement = $tenant ? app(TenantEntitlement::class)->getEntitledFeatures($tenant) : null;
-
-        $score = (new AwarenessScore)->compute($assignments, $attempts, $cases, $ctfContributions, $ttx, $totalCtfAwarenessWeight, $entitlement, $phishingTargets);
+        $score = $this->awarenessScore->forLearner($request->user());
         $learning = $this->learningEvidence->forLearner($request->user());
 
         $stats = [

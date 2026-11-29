@@ -4,16 +4,14 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Support\Scoring\AwarenessScore;
-use App\Support\Scoring\CtfAwarenessProjection;
+use App\Support\Scoring\AwarenessScoreProjection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class LeaderboardController extends Controller
 {
     public function __construct(
-        private AwarenessScore $awarenessScore,
-        private CtfAwarenessProjection $ctfAwarenessProjection
+        private AwarenessScoreProjection $awarenessScore,
     ) {}
 
     public function index(Request $request)
@@ -23,53 +21,32 @@ class LeaderboardController extends Controller
 
         // Ambil semua user dalam tenant (hanya yang show_on_leaderboard = true)
         // Eager load relasi untuk hindari N+1 saat compute AwarenessScore per user
-        $users = $tenant->users()
+        $users = User::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'user')
             ->where('is_active', true)
             ->where('show_on_leaderboard', true)
-            ->with([
-                'moduleAssignments',
-                'quizAttempts',
-                'caseParticipations',
-                'ttxScores',
-                'phishingTargets',
-            ])
             ->get();
 
-        // Hoist queries yang tidak tergantung per-user keluar dari loop
-        $totalCtfAwarenessWeight = $this->ctfAwarenessProjection->eligibleWeight();
-        $ctfContributions = $this->ctfAwarenessProjection
-            ->contributionsForUsers($tenant->id, $users->pluck('id'))
-            ->groupBy('user_id');
-        $subscription = $tenant->currentSubscription();
-        $entitledFeatures = $subscription?->package?->features;
+        $scores = $this->awarenessScore->forLearners($users);
 
-        // Hitung awareness score untuk setiap user
-        $leaderboard = $users->map(function (User $u) use ($totalCtfAwarenessWeight, $ctfContributions, $entitledFeatures) {
-            $assignments = $u->moduleAssignments;
-            $quizAttempts = $u->quizAttempts;
-            $caseParticipations = $u->caseParticipations;
-            $userCtfContributions = $ctfContributions->get($u->id, collect());
-            $ttxScores = $u->ttxScores;
-            $phishingTargets = $u->phishingTargets;
-
-            $scoreData = $this->awarenessScore->compute(
-                $assignments,
-                $quizAttempts,
-                $caseParticipations,
-                $userCtfContributions,
-                $ttxScores,
-                $totalCtfAwarenessWeight,
-                $entitledFeatures,
-                $phishingTargets
-            );
+        $leaderboard = $users->map(function (User $u) use ($scores) {
+            $scoreData = $scores->get($u->id);
 
             return [
                 'id' => $u->id,
                 'name' => $u->name,
                 'avatar_path' => $u->avatar_path,
                 'score' => $scoreData['overall'],
+                'status' => $scoreData['status'],
+                'display' => $scoreData['display'],
             ];
-        })->sortByDesc('score')->values();
+        })->filter(fn (array $entry): bool => $entry['status'] === 'assessed')
+            ->sort(function (array $left, array $right): int {
+                return ($right['score'] <=> $left['score'])
+                    ?: strcasecmp($left['name'], $right['name'])
+                    ?: ($left['id'] <=> $right['id']);
+            })->values();
 
         // Ambil top 20
         $top20 = $leaderboard->take(20);
@@ -86,11 +63,27 @@ class LeaderboardController extends Controller
             }
         }
 
+        if ($currentUserData === null && $user->show_on_leaderboard) {
+            $currentScore = $scores->get($user->id) ?? $this->awarenessScore->forLearner($user);
+            if ($currentScore['status'] === 'unassessed') {
+                $currentUserData = [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'avatar_path' => $user->avatar_path,
+                    'score' => 0,
+                    'status' => 'unassessed',
+                    'display' => 'Belum Dinilai',
+                ];
+            }
+        }
+
         return Inertia::render('User/Leaderboard', [
             'leaderboard' => $top20,
             'currentUserPosition' => $currentUserPosition,
             'currentUserData' => $currentUserData,
             'totalParticipants' => $leaderboard->count(),
+            'totalEligibleRankedParticipants' => $leaderboard->count(),
+            'totalOptedInPopulation' => $users->count(),
         ]);
     }
 }
