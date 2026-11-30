@@ -13,7 +13,6 @@ jobs:
   audit:
     name: Gate 0 - Dependency Audit
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -51,10 +50,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
+      - run: composer install --prefer-dist --no-progress --no-interaction --no-dev --optimize-autoloader
       - run: npm ci
       - run: npm run build
 

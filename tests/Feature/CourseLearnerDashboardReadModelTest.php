@@ -36,6 +36,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Support\CoursePosttestTestClock;
+
+afterEach(function (): void {
+    Carbon::setTestNow();
+});
 
 function dashboardArticleCourse(User $platform, Package $package, string $title, int $requiredItems = 1): array
 {
@@ -598,14 +603,13 @@ test('latest completed Course remains visible as the Dashboard learning outcome'
 });
 
 test('third failed Awareness Posttest remains needs attention and cannot create a fourth attempt', function () {
-    Carbon::setTestNow();
+    $clock = CoursePosttestTestClock::freeze(3);
     $fixture = learnerDashboardFixture($this);
     app(CourseAssignmentService::class)->cancel($fixture['admin'], $fixture['primaryAssignment'], 'Isolasi exhaustion.');
     app(CourseAssignmentService::class)->cancel($fixture['admin'], $fixture['attentionAssignment'], 'Isolasi exhaustion.');
     $course = dashboardAwarenessCourse($fixture['platform'], $fixture['package']);
     $assignment = app(CourseAssignmentService::class)->create($fixture['admin'], $fixture['learner']->id, $course['course']->id);
     dashboardUnlockPosttest($this, $fixture, $assignment, $course, 0);
-    $clock = now();
     foreach ([1, 2, 3] as $number) {
         $attempt = dashboardStartQuiz($this, $fixture['learner'], $assignment, $course['posttestItem']);
         dashboardSubmitQuiz($this, $fixture['learner'], $assignment, $course['posttestItem'], $course['posttestQuestions'], $attempt, 0);
