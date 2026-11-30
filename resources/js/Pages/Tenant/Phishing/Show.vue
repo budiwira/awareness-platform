@@ -1,12 +1,10 @@
 <script setup>
-import { ref } from 'vue';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import BaseAlert from '@/Components/BaseAlert.vue';
 import BaseBadge from '@/Components/BaseBadge.vue';
-import BaseButton from '@/Components/BaseButton.vue';
 import BaseTableContainer from '@/Components/BaseTableContainer.vue';
 import EmptyState from '@/Components/EmptyState.vue';
-import ConfirmationDialog from '@/Components/ConfirmationDialog.vue';
 
 const props = defineProps({
   campaign: Object,
@@ -14,21 +12,14 @@ const props = defineProps({
   stats: Object,
 });
 
-const sendForm = useForm({});
-const sendConfirmationOpen = ref(false);
-
-const sendCampaign = () => {
-  if (!sendForm.processing) sendConfirmationOpen.value = true;
-};
-
-const confirmSendCampaign = () => {
-  if (sendForm.processing) return;
-  sendForm.post(route('tenant.phishing.send', props.campaign.id), {
-    onSuccess: () => { sendConfirmationOpen.value = false; },
-  });
-};
-
 const campaignBadge = { draft: 'draft', running: 'active', completed: 'completed' };
+
+const targetStatus = (target) => {
+  if (target.status === 'clicked') return { label: 'Diklik', variant: 'danger' };
+  if (props.campaign.status === 'draft') return { label: 'Belum dikirim', variant: 'neutral' };
+  if (target.status === 'sent') return { label: 'Tercatat terkirim', variant: 'neutral' };
+  return { label: target.status, variant: 'neutral' };
+};
 
 const formatDate = (iso) => {
   if (!iso) return '-';
@@ -59,18 +50,14 @@ const formatDate = (iso) => {
             </BaseBadge>
           </div>
         </div>
-        <BaseButton
-          v-if="campaign.status === 'draft'" 
-          @click="sendCampaign"
-          :loading="sendForm.processing"
-        >
-          <svg class="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-          </svg>
-          <span v-if="sendForm.processing">Mengirim...</span>
-          <span v-else>Kirim Sekarang</span>
-        </BaseButton>
       </div>
+
+      <BaseAlert v-if="campaign.status === 'draft'" variant="info" title="Draft historis hanya-baca">
+        Draft ini dipertahankan sebagai catatan historis dan tidak dapat dikirim. Status target tidak dianggap sebagai bukti pengiriman.
+      </BaseAlert>
+      <BaseAlert v-else variant="info" title="Kampanye historis hanya-baca">
+        Informasi, target, dan analitik berikut ditampilkan tanpa mengubah bukti kampanye yang tersimpan.
+      </BaseAlert>
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div class="card p-6 space-y-2">
@@ -122,8 +109,8 @@ const formatDate = (iso) => {
                 <td class="py-3 t-ink">{{ t.user_name }}</td>
                 <td class="py-3 t-muted">{{ t.user_email }}</td>
                 <td class="py-3 text-center">
-                  <BaseBadge :variant="t.status === 'clicked' ? 'danger' : 'neutral'">
-                    {{ t.status === 'clicked' ? 'Diklik' : 'Terkirim' }}
+                  <BaseBadge :variant="targetStatus(t).variant">
+                    {{ targetStatus(t).label }}
                   </BaseBadge>
                 </td>
                 <td class="py-3 text-right t-muted">{{ formatDate(t.clicked_at) }}</td>
@@ -133,16 +120,6 @@ const formatDate = (iso) => {
         </BaseTableContainer>
         <EmptyState v-else title="Belum ada target" message="Kampanye ini belum memiliki target simulasi." />
       </div>
-      <ConfirmationDialog
-        :show="sendConfirmationOpen"
-        title="Kirim simulasi phishing?"
-        :description="`Email simulasi “${campaign.title}” akan dikirim ke ${targets.length} target yang dipilih. Pastikan konten dan penerima sudah benar.`"
-        confirm-label="Kirim simulasi"
-        processing-label="Mengirim…"
-        :processing="sendForm.processing"
-        @cancel="sendConfirmationOpen = false"
-        @confirm="confirmSendCampaign"
-      />
     </div>
   </AppLayout>
 </template>

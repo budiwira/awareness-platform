@@ -1,6 +1,7 @@
 <script setup>
 import { Head, Link } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import BaseAlert from '@/Components/BaseAlert.vue';
 import EmptyState from '@/Components/EmptyState.vue';
 import { BaseBadge } from '@/Components';
 
@@ -20,22 +21,15 @@ const statusVariant = (status) => ({
   
   <AppLayout title="Simulasi Phishing">
     <div class="space-y-6 fade-in">
-      <div class="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p class="t-muted">
-          Kampanye simulasi phishing untuk melatih kewaspadaan tim Anda
-        </p>
-        <Link 
-          :href="route('tenant.phishing.create')" 
-          class="btn btn-primary"
-        >
-          <svg class="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-          </svg>
-          Buat Kampanye
-        </Link>
-      </div>
+      <p class="max-w-3xl t-muted">
+        Tinjau kampanye phishing yang telah tercatat untuk kebutuhan historis dan pelaporan organisasi.
+      </p>
 
-      <div v-if="campaigns.length === 0" class="card"><EmptyState title="Belum ada kampanye" message="Buat kampanye pertama Anda untuk memulai simulasi." /></div>
+      <BaseAlert variant="info" title="Kampanye phishing hanya-baca">
+        Pembuatan dan pengiriman kampanye baru telah dinonaktifkan. Catatan, target, dan analitik kampanye yang sudah ada tetap tersedia.
+      </BaseAlert>
+
+      <div v-if="campaigns.length === 0" class="card"><EmptyState title="Belum ada catatan kampanye" message="Organisasi ini belum memiliki kampanye phishing historis untuk ditinjau." /></div>
 
       <div v-else class="grid gap-4">
         <Link 
