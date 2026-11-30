@@ -472,3 +472,49 @@ test('teaching page shows no credential form', function () {
         ->where('campaignTitle', 'No Form Test')
     );
 });
+
+test('tenant dashboard historical campaign total includes drafts and excludes foreign tenants', function () {
+    $tenant = Tenant::factory()->create();
+    $foreignTenant = Tenant::factory()->create();
+    $package = Package::create([
+        'name' => 'Phishing Dashboard '.uniqid(),
+        'slug' => 'phishing-dashboard-'.uniqid(),
+        'price_monthly' => 100,
+        'max_users' => 100,
+        'features' => ['phishing'],
+        'includes_all_modules' => false,
+        'is_active' => true,
+    ]);
+    Subscription::create([
+        'tenant_id' => $tenant->id,
+        'package_id' => $package->id,
+        'status' => 'active',
+        'started_at' => now(),
+    ]);
+
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $foreignAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $foreignTenant->id]);
+
+    foreach ([
+        [$tenant->id, $admin->id, 'draft'],
+        [$tenant->id, $admin->id, 'running'],
+        [$foreignTenant->id, $foreignAdmin->id, 'running'],
+    ] as [$tenantId, $creatorId, $status]) {
+        PhishingCampaign::create([
+            'tenant_id' => $tenantId,
+            'title' => 'Historical '. $status,
+            'sender_name' => 'Security Team',
+            'subject' => 'Training',
+            'body_template' => 'Historical campaign',
+            'status' => $status,
+            'created_by' => $creatorId,
+        ]);
+    }
+
+    $this->actingAs($admin)->get(route('tenant.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Tenant/Dashboard')
+            ->where('phishingStats.campaigns_total', 2)
+            ->missing('phishingStats.campaigns_sent'));
+});
