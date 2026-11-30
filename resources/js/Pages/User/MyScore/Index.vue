@@ -10,6 +10,7 @@ const statusLabels = { assigned: 'Ditugaskan', in_progress: 'Sedang berjalan', n
 const metric = value => value === null || value === undefined ? '—' : Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 });
 const date = value => value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value)) : '—';
 const progressBarColor = value => value >= 70 ? 'var(--brand)' : value >= 40 ? 'var(--warn)' : 'var(--danger)';
+const componentDisplay = item => item.locked ? 'Tidak tersedia' : item.evaluated ? item.score : 'Belum Dinilai';
 </script>
 
 <template>
@@ -41,12 +42,16 @@ const progressBarColor = value => value >= 70 ? 'var(--brand)' : value >= 40 ? '
                 <article class="card p-6">
                     <p class="text-xs font-semibold uppercase tracking-[0.14em] t-muted">Legacy multi-activity context</p>
                     <h2 id="awareness-context-heading" class="mt-1 font-display text-xl font-semibold t-ink">Awareness Score</h2>
-                    <div class="mt-5 flex justify-center"><ScoreRing :value="score.overall" /></div>
+                    <div v-if="score.assessed" class="mt-5 flex justify-center"><ScoreRing :value="score.overall" /></div>
+                    <div v-else class="mt-5 rounded-2xl bg-surface2 p-5 text-center" role="status">
+                        <p class="font-display text-2xl font-semibold t-ink">Belum Dinilai</p>
+                        <p class="mt-2 text-sm leading-6 t-muted">Selesaikan aktivitas evaluatif yang tersedia untuk membentuk Awareness Score.</p>
+                    </div>
                     <p class="mt-4 text-sm leading-6 t-muted">Skor ini memakai metodologi multi-aktivitas historis. Nilainya tidak digabungkan dengan Course Learning Gain.</p>
                 </article>
                 <article class="card p-6">
                     <h3 class="font-display text-lg font-semibold t-ink">Komponen Awareness Score</h3>
-                    <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3"><div v-for="item in score.breakdown" :key="item.key" class="rounded-xl bg-surface2 p-4"><div class="flex items-center justify-between gap-3"><span class="text-xs t-muted">{{ item.label }}</span><strong class="text-right tabular-nums t-ink">{{ item.score }}</strong></div><div class="mt-3 h-1.5 overflow-hidden rounded-full" style="background: var(--line)"><div class="h-full rounded-full transition-[width] duration-150" :style="{ width: `${item.score}%`, background: progressBarColor(item.score) }"></div></div></div></div>
+                    <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3"><div v-for="item in score.breakdown" :key="item.key" class="rounded-xl bg-surface2 p-4"><div class="flex items-center justify-between gap-3"><span class="text-xs t-muted">{{ item.label }}</span><strong class="text-right text-sm tabular-nums t-ink">{{ componentDisplay(item) }}</strong></div><div class="mt-3 h-1.5 overflow-hidden rounded-full" style="background: var(--line)"><div class="h-full rounded-full transition-[width] duration-150 motion-reduce:transition-none" :style="{ width: `${item.evaluated ? item.score : 0}%`, background: item.evaluated ? progressBarColor(item.score) : 'var(--line)' }"></div></div><p v-if="item.note" class="mt-2 text-xs t-muted">{{ item.note }}</p></div></div>
                 </article>
             </section>
 

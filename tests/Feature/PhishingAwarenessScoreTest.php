@@ -13,7 +13,7 @@ beforeEach(function () {
     DB::statement("SELECT set_config('app.role', 'super_admin', false)");
 });
 
-test('user tanpa kampanye phishing mendapat score 100 untuk sinyal phishing', function () {
+test('user tanpa kampanye phishing tidak mendapat readiness credit', function () {
     $tenant = Tenant::factory()->create();
     $user = User::factory()->create(['tenant_id' => $tenant->id]);
 
@@ -47,11 +47,13 @@ test('user tanpa kampanye phishing mendapat score 100 untuk sinyal phishing', fu
 
     $phishingBreakdown = collect($result['breakdown'])->firstWhere('key', 'phishing_awareness');
     expect($phishingBreakdown)->not->toBeNull();
-    expect($phishingBreakdown['score'])->toBe(100);
+    expect($phishingBreakdown['score'])->toBe(0);
     expect($phishingBreakdown['locked'])->toBe(false);
+    expect($phishingBreakdown['evaluated'])->toBe(false);
+    expect($result['status'])->toBe('unassessed');
 });
 
-test('user dengan 1 click dari 1 campaign mendapat score 50', function () {
+test('user dengan validated click mendapat assessed negative evidence tanpa readiness credit', function () {
     $tenant = Tenant::factory()->create();
     $user = User::factory()->create(['tenant_id' => $tenant->id]);
 
@@ -104,7 +106,10 @@ test('user dengan 1 click dari 1 campaign mendapat score 50', function () {
     );
 
     $phishingBreakdown = collect($result['breakdown'])->firstWhere('key', 'phishing_awareness');
-    expect($phishingBreakdown['score'])->toBe(50); // 100 - (100% * 50)
+    expect($phishingBreakdown['score'])->toBe(0);
+    expect($phishingBreakdown['evaluated'])->toBe(true);
+    expect($result['status'])->toBe('assessed');
+    expect($result['overall'])->toBe(0);
 });
 
 test('tenant tanpa fitur phishing tidak punya sinyal phishing dan bobot renormalisasi', function () {
@@ -147,7 +152,7 @@ test('tenant tanpa fitur phishing tidak punya sinyal phishing dan bobot renormal
     expect($completionBreakdown['weight'])->toBeGreaterThan(20); // Original 20%, now renormalized
 });
 
-test('user dengan 2 click dari 4 campaign mendapat score 75', function () {
+test('sent targets do not dilute validated phishing click evidence into positive credit', function () {
     $tenant = Tenant::factory()->create();
     $user = User::factory()->create(['tenant_id' => $tenant->id]);
 
@@ -198,6 +203,7 @@ test('user dengan 2 click dari 4 campaign mendapat score 75', function () {
     );
 
     $phishingBreakdown = collect($result['breakdown'])->firstWhere('key', 'phishing_awareness');
-    // click_rate = 2/4 = 50%, score = 100 - (50 * 0.5) = 75
-    expect($phishingBreakdown['score'])->toBe(75);
+    expect($phishingBreakdown['score'])->toBe(0);
+    expect($phishingBreakdown['evaluated'])->toBe(true);
+    expect($result['status'])->toBe('assessed');
 });

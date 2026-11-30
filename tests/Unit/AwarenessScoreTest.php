@@ -13,7 +13,7 @@ function makeAssignment(string $status): ModuleAssignment
 
 function makeQuizAttempt(int $quizId, int $score): QuizAttempt
 {
-    return new QuizAttempt(['quiz_id' => $quizId, 'score' => $score]);
+    return new QuizAttempt(['quiz_id' => $quizId, 'score' => $score, 'status' => 'submitted']);
 }
 
 function makeCase(int $score): CaseParticipation
@@ -31,12 +31,25 @@ function makeTtxScore(int $score): TtxScore
     return new TtxScore(['score' => $score]);
 }
 
-test('no data scores 0', function () {
+function makePhishingTarget(string $status, bool $withClickedAt = false): object
+{
+    return (object) [
+        'status' => $status,
+        'clicked_at' => $withClickedAt ? now() : null,
+    ];
+}
+
+test('no evidence is unassessed with numeric zero and no automatic phishing credit', function () {
     $score = (new AwarenessScore)->compute(collect(), collect(), collect(), collect(), collect(), 0, null, collect());
-    expect($score['overall'])->toBe(15); // phishing_awareness = 100 (belum diuji) * 0.15 = 15
+    expect($score['overall'])->toBe(0)
+        ->and($score['status'])->toBe('unassessed')
+        ->and($score['assessed'])->toBeFalse()
+        ->and($score['display'])->toBe('Belum Dinilai')
+        ->and($score['breakdown'][5]['score'])->toBe(0)
+        ->and($score['breakdown'][5]['evaluated'])->toBeFalse();
 });
 
-test('perfect user scores 100 across all 6 signals with full entitlements', function () {
+test('missing phishing evidence contributes no positive readiness credit', function () {
     $score = (new AwarenessScore)->compute(
         collect([makeAssignment('completed')]),
         collect([makeQuizAttempt(1, 100)]),
@@ -45,10 +58,12 @@ test('perfect user scores 100 across all 6 signals with full entitlements', func
         collect([makeTtxScore(100)]),
         200,
         ['training', 'case_studies', 'ctf', 'ttx', 'phishing', 'reports_export'],
-        collect() // No phishing targets = 100
+        collect()
     );
 
-    expect($score['overall'])->toBe(100);
+    expect($score['overall'])->toBe(85)
+        ->and($score['status'])->toBe('assessed')
+        ->and($score['breakdown'][5]['evaluated'])->toBeFalse();
 });
 
 test('weighted computation across 6 signals is correct with full entitlements', function () {
@@ -57,8 +72,8 @@ test('weighted computation across 6 signals is correct with full entitlements', 
     // case: [100] avg 100 -> *0.15 = 15
     // ctf: 100/200 = 50 -> *0.15 = 7.5
     // ttx: [90] avg 90 -> *0.15 = 13.5
-    // phishing: 100 (no targets) -> *0.15 = 15
-    // overall = 10+14+15+7.5+13.5+15 = 75
+    // phishing: no evidence -> 0
+    // overall = 10+14+15+7.5+13.5 = 60
     $score = (new AwarenessScore)->compute(
         collect([makeAssignment('completed'), makeAssignment('assigned')]),
         collect([makeQuizAttempt(1, 80), makeQuizAttempt(2, 60)]),
@@ -70,13 +85,73 @@ test('weighted computation across 6 signals is correct with full entitlements', 
         collect() // No phishing targets
     );
 
-    expect($score['overall'])->toBe(75)
+    expect($score['overall'])->toBe(60)
         ->and($score['breakdown'][0]['score'])->toBe(50)
         ->and($score['breakdown'][1]['score'])->toBe(70)
         ->and($score['breakdown'][2]['score'])->toBe(100)
         ->and($score['breakdown'][3]['score'])->toBe(50)
         ->and($score['breakdown'][4]['score'])->toBe(90)
-        ->and($score['breakdown'][5]['score'])->toBe(100);
+        ->and($score['breakdown'][5]['score'])->toBe(0)
+        ->and($score['breakdown'][5]['evaluated'])->toBeFalse();
+});
+
+test('sent phishing target is not evidence while validated click is assessed negative evidence', function () {
+    $sent = (new AwarenessScore)->compute(
+        collect(), collect(), collect(), collect(), collect(), 0,
+        ['phishing'],
+        collect([makePhishingTarget('sent')]),
+    );
+    $clicked = (new AwarenessScore)->compute(
+        collect(), collect(), collect(), collect(), collect(), 0,
+        ['phishing'],
+        collect([makePhishingTarget('clicked', true)]),
+    );
+
+    expect($sent['status'])->toBe('unassessed')
+        ->and($sent['overall'])->toBe(0)
+        ->and($clicked['status'])->toBe('assessed')
+        ->and($clicked['overall'])->toBe(0)
+        ->and($clicked['breakdown'][5]['evaluated'])->toBeTrue()
+        ->and($clicked['breakdown'][5]['score'])->toBe(0);
+});
+
+test('clicked status without clicked timestamp is not evaluative evidence', function () {
+    $score = (new AwarenessScore)->compute(
+        collect(), collect(), collect(), collect(), collect(), 0,
+        ['phishing'],
+        collect([makePhishingTarget('clicked')]),
+    );
+
+    expect($score['status'])->toBe('unassessed')
+        ->and($score['overall'])->toBe(0);
+});
+
+test('Course V2 quiz evidence is excluded from legacy Awareness Score', function () {
+    $courseAttempt = makeQuizAttempt(1, 100);
+    $courseAttempt->course_assignment_id = 42;
+
+    $score = (new AwarenessScore)->compute(
+        collect(), collect([$courseAttempt]), collect(), collect(), collect(), 0,
+        ['training'],
+        collect(),
+    );
+
+    expect($score['status'])->toBe('unassessed')
+        ->and($score['overall'])->toBe(0)
+        ->and($score['breakdown'][1]['evaluated'])->toBeFalse();
+});
+
+test('evidence from a non-entitled signal remains locked and cannot assess the learner', function () {
+    $score = (new AwarenessScore)->compute(
+        collect(), collect(), collect([makeCase(100)]), collect(), collect(), 0,
+        ['training'],
+        collect(),
+    );
+
+    expect($score['status'])->toBe('unassessed')
+        ->and($score['overall'])->toBe(0)
+        ->and($score['breakdown'][2]['locked'])->toBeTrue()
+        ->and($score['breakdown'][2]['evaluated'])->toBeFalse();
 });
 
 test('ctf engagement capped at 100', function () {
@@ -117,7 +192,8 @@ test('ctf readiness is zero when no challenge is currently eligible', function (
     );
 
     expect($score['breakdown'][3]['score'])->toBe(0)
-        ->and($score['overall'])->toBe(0);
+        ->and($score['overall'])->toBe(0)
+        ->and($score['status'])->toBe('unassessed');
 });
 
 test('breakdown is explainable with weights for full entitlements', function () {

@@ -4,16 +4,11 @@ namespace App\Services;
 
 use App\Enums\CourseAssignmentStatus;
 use App\Models\AwarenessProgramAssignmentResolution;
-use App\Models\CaseParticipation;
 use App\Models\CourseAssignment;
 use App\Models\LearningPathAssignmentCourse;
 use App\Models\ModuleAssignment;
-use App\Models\PhishingTarget;
-use App\Models\QuizAttempt;
-use App\Models\TtxScore;
 use App\Models\User;
-use App\Support\Scoring\AwarenessScore;
-use App\Support\Scoring\CtfAwarenessProjection;
+use App\Support\Scoring\AwarenessScoreProjection;
 use Carbon\CarbonImmutable;
 
 class LearnerDashboardReadModel
@@ -29,8 +24,7 @@ class LearnerDashboardReadModel
         private readonly LegacyLearningCompatibility $legacy,
         private readonly TenantEntitlement $entitlement,
         private readonly UserAccessManager $userAccess,
-        private readonly CtfAwarenessProjection $ctfAwareness,
-        private readonly AwarenessScore $awarenessScore,
+        private readonly AwarenessScoreProjection $awarenessScore,
     ) {}
 
     /** @return array<string, mixed> */
@@ -616,22 +610,12 @@ class LearnerDashboardReadModel
         ];
     }
 
-    /** @return array{overall: int, action_url: string} */
+    /** @return array{status: string, assessed: bool, overall: int, display: string, breakdown: array<int, array<string, mixed>>, action_url: string} */
     private function awarenessScore(User $learner): array
     {
-        $tenantId = (string) $learner->tenant_id;
-        $score = $this->awarenessScore->compute(
-            ModuleAssignment::query()->where('tenant_id', $tenantId)->where('user_id', $learner->id)->get(),
-            QuizAttempt::query()->where('tenant_id', $tenantId)->where('user_id', $learner->id)->whereNull('course_assignment_id')->get(),
-            CaseParticipation::query()->where('tenant_id', $tenantId)->where('user_id', $learner->id)->get(),
-            $this->ctfAwareness->contributionsForUser($tenantId, $learner->id),
-            TtxScore::query()->where('tenant_id', $tenantId)->where('user_id', $learner->id)->get(),
-            $this->ctfAwareness->eligibleWeight(), null,
-            PhishingTarget::query()->where('user_id', $learner->id)
-                ->whereHas('campaign', fn ($query) => $query->where('tenant_id', $tenantId))->get(),
-        );
+        $score = $this->awarenessScore->forLearner($learner);
 
-        return ['overall' => $score['overall'], 'action_url' => route('user.score')];
+        return [...$score, 'action_url' => route('user.score')];
     }
 
     private function ownedAssignment(User $learner, int $id): CourseAssignment
