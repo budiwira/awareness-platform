@@ -116,7 +116,7 @@ test('tenant phishing history and detail remain readable without creation or del
     page,
     '/tenant/dashboard',
     '/tenant/phishing',
-    () => page.getByRole('link', { name: 'Kelola kampanye', exact: true }).click(),
+    () => page.getByRole('link', { name: 'Lihat riwayat', exact: true }).click(),
     data => {
       data.component = 'Tenant/Phishing/Index';
       data.props.campaigns = [
@@ -148,7 +148,7 @@ test('tenant phishing history and detail remain readable without creation or del
     page,
     '/tenant/dashboard',
     '/tenant/phishing',
-    () => page.getByRole('link', { name: 'Kelola kampanye', exact: true }).click(),
+    () => page.getByRole('link', { name: 'Lihat riwayat', exact: true }).click(),
     data => {
       data.component = 'Tenant/Phishing/Show';
       data.props.campaign = { id: 99201, title: 'Simulasi Aman', status: 'draft', sender_name: 'Security Team', subject: 'Uji kesadaran', body_template: 'Konten simulasi {{link}}' };
@@ -181,7 +181,7 @@ test('tenant phishing frozen creation and empty history states explain the read-
     page,
     '/tenant/dashboard',
     '/tenant/phishing',
-    () => page.getByRole('link', { name: 'Kelola kampanye', exact: true }).click(),
+    () => page.getByRole('link', { name: 'Lihat riwayat', exact: true }).click(),
     data => {
       data.component = 'Tenant/Phishing/Index';
       data.props.campaigns = [];
@@ -198,7 +198,7 @@ test('FeatureLocked remains informative and exposes no unavailable phishing oper
     page,
     '/tenant/dashboard',
     '/tenant/phishing',
-    () => page.getByRole('link', { name: 'Kelola kampanye', exact: true }).click(),
+    () => page.getByRole('link', { name: 'Lihat riwayat', exact: true }).click(),
     data => {
       data.component = 'Shared/FeatureLocked';
       data.props = {
