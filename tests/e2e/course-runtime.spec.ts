@@ -31,6 +31,57 @@ async function noSeriousAxe(page: Page) {
   expect(result.violations.filter(violation => ['serious', 'critical'].includes(violation.impact ?? ''))).toEqual([]);
 }
 
+function parseRgb(color: string): [number, number, number] {
+  const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+  if (!channels || channels.length !== 3) throw new Error(`Unsupported computed color: ${color}`);
+  return channels as [number, number, number];
+}
+
+function relativeLuminance(color: string): number {
+  const channels = parseRgb(color).map(channel => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return (0.2126 * channels[0]) + (0.7152 * channels[1]) + (0.0722 * channels[2]);
+}
+
+async function expectReadableQuizOption(option: Locator) {
+  const colors = await option.evaluate(element => {
+    const text = element.querySelector('span:last-child');
+    if (!text) throw new Error('Quiz option text is missing.');
+
+    const parseColor = (value: string): [number, number, number, number] => {
+      const channels = value.match(/[\d.]+/g)?.map(Number) ?? [];
+      return [channels[0] ?? 0, channels[1] ?? 0, channels[2] ?? 0, channels[3] ?? 1];
+    };
+    const over = (foreground: [number, number, number, number], background: [number, number, number, number]): [number, number, number, number] => {
+      const alpha = foreground[3] + (background[3] * (1 - foreground[3]));
+      if (alpha === 0) return [0, 0, 0, 0];
+      return [
+        ((foreground[0] * foreground[3]) + (background[0] * background[3] * (1 - foreground[3]))) / alpha,
+        ((foreground[1] * foreground[3]) + (background[1] * background[3] * (1 - foreground[3]))) / alpha,
+        ((foreground[2] * foreground[3]) + (background[2] * background[3] * (1 - foreground[3]))) / alpha,
+        alpha,
+      ];
+    };
+    let effectiveBackground: [number, number, number, number] = [0, 0, 0, 0];
+    for (let current: Element | null = element; current; current = current.parentElement) {
+      effectiveBackground = over(effectiveBackground, parseColor(getComputedStyle(current).backgroundColor));
+      if (effectiveBackground[3] >= 1) break;
+    }
+
+    return {
+      background: `rgb(${effectiveBackground.slice(0, 3).map(Math.round).join(', ')})`,
+      foreground: getComputedStyle(text).color,
+    };
+  });
+  const lighter = Math.max(relativeLuminance(colors.background), relativeLuminance(colors.foreground));
+  const darker = Math.min(relativeLuminance(colors.background), relativeLuminance(colors.foreground));
+  const ratio = (lighter + 0.05) / (darker + 0.05);
+
+  expect(ratio, `Quiz option contrast ${JSON.stringify(colors)}`).toBeGreaterThanOrEqual(4.5);
+}
+
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   if (await page.locator('html').getAttribute('data-theme') === theme) return;
 
@@ -280,6 +331,29 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await verifyResponsiveSurface(page);
   await noSeriousAxe(page);
   await expect(page.getByTestId('quiz-experience')).toBeVisible();
+  const safeQuizAnswer = page.getByRole('radio', { name: 'Verifikasi pengirim dan laporkan' });
+  const unsafeAnswer = page.getByRole('radio', { name: 'Klik segera' });
+  const safeOption = safeQuizAnswer.locator('xpath=ancestor::label[1]');
+  const unsafeOption = unsafeAnswer.locator('xpath=ancestor::label[1]');
+
+  for (const theme of ['light', 'dark'] as const) {
+    await setTheme(page, theme);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page.mouse.move(0, 0);
+    await expectReadableQuizOption(unsafeOption);
+    await unsafeOption.hover();
+    await expectReadableQuizOption(unsafeOption);
+    await page.mouse.move(0, 0);
+    await unsafeAnswer.focus();
+    await expect(unsafeAnswer).toBeFocused();
+    await expectReadableQuizOption(unsafeOption);
+    await safeQuizAnswer.check();
+    await expect(safeOption).toHaveClass(/quiz-option-selected/);
+    await expectReadableQuizOption(safeOption);
+    await expect(safeQuizAnswer).toBeEnabled();
+    await noSeriousAxe(page);
+  }
+
   await setTheme(page, 'light');
   await page.setViewportSize({ width: 390, height: 900 });
   await page.screenshot({ path: testInfo.outputPath('imp6-quiz-light-390.png'), fullPage: true });
@@ -288,7 +362,6 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await setTheme(page, 'dark');
   await page.screenshot({ path: testInfo.outputPath('imp6-quiz-dark-1440.png'), fullPage: true });
   await setTheme(page, 'light');
-  const unsafeAnswer = page.getByRole('radio', { name: 'Klik segera' });
   await unsafeAnswer.focus();
   await page.keyboard.press('Space');
   await expect(unsafeAnswer).toBeChecked();
