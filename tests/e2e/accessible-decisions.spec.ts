@@ -124,7 +124,7 @@ test('phishing historical draft exposes no delivery action or outbound request',
   test.skip(isMobile, 'Responsive coverage is controlled explicitly.');
   test.setTimeout(180_000);
   await login(page, 'admin@e2e.local');
-  await mockInertiaNavigation(page, '/tenant/dashboard', '/tenant/phishing', 'Kelola kampanye', data => {
+  await mockInertiaNavigation(page, '/tenant/dashboard', '/tenant/phishing', 'Lihat riwayat', data => {
     data.component = 'Tenant/Phishing/Show';
     data.props.campaign = { id: 99201, title: 'Simulasi Aman', status: 'draft', sender_name: 'Security Team', subject: 'Uji kesadaran', body_template: 'Konten simulasi' };
     data.props.targets = [{ id: 1, user_name: 'Target Satu', user_email: 'target@example.test', status: 'sent', clicked_at: null }];
