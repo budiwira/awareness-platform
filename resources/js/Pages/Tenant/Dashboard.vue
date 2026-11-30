@@ -130,15 +130,15 @@ const formatDate = (value) => value
             </div>
             <div class="flex items-center gap-6 mt-4 text-xs flex-wrap">
                 <div class="flex items-center gap-2">
-                    <div class="w-3 h-3 rounded" style="background: var(--brand)"></div>
+                    <div class="w-3 h-3 rounded" style="background: var(--status-ready-fg)"></div>
                     <span class="text-xs t-muted">Ditugaskan ({{ courseStats.assigned }})</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <div class="w-3 h-3 rounded" style="background: var(--warn)"></div>
+                    <div class="w-3 h-3 rounded" style="background: var(--brand)"></div>
                     <span class="text-xs t-muted">Sedang dipelajari ({{ courseStats.in_progress }})</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <div class="w-3 h-3 rounded" style="background: var(--danger)"></div>
+                    <div class="w-3 h-3 rounded" style="background: var(--warn)"></div>
                     <span class="text-xs t-muted">Perlu perhatian ({{ courseStats.needs_attention }})</span>
                 </div>
                 <div class="flex items-center gap-2">
@@ -154,7 +154,7 @@ const formatDate = (value) => value
                 <div class="flex items-center justify-between w-full">
                     <h3 class="font-display font-semibold t-ink">Phishing Awareness</h3>
                     <Link v-if="!isExpired" :href="route('tenant.phishing.index')" class="text-sm text-brand hover:underline">
-                        Kelola kampanye
+                        Lihat riwayat
                     </Link>
                 </div>
             </template>
@@ -165,9 +165,9 @@ const formatDate = (value) => value
                     <div class="text-xs t-muted mt-1">Lebih rendah lebih baik</div>
                 </div>
                 <div class="p-4 rounded-xl bg-surface-alt">
-                    <div class="text-xs t-muted mb-1">Kampanye Terkirim</div>
-                    <div class="font-display text-2xl font-bold t-ink">{{ phishingStats.campaigns_sent }}</div>
-                    <div class="text-xs t-muted mt-1">Total simulasi</div>
+                    <div class="text-xs t-muted mb-1">Total Kampanye Tercatat</div>
+                    <div class="font-display text-2xl font-bold t-ink">{{ phishingStats.campaigns_total }}</div>
+                    <div class="text-xs t-muted mt-1">Termasuk draft historis</div>
                 </div>
                 <div class="p-4 rounded-xl bg-surface-alt">
                     <div class="text-xs t-muted mb-1">Pengguna Berisiko</div>
