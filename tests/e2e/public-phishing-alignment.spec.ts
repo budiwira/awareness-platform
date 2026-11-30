@@ -43,8 +43,6 @@ async function mockInertiaNavigation(
     transform(data);
     await route.fulfill({ response, json: data });
   }, { times: 1 });
-  const mobileNavigation = page.getByRole('button', { name: 'Buka menu navigasi' });
-  if (await mobileNavigation.isVisible()) await mobileNavigation.click();
   await Promise.all([
     page.waitForResponse(response => `${new URL(response.url()).pathname}${new URL(response.url()).search}` === targetPath),
     trigger(),
@@ -118,7 +116,7 @@ test('tenant phishing history and detail remain readable without creation or del
     page,
     '/tenant/dashboard',
     '/tenant/phishing',
-    () => page.getByRole('link', { name: 'Phishing', exact: true }).click(),
+    () => page.getByRole('link', { name: 'Kelola kampanye', exact: true }).click(),
     data => {
       data.component = 'Tenant/Phishing/Index';
       data.props.campaigns = [
@@ -150,7 +148,7 @@ test('tenant phishing history and detail remain readable without creation or del
     page,
     '/tenant/dashboard',
     '/tenant/phishing',
-    () => page.getByRole('link', { name: 'Phishing', exact: true }).click(),
+    () => page.getByRole('link', { name: 'Kelola kampanye', exact: true }).click(),
     data => {
       data.component = 'Tenant/Phishing/Show';
       data.props.campaign = { id: 99201, title: 'Simulasi Aman', status: 'draft', sender_name: 'Security Team', subject: 'Uji kesadaran', body_template: 'Konten simulasi {{link}}' };
@@ -161,7 +159,7 @@ test('tenant phishing history and detail remain readable without creation or del
   await expect(page.getByRole('button', { name: 'Kirim Sekarang' })).toHaveCount(0);
   await expect(page.getByText('Draft historis hanya-baca')).toBeVisible();
   await expect(page.getByText('Belum dikirim', { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Kembali' })).toHaveAttribute('href', /\/tenant\/phishing$/);
+  await expect(page.getByRole('link', { name: 'Kembali', exact: true })).toHaveAttribute('href', /\/tenant\/phishing$/);
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     await expectNoOverflow(page);
@@ -183,7 +181,7 @@ test('tenant phishing frozen creation and empty history states explain the read-
     page,
     '/tenant/dashboard',
     '/tenant/phishing',
-    () => page.getByRole('link', { name: 'Phishing', exact: true }).click(),
+    () => page.getByRole('link', { name: 'Kelola kampanye', exact: true }).click(),
     data => {
       data.component = 'Tenant/Phishing/Index';
       data.props.campaigns = [];
@@ -200,7 +198,7 @@ test('FeatureLocked remains informative and exposes no unavailable phishing oper
     page,
     '/tenant/dashboard',
     '/tenant/phishing',
-    () => page.getByRole('link', { name: 'Phishing', exact: true }).click(),
+    () => page.getByRole('link', { name: 'Kelola kampanye', exact: true }).click(),
     data => {
       data.component = 'Shared/FeatureLocked';
       data.props = {
@@ -213,7 +211,7 @@ test('FeatureLocked remains informative and exposes no unavailable phishing oper
   );
 
   await expect(page.getByRole('heading', { name: 'Fitur Simulasi Phishing Terkunci' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Kembali ke Dashboard' })).toHaveAttribute('href', /\/dashboard$/);
+  await expect(page.getByRole('link', { name: 'Kembali ke Dashboard', exact: true })).toHaveAttribute('href', /\/dashboard$/);
   await expect(page.getByRole('button', { name: /Kirim|Buat Kampanye/ })).toHaveCount(0);
   for (const theme of ['light', 'dark'] as const) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Ganti tema' }).click();
