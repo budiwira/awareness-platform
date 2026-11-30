@@ -502,7 +502,7 @@ test('tenant dashboard historical campaign total includes drafts and excludes fo
     ] as [$tenantId, $creatorId, $status]) {
         PhishingCampaign::create([
             'tenant_id' => $tenantId,
-            'title' => 'Historical '. $status,
+            'title' => 'Historical '.$status,
             'sender_name' => 'Security Team',
             'subject' => 'Training',
             'body_template' => 'Historical campaign',
