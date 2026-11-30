@@ -306,7 +306,7 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
 
                     $phishingStats = [
                         'avg_click_rate' => $avgClickRate,
-                        'campaigns_sent' => $campaignsCount,
+                        'campaigns_total' => $campaignsCount,
                         'users_at_risk' => $atRiskUsers,
                     ];
                 }
