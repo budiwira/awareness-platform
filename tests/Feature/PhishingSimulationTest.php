@@ -1,6 +1,5 @@
 <?php
 
-use App\Mail\PhishingSimMail;
 use App\Models\Course;
 use App\Models\CourseVersion;
 use App\Models\Package;
@@ -52,6 +51,15 @@ test('tenant without phishing feature gets 403 on index', function () {
     ]);
 
     $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $campaign = PhishingCampaign::create([
+        'tenant_id' => $tenant->id,
+        'title' => 'Unentitled History',
+        'sender_name' => 'IT',
+        'subject' => 'History',
+        'body_template' => 'Historical content',
+        'status' => 'draft',
+        'created_by' => $admin->id,
+    ]);
 
     $response = $this->actingAs($admin)->get(route('tenant.phishing.index'));
     $response->assertStatus(403);
@@ -60,6 +68,11 @@ test('tenant without phishing feature gets 403 on index', function () {
         ->has('title')
         ->where('message', 'Organisasi Anda belum mengaktifkan fitur Simulasi Phishing.')
     );
+    $this->get(route('tenant.phishing.create'))->assertForbidden();
+    $this->post(route('tenant.phishing.store'), ['title' => 'Blocked'])->assertForbidden();
+    $this->post(route('tenant.phishing.send', $campaign))->assertForbidden();
+    expect($campaign->fresh()->status)->toBe('draft');
+    Mail::assertNothingSent();
 });
 
 test('tenant with phishing feature can access index', function () {
@@ -91,7 +104,25 @@ test('tenant with phishing feature can access index', function () {
     );
 });
 
-test('admin can create campaign with targets', function () {
+test('learner role cannot access historical campaign administration or frozen mutations', function () {
+    $tenant = Tenant::factory()->create();
+    $package = Package::create([
+        'name' => 'Phishing Role '.uniqid(), 'slug' => 'phishing-role-'.uniqid(), 'price_monthly' => 100,
+        'max_users' => 100, 'features' => ['phishing'], 'includes_all_modules' => false, 'is_active' => true,
+    ]);
+    Subscription::create(['tenant_id' => $tenant->id, 'package_id' => $package->id, 'status' => 'active', 'started_at' => now()]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+
+    $this->actingAs($learner)->get(route('tenant.phishing.index'))->assertForbidden();
+    $this->get(route('tenant.phishing.create'))->assertForbidden();
+    $this->post(route('tenant.phishing.store'), ['title' => 'Forbidden'])->assertForbidden();
+
+    expect(PhishingCampaign::query()->count())->toBe(0)
+        ->and(PhishingTarget::query()->count())->toBe(0);
+    Mail::assertNothingSent();
+});
+
+test('authorized tenant admin cannot open or submit campaign creation', function () {
     $tenant = Tenant::factory()->create();
 
     $pro = Package::firstOrCreate(['slug' => 'pro'], [
@@ -115,6 +146,12 @@ test('admin can create campaign with targets', function () {
     $user2 = User::factory()->create(['tenant_id' => $tenant->id]);
     $course = simulationRemediationCourse($pro);
 
+    $this->actingAs($admin)->get(route('tenant.phishing.create'))
+        ->assertForbidden()
+        ->assertInertia(fn ($page) => $page
+            ->component('Tenant/Phishing/Create')
+            ->where('readOnlyMessage', 'Pembuatan dan pengiriman kampanye phishing telah dinonaktifkan. Kampanye yang sudah ada tetap tersedia sebagai catatan historis.'));
+
     $response = $this->actingAs($admin)->post(route('tenant.phishing.store'), [
         'title' => 'Test Campaign',
         'sender_name' => 'IT Support',
@@ -124,21 +161,14 @@ test('admin can create campaign with targets', function () {
         'target_user_ids' => [$user1->id, $user2->id],
     ]);
 
-    $response->assertRedirect();
+    $response->assertForbidden();
 
-    $campaign = PhishingCampaign::where('title', 'Test Campaign')->first();
-    expect($campaign)->not->toBeNull();
-    expect($campaign->tenant_id)->toBe($tenant->id);
-    expect($campaign->status)->toBe('draft');
-    expect($campaign->remediation_course_id)->toBe($course->id);
-    expect($campaign->targets)->toHaveCount(2);
-
-    $tokens = $campaign->targets->pluck('token');
-    expect($tokens->unique())->toHaveCount(2);
-    expect($tokens->first())->toHaveLength(64);
+    expect(PhishingCampaign::query()->where('tenant_id', $tenant->id)->count())->toBe(0)
+        ->and(PhishingTarget::query()->count())->toBe(0);
+    Mail::assertNothingSent();
 });
 
-test('campaign creation rejects foreign learner and unentitled remediation Course', function (string $attack) {
+test('campaign creation freeze cannot be bypassed with foreign learner or Course input', function (string $attack) {
     $tenant = Tenant::factory()->create();
     $foreignTenant = Tenant::factory()->create();
     $package = Package::create([
@@ -163,9 +193,11 @@ test('campaign creation rejects foreign learner and unentitled remediation Cours
         'remediation_course_version_id' => 999999,
     ];
 
-    $response = $this->actingAs($admin)->post(route('tenant.phishing.store'), $payload);
-    $response->assertSessionHasErrors($attack === 'foreign learner' ? 'target_user_ids.0' : 'remediation_course_id');
-    expect(PhishingCampaign::query()->where('tenant_id', $tenant->id)->count())->toBe(0);
+    $this->actingAs($admin)->post(route('tenant.phishing.store'), $payload)->assertForbidden();
+
+    expect(PhishingCampaign::query()->where('tenant_id', $tenant->id)->count())->toBe(0)
+        ->and(PhishingTarget::query()->count())->toBe(0);
+    Mail::assertNothingSent();
 })->with(['foreign learner', 'unentitled course']);
 
 test('campaign enforces RLS tenant isolation', function () {
@@ -216,10 +248,13 @@ test('campaign enforces RLS tenant isolation', function () {
 
     // Test via HTTP: admin1 can access campaign1
     $response = $this->actingAs($admin1)->get(route('tenant.phishing.show', $campaign1->id));
-    $response->assertOk();
+    $response->assertOk()->assertInertia(fn ($page) => $page
+        ->component('Tenant/Phishing/Show')
+        ->where('campaign.id', $campaign1->id)
+        ->where('campaign.status', 'draft'));
 });
 
-test('send campaign creates email snapshot and sends mail', function () {
+test('send campaign is frozen without email snapshot target or mail mutation', function () {
     $tenant = Tenant::factory()->create();
 
     $pro = Package::firstOrCreate(['slug' => 'pro'], [
@@ -262,16 +297,36 @@ test('send campaign creates email snapshot and sends mail', function () {
     ]);
     DB::statement("SELECT set_config('app.role', '', false)");
 
+    $target = PhishingTarget::query()->where('campaign_id', $campaign->id)->firstOrFail();
+    $beforeCampaign = [
+        'status' => $campaign->status,
+        'email_snapshot' => $campaign->email_snapshot,
+        'updated_at' => $campaign->updated_at?->toIso8601String(),
+    ];
+    $beforeTarget = [
+        'status' => $target->status,
+        'token' => $target->token,
+        'clicked_at' => $target->clicked_at?->toIso8601String(),
+        'updated_at' => $target->updated_at?->toIso8601String(),
+    ];
+
     $response = $this->actingAs($admin)->post(route('tenant.phishing.send', $campaign->id));
-    $response->assertRedirect();
+    $response->assertForbidden();
 
     $campaign->refresh();
-    expect($campaign->status)->toBe('running');
-    expect($campaign->email_snapshot)->not->toBeNull();
-    expect($campaign->email_snapshot['subject'])->toBe('Action Required');
-    expect($campaign->email_snapshot['body'])->toBe('Please verify: {{link}}');
-
-    Mail::assertSent(PhishingSimMail::class, 1);
+    $target->refresh();
+    expect([
+        'status' => $campaign->status,
+        'email_snapshot' => $campaign->email_snapshot,
+        'updated_at' => $campaign->updated_at?->toIso8601String(),
+    ])->toBe($beforeCampaign)
+        ->and([
+            'status' => $target->status,
+            'token' => $target->token,
+            'clicked_at' => $target->clicked_at?->toIso8601String(),
+            'updated_at' => $target->updated_at?->toIso8601String(),
+        ])->toBe($beforeTarget);
+    Mail::assertNothingSent();
 });
 
 test('clicking valid token marks target as clicked and shows teaching page', function () {
@@ -378,6 +433,11 @@ test('tenant cannot access another tenant campaign', function () {
 
     $response = $this->actingAs($admin1)->get(route('tenant.phishing.show', $campaign->id));
     $response->assertStatus(403);
+    $this->post(route('tenant.phishing.send', $campaign->id))->assertForbidden();
+
+    expect($campaign->fresh()->status)->toBe('draft')
+        ->and($campaign->fresh()->email_snapshot)->toBeNull();
+    Mail::assertNothingSent();
 });
 
 test('teaching page shows no credential form', function () {

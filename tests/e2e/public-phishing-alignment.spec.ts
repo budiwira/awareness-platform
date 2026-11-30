@@ -111,7 +111,7 @@ test('public phishing teaching keeps warning and positive education semantics in
   }
 });
 
-test('tenant phishing list, create, and detail retain cohesive responsive lifecycle presentation', async ({ page }) => {
+test('tenant phishing history and detail remain readable without creation or delivery actions', async ({ page }) => {
   test.setTimeout(120_000);
   await login(page);
   await mockInertiaNavigation(
@@ -130,6 +130,8 @@ test('tenant phishing list, create, and detail retain cohesive responsive lifecy
   );
 
   for (const label of ['Draft', 'Berjalan', 'Selesai']) await expect(page.getByText(label, { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Buat Kampanye' })).toHaveCount(0);
+  await expect(page.getByText('Pembuatan dan pengiriman kampanye baru telah dinonaktifkan.')).toBeVisible();
   const campaignLink = page.getByRole('link', { name: /Simulasi Draft/ });
   await campaignLink.focus();
   await expect(campaignLink).toBeFocused();
@@ -142,13 +144,6 @@ test('tenant phishing list, create, and detail retain cohesive responsive lifecy
     }
     await expectNoSeriousAxeViolations(page);
   }
-
-  await page.getByRole('link', { name: 'Buat Kampanye' }).click();
-  await expect(page).toHaveURL(/\/tenant\/phishing\/create$/);
-  await expect(page.getByLabel('Judul Kampanye')).toBeVisible();
-  await page.setViewportSize(viewports[0]);
-  await expectNoOverflow(page);
-  await expectNoSeriousAxeViolations(page);
 
   await page.setViewportSize(viewports[2]);
   await mockInertiaNavigation(
@@ -163,13 +158,40 @@ test('tenant phishing list, create, and detail retain cohesive responsive lifecy
       data.props.stats = { total: 1, clicked: 0, click_rate: 0 };
     },
   );
-  await expect(page.getByRole('button', { name: 'Kirim Sekarang' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kirim Sekarang' })).toHaveCount(0);
+  await expect(page.getByText('Draft historis hanya-baca')).toBeVisible();
+  await expect(page.getByText('Belum dikirim', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Kembali' })).toHaveAttribute('href', /\/tenant\/phishing$/);
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     await expectNoOverflow(page);
   }
   await expectNoSeriousAxeViolations(page);
+});
+
+test('tenant phishing frozen creation and empty history states explain the read-only contract', async ({ page }) => {
+  await login(page);
+
+  await page.goto('/tenant/phishing/create');
+  await expect(page.getByRole('heading', { name: 'Pembuatan kampanye tidak tersedia' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Kembali ke riwayat kampanye' })).toHaveAttribute('href', /\/tenant\/phishing$/);
+  await expect(page.locator('form')).toHaveCount(0);
+  await expectNoOverflow(page);
+  await expectNoSeriousAxeViolations(page);
+
+  await mockInertiaNavigation(
+    page,
+    '/tenant/dashboard',
+    '/tenant/phishing',
+    () => page.getByRole('link', { name: 'Phishing', exact: true }).click(),
+    data => {
+      data.component = 'Tenant/Phishing/Index';
+      data.props.campaigns = [];
+    },
+  );
+  await expect(page.getByRole('heading', { name: 'Belum ada catatan kampanye' })).toBeVisible();
+  await expect(page.getByText('Organisasi ini belum memiliki kampanye phishing historis untuk ditinjau.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Buat Kampanye' })).toHaveCount(0);
 });
 
 test('FeatureLocked remains informative and exposes no unavailable phishing operation', async ({ page }) => {

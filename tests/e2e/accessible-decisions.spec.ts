@@ -120,44 +120,29 @@ test('destructive archive decision preserves cancel, keyboard, focus, and single
   await expect.poll(() => requests).toBe(1);
 });
 
-test('phishing send requires explicit confirmation and never sends on cancel', async ({ page, isMobile }) => {
+test('phishing historical draft exposes no delivery action or outbound request', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Responsive coverage is controlled explicitly.');
   test.setTimeout(180_000);
   await login(page, 'admin@e2e.local');
   await mockInertiaNavigation(page, '/tenant/dashboard', '/tenant/phishing', 'Phishing', data => {
     data.component = 'Tenant/Phishing/Show';
     data.props.campaign = { id: 99201, title: 'Simulasi Aman', status: 'draft', sender_name: 'Security Team', subject: 'Uji kesadaran', body_template: 'Konten simulasi' };
-    data.props.targets = [{ id: 1, name: 'Target Satu', email: 'target@example.test', status: 'pending', clicked_at: null }];
+    data.props.targets = [{ id: 1, user_name: 'Target Satu', user_email: 'target@example.test', status: 'sent', clicked_at: null }];
     data.props.stats = { total: 1, clicked: 0, click_rate: 0 };
   });
 
   let requests = 0;
-  let release!: () => void;
-  const pending = new Promise<void>(resolvePending => { release = resolvePending; });
   await page.route('**/tenant/phishing/99201/send', async route => {
     requests += 1;
-    await pending;
     await route.abort('failed');
   });
 
-  const trigger = page.getByRole('button', { name: 'Kirim Sekarang' });
-  await trigger.click();
-  let dialog = page.getByRole('dialog', { name: 'Kirim simulasi phishing?' });
-  await expect(dialog).toContainText('1 target');
-  await dialog.getByRole('button', { name: 'Batal' }).click();
-  expect(requests).toBe(0);
-  await expect(trigger).toBeFocused();
-
-  await trigger.click();
-  dialog = page.getByRole('dialog', { name: 'Kirim simulasi phishing?' });
+  await expect(page.getByRole('button', { name: 'Kirim Sekarang' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Kirim simulasi phishing?' })).toHaveCount(0);
+  await expect(page.getByText('Draft historis hanya-baca')).toBeVisible();
+  await expect(page.getByText('Belum dikirim', { exact: true })).toBeVisible();
   await noSeriousAxe(page);
-  await dialog.getByRole('button', { name: 'Kirim simulasi' }).click();
-  await expect(dialog.getByRole('button', { name: 'Mengirim…' })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Mengirim…' }).evaluate((button: HTMLButtonElement) => button.click());
-  await expect.poll(() => requests).toBe(1);
-  release();
-  await expect(dialog.getByRole('button', { name: 'Kirim simulasi' })).toBeEnabled();
-  await expect.poll(() => requests).toBe(1);
+  expect(requests).toBe(0);
 });
 
 test('legacy TTX Exercise and Platform Quiz corrected controls expose 44px targets', async ({ page, isMobile }) => {
