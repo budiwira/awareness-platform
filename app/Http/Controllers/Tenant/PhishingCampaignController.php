@@ -109,7 +109,8 @@ class PhishingCampaignController extends Controller
 
         $stats = [
             'total' => $targets->count(),
-            'recorded_clicks' => $campaign->targets()
+            'recorded_clicks' => PhishingTarget::query()
+                ->where('campaign_id', $campaign->id)
                 ->recordedClickEvidence($tenant->id)
                 ->count(),
         ];
