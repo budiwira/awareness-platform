@@ -12,7 +12,9 @@ use App\Models\TtxRunbook;
 use App\Models\TtxTeam;
 use App\Models\TtxTeamMember;
 use App\Models\User;
+use Database\Seeders\Data\PortfolioTtxContent;
 use Illuminate\Database\Seeder;
+use LogicException;
 
 class TtxContentSeeder extends Seeder
 {
@@ -248,6 +250,67 @@ class TtxContentSeeder extends Seeder
                 'capability_codes' => ExerciseCapabilityCatalog::normalize(self::FLAGSHIP_OBJECTIVE_MAP[$inject['order']]),
             ])->save();
         }
+    }
+
+    /**
+     * Provision one curated tenant-owned Portfolio v1.0 scenario.
+     *
+     * @param  array<string, mixed>  $definition
+     */
+    public function provisionPortfolioScenario(Tenant $tenant, array $definition): TtxExercise
+    {
+        $injects = $definition['injects'] ?? null;
+        if (! is_array($injects) || count($injects) !== 4) {
+            throw new LogicException('Portfolio TTX scenarios must define exactly four injects.');
+        }
+
+        $playbook = TtxPlaybook::updateOrCreate(
+            ['tenant_id' => $tenant->id, 'title' => $definition['playbook_title']],
+            [
+                'description' => $definition['playbook_description'],
+                'content' => PortfolioTtxContent::facilitatorPlaybookContent($definition),
+                'is_active' => true,
+            ],
+        );
+        $playbook->forceFill([
+            'structured_phases' => PlaybookPhaseStructure::normalize($this->flagshipPlaybookPhases()),
+        ])->save();
+
+        $exercise = TtxExercise::updateOrCreate(
+            ['tenant_id' => $tenant->id, 'title' => $definition['title']],
+            [
+                'scenario' => $definition['scenario'],
+                'objectives' => $definition['objectives'],
+                'scope' => $definition['scope'],
+                'playbook_id' => $playbook->id,
+                'runbook_id' => null,
+                'phase' => 'planning',
+                'scheduled_at' => null,
+            ],
+        );
+        $exercise->forceFill([
+            'capability_codes' => ExerciseCapabilityCatalog::normalize(ExerciseCapabilityCatalog::codes()),
+        ])->save();
+
+        foreach ($injects as $inject) {
+            $model = TtxInject::updateOrCreate(
+                [
+                    'tenant_id' => $tenant->id,
+                    'exercise_id' => $exercise->id,
+                    'order' => $inject['order'],
+                ],
+                [
+                    'title' => $inject['title'],
+                    'description' => $inject['description'],
+                ],
+            );
+            $model->forceFill([
+                'capability_codes' => ExerciseCapabilityCatalog::normalize($inject['capability_codes']),
+            ])->save();
+        }
+
+        return $exercise->fresh(['playbook', 'injects'])
+            ?? throw new LogicException('Portfolio TTX exercise could not be reloaded.');
     }
 
     /**
