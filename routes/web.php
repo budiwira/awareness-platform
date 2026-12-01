@@ -274,10 +274,6 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                 $tenantId = $request->user()->tenant_id;
 
                 $users = User::where('tenant_id', $tenantId)->get();
-                $gPhishing = PhishingTarget::whereHas('campaign', function ($q) use ($tenantId) {
-                    $q->where('tenant_id', $tenantId);
-                })->get()->groupBy('user_id');
-
                 $entitlement = $request->user()->tenant ? app(TenantEntitlement::class)->getEntitledFeatures($request->user()->tenant) : null;
                 $courseAssignments = CourseAssignment::where('tenant_id', $tenantId)->get();
                 $courseDenominator = $courseAssignments->where('status.value', '!=', 'cancelled')->count();
@@ -286,28 +282,15 @@ Route::middleware(['auth', EnsureTrialEmailIsVerified::class, EnsureTrialOnboard
                 $phishingStats = null;
                 $hasPhishing = $entitlement && in_array('phishing', $entitlement, true);
                 if ($hasPhishing) {
-                    $allTargets = PhishingTarget::whereHas('campaign', function ($q) use ($tenantId) {
-                        $q->where('tenant_id', $tenantId);
-                    })->get();
-
-                    $clickedCount = $allTargets->where('status', 'clicked')->count();
-                    $sentCount = $allTargets->whereIn('status', ['sent', 'clicked'])->count();
-                    $avgClickRate = $sentCount > 0 ? (int) round(($clickedCount / $sentCount) * 100) : 0;
-
                     $campaignsCount = PhishingCampaign::where('tenant_id', $tenantId)->count();
-
-                    // Users at risk: click rate > 50%
-                    $atRiskUsers = $gPhishing->filter(function ($targets) {
-                        $clicked = $targets->where('status', 'clicked')->count();
-                        $total = $targets->count();
-
-                        return $total > 0 && ($clicked / $total) > 0.5;
-                    })->count();
+                    $recordedClicks = PhishingTarget::query()->recordedClickEvidence($tenantId);
 
                     $phishingStats = [
-                        'avg_click_rate' => $avgClickRate,
                         'campaigns_total' => $campaignsCount,
-                        'users_at_risk' => $atRiskUsers,
+                        'recorded_clicks' => (clone $recordedClicks)->count(),
+                        'users_with_recorded_clicks' => (clone $recordedClicks)
+                            ->distinct()
+                            ->count('user_id'),
                     ];
                 }
 

@@ -516,5 +516,160 @@ test('tenant dashboard historical campaign total includes drafts and excludes fo
         ->assertInertia(fn ($page) => $page
             ->component('Tenant/Dashboard')
             ->where('phishingStats.campaigns_total', 2)
-            ->missing('phishingStats.campaigns_sent'));
+            ->where('phishingStats.recorded_clicks', 0)
+            ->where('phishingStats.users_with_recorded_clicks', 0)
+            ->missing('phishingStats.campaigns_sent')
+            ->missing('phishingStats.avg_click_rate')
+            ->missing('phishingStats.users_at_risk'));
+});
+
+test('tenant dashboard exposes zero evidence when no campaigns exist', function () {
+    $tenant = Tenant::factory()->create();
+    $package = Package::create([
+        'name' => 'Phishing Empty '.uniqid(), 'slug' => 'phishing-empty-'.uniqid(),
+        'price_monthly' => 100, 'max_users' => 100, 'features' => ['phishing'],
+        'includes_all_modules' => false, 'is_active' => true,
+    ]);
+    Subscription::create([
+        'tenant_id' => $tenant->id, 'package_id' => $package->id,
+        'status' => 'active', 'started_at' => now(),
+    ]);
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+
+    $this->actingAs($admin)->get(route('tenant.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Tenant/Dashboard')
+            ->where('phishingStats.campaigns_total', 0)
+            ->where('phishingStats.recorded_clicks', 0)
+            ->where('phishingStats.users_with_recorded_clicks', 0));
+});
+
+test('tenant dashboard reports only tenant matched non draft click evidence', function () {
+    $tenant = Tenant::factory()->create();
+    $foreignTenant = Tenant::factory()->create();
+    $package = Package::create([
+        'name' => 'Phishing Evidence '.uniqid(), 'slug' => 'phishing-evidence-'.uniqid(),
+        'price_monthly' => 100, 'max_users' => 100, 'features' => ['phishing'],
+        'includes_all_modules' => false, 'is_active' => true,
+    ]);
+    Subscription::create([
+        'tenant_id' => $tenant->id, 'package_id' => $package->id,
+        'status' => 'active', 'started_at' => now(),
+    ]);
+
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learnerOne = User::factory()->create(['tenant_id' => $tenant->id]);
+    $learnerTwo = User::factory()->create(['tenant_id' => $tenant->id]);
+    $foreignLearner = User::factory()->create(['tenant_id' => $foreignTenant->id]);
+    $foreignAdmin = User::factory()->tenantAdmin()->create(['tenant_id' => $foreignTenant->id]);
+
+    $campaign = function (Tenant $owner, User $creator, string $status, string $title): PhishingCampaign {
+        return PhishingCampaign::create([
+            'tenant_id' => $owner->id,
+            'title' => $title,
+            'sender_name' => 'Security Team',
+            'subject' => 'Historical evidence',
+            'body_template' => 'Historical campaign',
+            'status' => $status,
+            'created_by' => $creator->id,
+        ]);
+    };
+
+    $draft = $campaign($tenant, $admin, 'draft', 'Draft click is not evidence');
+    $running = $campaign($tenant, $admin, 'running', 'Running evidence');
+    $completed = $campaign($tenant, $admin, 'completed', 'Completed evidence');
+    $foreign = $campaign($foreignTenant, $foreignAdmin, 'running', 'Foreign evidence');
+
+    $target = function (PhishingCampaign $owner, User $learner, string $status, ?string $clickedAt, string $token): PhishingTarget {
+        return PhishingTarget::create([
+            'campaign_id' => $owner->id,
+            'user_id' => $learner->id,
+            'token' => hash('sha256', $token),
+            'status' => $status,
+            'clicked_at' => $clickedAt,
+        ]);
+    };
+
+    $draftTarget = $target($draft, $learnerOne, 'clicked', now()->toDateTimeString(), 'draft-click');
+    $validOne = $target($running, $learnerOne, 'clicked', now()->toDateTimeString(), 'valid-one');
+    $validOneAgain = $target($running, $learnerOne, 'clicked', now()->toDateTimeString(), 'valid-one-again');
+    $missingTimestamp = $target($running, $learnerTwo, 'clicked', null, 'missing-timestamp');
+    $sentWithTimestamp = $target($running, $learnerTwo, 'sent', now()->toDateTimeString(), 'sent-with-timestamp');
+    $tenantMismatch = $target($running, $foreignLearner, 'clicked', now()->toDateTimeString(), 'tenant-mismatch');
+    $validTwo = $target($completed, $learnerTwo, 'clicked', now()->toDateTimeString(), 'valid-two');
+    $target($foreign, $foreignLearner, 'clicked', now()->toDateTimeString(), 'foreign-click');
+
+    $this->actingAs($admin)->get(route('tenant.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Tenant/Dashboard')
+            ->where('phishingStats.campaigns_total', 3)
+            ->where('phishingStats.recorded_clicks', 3)
+            ->where('phishingStats.users_with_recorded_clicks', 2)
+            ->missing('phishingStats.avg_click_rate')
+            ->missing('phishingStats.users_at_risk'));
+
+    expect($draftTarget->fresh()->status)->toBe('clicked')
+        ->and($validOne->fresh()->status)->toBe('clicked')
+        ->and($validOneAgain->fresh()->status)->toBe('clicked')
+        ->and($missingTimestamp->fresh()->clicked_at)->toBeNull()
+        ->and($sentWithTimestamp->fresh()->status)->toBe('sent')
+        ->and($tenantMismatch->fresh()->status)->toBe('clicked')
+        ->and($validTwo->fresh()->status)->toBe('clicked');
+});
+
+test('campaign detail reports recorded click events without an unsupported rate', function () {
+    $tenant = Tenant::factory()->create();
+    $package = Package::create([
+        'name' => 'Phishing Detail '.uniqid(), 'slug' => 'phishing-detail-'.uniqid(),
+        'price_monthly' => 100, 'max_users' => 100, 'features' => ['phishing'],
+        'includes_all_modules' => false, 'is_active' => true,
+    ]);
+    Subscription::create([
+        'tenant_id' => $tenant->id, 'package_id' => $package->id,
+        'status' => 'active', 'started_at' => now(),
+    ]);
+    $admin = User::factory()->tenantAdmin()->create(['tenant_id' => $tenant->id]);
+    $learner = User::factory()->create(['tenant_id' => $tenant->id]);
+
+    $draft = PhishingCampaign::create([
+        'tenant_id' => $tenant->id, 'title' => 'Historical Draft', 'sender_name' => 'Security',
+        'subject' => 'Draft', 'body_template' => 'Draft', 'status' => 'draft', 'created_by' => $admin->id,
+    ]);
+    $running = PhishingCampaign::create([
+        'tenant_id' => $tenant->id, 'title' => 'Historical Running', 'sender_name' => 'Security',
+        'subject' => 'Running', 'body_template' => 'Running', 'status' => 'running', 'created_by' => $admin->id,
+    ]);
+    $draftTarget = PhishingTarget::create([
+        'campaign_id' => $draft->id, 'user_id' => $learner->id,
+        'token' => hash('sha256', 'detail-draft'), 'status' => 'clicked', 'clicked_at' => now(),
+    ]);
+    $runningTarget = PhishingTarget::create([
+        'campaign_id' => $running->id, 'user_id' => $learner->id,
+        'token' => hash('sha256', 'detail-running'), 'status' => 'clicked', 'clicked_at' => now(),
+    ]);
+
+    $this->actingAs($admin)->get(route('tenant.phishing.show', $draft))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Tenant/Phishing/Show')
+            ->where('stats.total', 1)
+            ->where('stats.recorded_clicks', 0)
+            ->missing('stats.clicked')
+            ->missing('stats.click_rate'));
+
+    $this->get(route('tenant.phishing.show', $running))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Tenant/Phishing/Show')
+            ->where('stats.total', 1)
+            ->where('stats.recorded_clicks', 1)
+            ->missing('stats.clicked')
+            ->missing('stats.click_rate'));
+
+    expect($draftTarget->fresh()->status)->toBe('clicked')
+        ->and($draftTarget->fresh()->clicked_at)->not->toBeNull()
+        ->and($runningTarget->fresh()->status)->toBe('clicked')
+        ->and($runningTarget->fresh()->clicked_at)->not->toBeNull();
 });
