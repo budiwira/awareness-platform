@@ -128,7 +128,7 @@ test('phishing historical draft exposes no delivery action or outbound request',
     data.component = 'Tenant/Phishing/Show';
     data.props.campaign = { id: 99201, title: 'Simulasi Aman', status: 'draft', sender_name: 'Security Team', subject: 'Uji kesadaran', body_template: 'Konten simulasi' };
     data.props.targets = [{ id: 1, user_name: 'Target Satu', user_email: 'target@example.test', status: 'sent', clicked_at: null }];
-    data.props.stats = { total: 1, clicked: 0, click_rate: 0 };
+    data.props.stats = { total: 1, recorded_clicks: 0 };
   });
 
   let requests = 0;
