@@ -109,10 +109,10 @@ class PhishingCampaignController extends Controller
 
         $stats = [
             'total' => $targets->count(),
-            'clicked' => $targets->where('status', 'clicked')->count(),
-            'click_rate' => $targets->count() > 0
-                ? round($targets->where('status', 'clicked')->count() / $targets->count() * 100, 1)
-                : 0,
+            'recorded_clicks' => PhishingTarget::query()
+                ->where('campaign_id', $campaign->id)
+                ->recordedClickEvidence($tenant->id)
+                ->count(),
         ];
 
         return Inertia::render('Tenant/Phishing/Show', [

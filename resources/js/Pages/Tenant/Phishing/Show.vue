@@ -15,9 +15,14 @@ const props = defineProps({
 const campaignBadge = { draft: 'draft', running: 'active', completed: 'completed' };
 
 const targetStatus = (target) => {
-  if (target.status === 'clicked') return { label: 'Diklik', variant: 'danger' };
-  if (props.campaign.status === 'draft') return { label: 'Belum dikirim', variant: 'neutral' };
-  if (target.status === 'sent') return { label: 'Tercatat terkirim', variant: 'neutral' };
+  if (props.campaign.status === 'draft') {
+    return target.status === 'clicked'
+      ? { label: 'Status tersimpan: clicked', variant: 'neutral' }
+      : { label: 'Belum dikirim', variant: 'neutral' };
+  }
+  if (target.status === 'clicked' && target.clicked_at) return { label: 'Diklik', variant: 'danger' };
+  if (target.status === 'clicked') return { label: 'Klik tanpa bukti waktu', variant: 'neutral' };
+  if (target.status === 'sent') return { label: 'Status tersimpan: sent', variant: 'neutral' };
   return { label: target.status, variant: 'neutral' };
 };
 
@@ -59,20 +64,15 @@ const formatDate = (iso) => {
         Informasi, target, dan analitik berikut ditampilkan tanpa mengubah bukti kampanye yang tersimpan.
       </BaseAlert>
 
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div class="card p-6 space-y-2">
           <div class="text-sm t-muted">Total Target</div>
           <div class="text-3xl font-display font-bold t-ink">{{ stats.total }}</div>
         </div>
         <div class="card p-6 space-y-2">
-          <div class="text-sm t-muted">Diklik</div>
-          <div class="text-3xl font-display font-bold t-ink">{{ stats.clicked }}</div>
-        </div>
-        <div class="card p-6 space-y-2">
-          <div class="text-sm t-muted">Click Rate</div>
-          <div class="text-3xl font-display font-bold" :style="{ color: stats.click_rate > 30 ? 'var(--danger)' : stats.click_rate > 10 ? 'var(--warn)' : 'var(--brand-contrast)' }">
-            {{ stats.click_rate }}%
-          </div>
+          <div class="text-sm t-muted">Klik Tercatat</div>
+          <div class="text-3xl font-display font-bold t-ink">{{ stats.recorded_clicks }}</div>
+          <div class="text-xs t-muted">Status clicked dengan bukti waktu pada kampanye non-draft</div>
         </div>
       </div>
 

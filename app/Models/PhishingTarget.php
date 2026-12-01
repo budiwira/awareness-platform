@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +35,22 @@ class PhishingTarget extends Model
     protected $casts = [
         'clicked_at' => 'datetime',
     ];
+
+    /**
+     * Restrict reporting to a recorded click that belongs to the tenant and
+     * occurred outside a draft campaign. Historical rows remain unchanged.
+     */
+    public function scopeRecordedClickEvidence(Builder $query, string $tenantId): Builder
+    {
+        return $query
+            ->where('status', 'clicked')
+            ->whereNotNull('clicked_at')
+            ->whereHas('campaign', fn (Builder $campaign) => $campaign
+                ->where('tenant_id', $tenantId)
+                ->where('status', '!=', 'draft'))
+            ->whereHas('user', fn (Builder $user) => $user
+                ->where('tenant_id', $tenantId));
+    }
 
     public function campaign(): BelongsTo
     {

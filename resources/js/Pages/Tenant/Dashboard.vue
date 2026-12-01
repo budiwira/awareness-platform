@@ -160,19 +160,19 @@ const formatDate = (value) => value
             </template>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="p-4 rounded-xl bg-surface-alt">
-                    <div class="text-xs t-muted mb-1">Rata-rata Click Rate</div>
-                    <div class="font-display text-2xl font-bold t-ink">{{ phishingStats.avg_click_rate }}%</div>
-                    <div class="text-xs t-muted mt-1">Lebih rendah lebih baik</div>
-                </div>
-                <div class="p-4 rounded-xl bg-surface-alt">
                     <div class="text-xs t-muted mb-1">Total Kampanye Tercatat</div>
                     <div class="font-display text-2xl font-bold t-ink">{{ phishingStats.campaigns_total }}</div>
                     <div class="text-xs t-muted mt-1">Termasuk draft historis</div>
                 </div>
                 <div class="p-4 rounded-xl bg-surface-alt">
-                    <div class="text-xs t-muted mb-1">Pengguna Berisiko</div>
-                    <div class="font-display text-2xl font-bold text-danger">{{ phishingStats.users_at_risk }}</div>
-                    <div class="text-xs t-muted mt-1">Click rate > 50%</div>
+                    <div class="text-xs t-muted mb-1">Klik Tercatat</div>
+                    <div class="font-display text-2xl font-bold t-ink">{{ phishingStats.recorded_clicks }}</div>
+                    <div class="text-xs t-muted mt-1">Peristiwa klik dengan bukti waktu pada kampanye non-draft</div>
+                </div>
+                <div class="p-4 rounded-xl bg-surface-alt">
+                    <div class="text-xs t-muted mb-1">Pengguna dengan Klik Tercatat</div>
+                    <div class="font-display text-2xl font-bold t-ink">{{ phishingStats.users_with_recorded_clicks }}</div>
+                    <div class="text-xs t-muted mt-1">Jumlah pengguna unik, bukan kategori risiko</div>
                 </div>
             </div>
         </BaseCard>
