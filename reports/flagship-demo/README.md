@@ -11,7 +11,7 @@ PowerShell, dari root repository:
 php reports/flagship-demo/setup.php
 ```
 
-Profile runtime lokal memuat konfigurasi database demo, seed password akun, flag CTF, dan verification key. Simpan di luar repository dengan ACL terbatas dan gunakan profile yang sama untuk setup, serve, dan smoke test agar akun serta flag tetap dapat diverifikasi lintas proses. Command membuat database terisolasi bila belum ada, menjalankan migration, seed deterministik, dan memverifikasi state awal. Menjalankan command yang sama kembali adalah prosedur reset.
+Profile runtime lokal memuat konfigurasi database demo, seed password akun, flag CTF, dan verification key. Simpan di luar repository dengan ACL terbatas dan gunakan profile yang sama untuk setup, serve, dan smoke test agar akun serta flag tetap dapat diverifikasi lintas proses. Nilai flag runtime harus sama dengan jawaban kanonis yang dapat diturunkan dari artefak challenge; jangan gunakan flag acak. Command membuat database terisolasi bila belum ada, menjalankan migration, seed deterministik, dan memverifikasi state awal. Menjalankan command yang sama kembali adalah prosedur reset.
 
 ## Serve
 

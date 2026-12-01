@@ -7,6 +7,7 @@ use App\Models\CourseModule;
 use App\Models\CourseVersion;
 use App\Models\CtfChallenge;
 use App\Models\CtfEvent;
+use App\Models\CtfEventChallenge;
 use App\Models\LearningItem;
 use App\Models\Package;
 use App\Models\QuizAttempt;
@@ -20,9 +21,11 @@ use App\Models\TtxSession;
 use App\Models\User;
 use App\Services\CourseLearningGainProjection;
 use App\Services\CourseQuizRuntimeService;
+use App\Services\CtfEventGradingService;
 use App\Services\CtfEventService;
 use App\Services\TenantEntitlement;
 use App\Services\TtxSessionService;
+use App\Support\Ctf\CtfEventGradingOutcome;
 use App\Support\Database\FlagshipDemoSafety;
 use App\Support\RichContentSanitizer;
 use Database\Seeders\Data\PortfolioCourseContent;
@@ -46,9 +49,9 @@ function portfolioDemoTestSecrets(): array
     $secrets = [
         'password' => Str::random(48),
         'ctf_flags' => [
-            'idor' => 'SECURAWARE{'.Str::lower(Str::random(24)).'}',
-            'spraying' => 'SECURAWARE{'.Str::lower(Str::random(24)).'}',
-            'bec' => 'SECURAWARE{'.Str::lower(Str::random(24)).'}',
+            'idor' => 'SECURAWARE{INV-1042}',
+            'spraying' => 'SECURAWARE{naya_password_spraying}',
+            'bec' => 'SECURAWARE{finance-nusantara-login.example}',
         ],
     ];
     config(['flagship_demo' => $secrets]);
@@ -516,4 +519,101 @@ test('flagship demo provisions the exact Portfolio v1.0 inventory with honest fr
         ->and($learningGain['learning_gain'])->toBe(100)
         ->and($assignment->fresh()->status->value)->toBe('completed');
     DB::setDefaultConnection('pgsql');
+});
+
+test('Portfolio CTF evidence answers grade through active tenant events', function () {
+    $secrets = portfolioDemoTestSecrets();
+    DB::setDefaultConnection('pgsql_owner');
+    $this->artisan('db:seed', ['--class' => FlagshipDemoSeeder::class, '--force' => true])->assertSuccessful();
+
+    $owner = DB::connection('pgsql_owner');
+    expect($owner->table('ctf_event_attempts')->count())->toBe(0)
+        ->and($owner->table('ctf_event_solves')->count())->toBe(0)
+        ->and($owner->table('ctf_solves')->count())->toBe(0);
+
+    $grader = app(CtfEventGradingService::class);
+    /** @var list<array{tenant_slug: string, learner_email: string, challenge_title: string, flag_key: 'idor'|'spraying'|'bec'}> $cases */
+    $cases = [
+        [
+            'tenant_slug' => 'pt-nusantara-digital',
+            'learner_email' => FlagshipDemoSeeder::PRIMARY_LEARNER_EMAIL,
+            'challenge_title' => 'CTF-01 — IDOR: Akses Invoice di Luar Kepemilikan',
+            'flag_key' => 'idor',
+        ],
+        [
+            'tenant_slug' => 'arunika-services',
+            'learner_email' => 'bagas.mahendra@arunika.demo.example',
+            'challenge_title' => 'CTF-02 — SOC Log Analysis: Password Spraying Tersembunyi',
+            'flag_key' => 'spraying',
+        ],
+        [
+            'tenant_slug' => 'sentra-teknologi-indonesia',
+            'learner_email' => 'ayu.wulandari@sentra.demo.example',
+            'challenge_title' => 'CTF-03 — Investigasi Email BEC: Tujuan Tautan Palsu',
+            'flag_key' => 'bec',
+        ],
+    ];
+
+    $primaryTenant = Tenant::query()->where('slug', 'pt-nusantara-digital')->sole();
+    $primaryEvent = CtfEvent::query()->where('tenant_id', $primaryTenant->id)->sole();
+    $idorChallengeId = (int) CtfChallenge::on('pgsql_owner')
+        ->where('title', $cases[0]['challenge_title'])
+        ->sole()->id;
+    $primaryEventChallenge = CtfEventChallenge::on('pgsql_owner')
+        ->where('event_id', $primaryEvent->id)
+        ->where('challenge_id', $idorChallengeId)
+        ->firstOrFail();
+    $foreignTenant = Tenant::query()->where('slug', 'arunika-services')->sole();
+    $foreignEvent = CtfEvent::query()->where('tenant_id', $foreignTenant->id)->sole();
+    $foreignEventChallenge = CtfEventChallenge::on('pgsql_owner')
+        ->where('event_id', $foreignEvent->id)
+        ->where('challenge_id', $idorChallengeId)
+        ->firstOrFail();
+    $primaryLearner = User::query()->where('email', FlagshipDemoSeeder::PRIMARY_LEARNER_EMAIL)->sole();
+    $primaryAdmin = User::query()->where('email', FlagshipDemoSeeder::PRIMARY_ADMIN_EMAIL)->sole();
+
+    expect($grader->grade($primaryLearner, $foreignEventChallenge, $secrets['ctf_flags']['idor'])->status)
+        ->toBe(CtfEventGradingOutcome::ACCESS_DENIED)
+        ->and($grader->grade($primaryAdmin, $primaryEventChallenge, $secrets['ctf_flags']['idor'])->status)
+        ->toBe(CtfEventGradingOutcome::ACCESS_DENIED)
+        ->and($owner->table('ctf_event_attempts')->count())->toBe(0)
+        ->and($owner->table('ctf_event_solves')->count())->toBe(0);
+
+    $incorrectCandidate = 'SECURAWARE{not-the-evidence-answer}';
+    foreach ($cases as $case) {
+        $tenant = Tenant::query()->where('slug', $case['tenant_slug'])->sole();
+        $event = CtfEvent::query()->where('tenant_id', $tenant->id)->sole();
+        $challengeId = (int) CtfChallenge::on('pgsql_owner')
+            ->where('title', $case['challenge_title'])
+            ->sole()->id;
+        $eventChallenge = CtfEventChallenge::on('pgsql_owner')
+            ->where('event_id', $event->id)
+            ->where('challenge_id', $challengeId)
+            ->firstOrFail();
+        $learner = User::query()->where('email', $case['learner_email'])->sole();
+        $flag = $secrets['ctf_flags'][$case['flag_key']];
+
+        $incorrect = $grader->grade($learner, $eventChallenge, $incorrectCandidate);
+        expect($incorrect->status)->toBe(CtfEventGradingOutcome::INCORRECT)
+            ->and($incorrect->attemptId)->not->toBeNull()
+            ->and($incorrect->solveId)->toBeNull()
+            ->and($owner->table('ctf_event_solves')->where('event_id', $event->id)->count())->toBe(0);
+
+        $correct = $grader->grade($learner, $eventChallenge, $flag);
+        expect($correct->status)->toBe(CtfEventGradingOutcome::SOLVED)
+            ->and($correct->attemptId)->not->toBeNull()
+            ->and($correct->solveId)->not->toBeNull()
+            ->and($owner->table('ctf_event_solves')->where('event_id', $event->id)->count())->toBe(1)
+            ->and($owner->table('ctf_event_attempts')->where('event_id', $event->id)->orderBy('id')->pluck('outcome')->all())
+            ->toBe(['incorrect', 'correct']);
+    }
+
+    $attempts = $owner->table('ctf_event_attempts')->get()->toJson();
+    expect($owner->table('ctf_event_attempts')->count())->toBe(6)
+        ->and($owner->table('ctf_event_solves')->count())->toBe(3)
+        ->and($owner->table('ctf_solves')->count())->toBe(0);
+    foreach (array_values($secrets['ctf_flags']) as $flag) {
+        expect($attempts)->not->toContain($flag);
+    }
+    expect($attempts)->not->toContain($incorrectCandidate);
 });
