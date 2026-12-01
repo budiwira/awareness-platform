@@ -2,9 +2,12 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Course;
 use App\Models\CourseAssignment;
 use App\Models\CtfEvent;
 use App\Models\Tenant;
+use App\Models\TtxExercise;
+use App\Models\TtxInject;
 use App\Models\TtxSession;
 use App\Models\User;
 use App\Support\Database\DatabaseSafetyException;
@@ -51,7 +54,8 @@ class FlagshipDemoSetup extends Command
         $this->components->info('FLAGSHIP DEMO READY');
         $this->line('Database: '.FlagshipDemoSafety::DATABASE);
         $this->line('URL: http://127.0.0.1:8012');
-        $this->line('Password semua akun demo: password');
+        $this->line('Credentials are supplied through private runtime configuration; values are not displayed.');
+        $this->line('Platform Admin: '.FlagshipDemoSeeder::PLATFORM_ADMIN_EMAIL);
         $this->line('Primary Tenant Admin: '.FlagshipDemoSeeder::PRIMARY_ADMIN_EMAIL);
         $this->line('Primary Learner: '.FlagshipDemoSeeder::PRIMARY_LEARNER_EMAIL);
 
@@ -62,14 +66,35 @@ class FlagshipDemoSetup extends Command
     {
         $primary = Tenant::where('slug', FlagshipDemoSeeder::PRIMARY_TENANT_SLUG)->first();
         $andi = User::where('email', FlagshipDemoSeeder::PRIMARY_LEARNER_EMAIL)->first();
+        $owner = DB::connection('pgsql_owner');
 
         return Tenant::count() === 3
             && User::where('role', 'tenant_admin')->count() === 3
-            && User::where('role', 'user')->count() === 12
+            && User::where('role', 'user')->count() === 6
+            && User::whereNull('tenant_id')->where('role', 'super_admin')->count() === 1
             && $primary !== null
             && $andi !== null
-            && CourseAssignment::where('tenant_id', $primary->id)->where('learner_id', $andi->id)->where('status', 'assigned')->exists()
-            && CtfEvent::where('tenant_id', $primary->id)->where('title', 'Event Aktif: Investigasi Individu')->where('status', 'active')->exists()
-            && TtxSession::where('tenant_id', $primary->id)->where('title', 'Sesi Utama: Kompromi Kredensial Finance')->where('status', 'ready')->exists();
+            && Course::whereNotNull('current_published_version_id')->count() === 3
+            && CourseAssignment::count() === 6
+            && CourseAssignment::where('status', 'assigned')->whereNull('started_at')->whereNull('completed_at')->count() === 6
+            && $owner->table('course_versions')->where('state', 'published')->count() === 3
+            && $owner->table('article_contents')->count() === 9
+            && $owner->table('quiz_questions')->count() === 36
+            && TtxExercise::count() === 3
+            && TtxInject::count() === 12
+            && TtxSession::where('status', 'ready')->count() === 3
+            && $owner->table('ttx_session_participants')->count() === 6
+            && $owner->table('ttx_session_responsibility_assignments')->count() > 0
+            && CtfEvent::count() === 3
+            && CtfEvent::where('status', 'active')->count() === 3
+            && $owner->table('ctf_challenges')->count() === 3
+            && $owner->table('ctf_challenge_versions')->where('state', 'published')->count() === 3
+            && $owner->table('ctf_event_challenges')->count() === 9
+            && $owner->table('ctf_event_participants')->count() === 6
+            && $owner->table('quiz_attempts')->count() === 0
+            && $owner->table('ctf_solves')->count() === 0
+            && $owner->table('ctf_event_solves')->count() === 0
+            && $owner->table('ttx_scores')->count() === 0
+            && $owner->table('phishing_campaigns')->count() === 0;
     }
 }

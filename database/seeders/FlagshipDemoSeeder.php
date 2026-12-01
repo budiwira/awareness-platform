@@ -5,25 +5,29 @@ namespace Database\Seeders;
 use App\Domain\Tabletop\PlaybookPhaseStructure;
 use App\Enums\CtfEventMode;
 use App\Enums\UserRole;
-use App\Models\ArticleContent;
+use App\Models\AwarenessAudience;
+use App\Models\AwarenessTopic;
 use App\Models\Course;
-use App\Models\CourseAssignment;
 use App\Models\CourseModule;
 use App\Models\CourseVersion;
 use App\Models\CtfChallenge;
-use App\Models\LearningItem;
-use App\Models\OrganizationalUnit;
 use App\Models\Package;
-use App\Models\Quiz;
-use App\Models\QuizPlacement;
 use App\Models\Subscription;
 use App\Models\Tenant;
-use App\Models\TtxExercise;
 use App\Models\User;
+use App\Services\AwarenessTaxonomyService;
+use App\Services\CourseAssignmentService;
+use App\Services\CourseAuthoringService;
+use App\Services\CourseDraftService;
+use App\Services\CourseGovernanceService;
+use App\Services\CoursePublicationService;
 use App\Services\CtfAuthoringService;
 use App\Services\CtfEventService;
-use App\Services\CtfGradingService;
 use App\Services\TtxSessionService;
+use App\Support\Database\FlagshipDemoSafety;
+use Database\Seeders\Data\PortfolioCourseContent;
+use Database\Seeders\Data\PortfolioCtfContent;
+use Database\Seeders\Data\PortfolioTtxContent;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +35,8 @@ use LogicException;
 
 class FlagshipDemoSeeder extends Seeder
 {
+    public const PLATFORM_ADMIN_EMAIL = 'platform-admin@securaware.demo.example';
+
     public const PRIMARY_TENANT_SLUG = 'pt-nusantara-digital';
 
     public const PRIMARY_ADMIN_EMAIL = 'maya.santoso@nusantara.demo.example';
@@ -43,240 +49,361 @@ class FlagshipDemoSeeder extends Seeder
             throw new LogicException('FlagshipDemoSeeder hanya boleh dijalankan pada environment testing atau flagship-demo.');
         }
 
+        $secrets = FlagshipDemoSafety::runtimeSecrets();
         DB::setDefaultConnection('pgsql_owner');
         DB::statement("SELECT set_config('app.role', 'super_admin', false)");
         $this->call(PackageSeeder::class);
 
-        $platform = User::create([
-            'name' => 'Super Admin', 'email' => 'superadmin@platform.local', 'password' => 'password',
-            'role' => UserRole::SuperAdmin, 'tenant_id' => null, 'is_active' => true,
-        ]);
+        $platform = $this->user(
+            name: 'Platform Admin',
+            email: self::PLATFORM_ADMIN_EMAIL,
+            password: FlagshipDemoSafety::passwordForEmail(self::PLATFORM_ADMIN_EMAIL, $secrets['password']),
+            role: UserRole::SuperAdmin,
+        );
+        $actors = $this->seedActors($secrets['password']);
+        $enterprise = Package::query()->where('slug', 'enterprise')->sole();
 
+        $courses = $this->seedCourses($platform, $enterprise);
+        $this->assignCourses($actors, $courses);
+        $this->seedCtf($platform, $actors, $secrets['ctf_flags']);
+        $this->seedTtx($actors);
+    }
+
+    /**
+     * @return array<string, array{tenant: Tenant, admin: User, learners: Collection<int, User>}>
+     */
+    private function seedActors(string $passwordSeed): array
+    {
         $definitions = [
             [
-                'name' => 'PT Nusantara Digital', 'slug' => 'acme',
-                'admin' => ['Maya Santoso', 'admin@acme.local'],
+                'name' => 'PT Nusantara Digital',
+                'slug' => self::PRIMARY_TENANT_SLUG,
+                'admin' => ['Maya Santoso', self::PRIMARY_ADMIN_EMAIL],
                 'learners' => [
-                    ['Andi Pratama', self::PRIMARY_LEARNER_EMAIL, 'Finance', true],
-                    ['Rina Putri', 'rina.putri@nusantara.demo.example', 'Human Resources', true],
-                    ['Dimas Saputra', 'dimas.saputra@nusantara.demo.example', 'IT Support', true],
-                    ['Fajar Nugroho', 'fajar.nugroho@nusantara.demo.example', 'Operations', false],
+                    ['Andi Pratama', self::PRIMARY_LEARNER_EMAIL, 'Finance'],
+                    ['Rina Putri', 'rina.putri@nusantara.demo.example', 'Human Resources'],
                 ],
             ],
             [
-                'name' => 'Arunika Services', 'slug' => 'arunika-services',
+                'name' => 'Arunika Services',
+                'slug' => 'arunika-services',
                 'admin' => ['Nadia Kusuma', 'nadia.kusuma@arunika.demo.example'],
                 'learners' => [
-                    ['Bagas Mahendra', 'bagas.mahendra@arunika.demo.example', 'Customer Success', true],
-                    ['Citra Lestari', 'citra.lestari@arunika.demo.example', 'People Operations', true],
-                    ['Eko Prabowo', 'eko.prabowo@arunika.demo.example', 'Service Delivery', true],
-                    ['Laila Ramadhani', 'laila.ramadhani@arunika.demo.example', 'Finance', false],
+                    ['Bagas Mahendra', 'bagas.mahendra@arunika.demo.example', 'Customer Success'],
+                    ['Citra Lestari', 'citra.lestari@arunika.demo.example', 'People Operations'],
                 ],
             ],
             [
-                'name' => 'Sentra Teknologi Indonesia', 'slug' => 'sentra-teknologi-indonesia',
+                'name' => 'Sentra Teknologi Indonesia',
+                'slug' => 'sentra-teknologi-indonesia',
                 'admin' => ['Reza Kurniawan', 'reza.kurniawan@sentra.demo.example'],
                 'learners' => [
-                    ['Ayu Wulandari', 'ayu.wulandari@sentra.demo.example', 'Engineering', true],
-                    ['Bima Aditya', 'bima.aditya@sentra.demo.example', 'Security Operations', true],
-                    ['Niken Larasati', 'niken.larasati@sentra.demo.example', 'Product', true],
-                    ['Yoga Permana', 'yoga.permana@sentra.demo.example', 'Technical Support', false],
+                    ['Ayu Wulandari', 'ayu.wulandari@sentra.demo.example', 'Engineering'],
+                    ['Bima Aditya', 'bima.aditya@sentra.demo.example', 'Security Operations'],
                 ],
             ],
         ];
 
-        $enterprise = Package::where('slug', 'enterprise')->sole();
+        $enterprise = Package::query()->where('slug', 'enterprise')->sole();
         $actors = [];
         foreach ($definitions as $definition) {
-            $tenant = Tenant::create(['name' => $definition['name'], 'slug' => $definition['slug'], 'status' => 'active']);
-            $tenant->forceFill(['onboarding_completed_at' => now()])->save();
-            Subscription::create([
-                'tenant_id' => $tenant->id, 'package_id' => $enterprise->id, 'kind' => 'standard',
-                'status' => 'active', 'started_at' => now()->subDay(),
+            $tenant = Tenant::query()->create([
+                'name' => $definition['name'],
+                'slug' => $definition['slug'],
+                'status' => 'active',
             ]);
-            $admin = $this->user($tenant, ...$definition['admin'], role: UserRole::TenantAdmin);
-            $learners = collect($definition['learners'])->map(function (array $learner) use ($tenant): User {
-                [$name, $email, $department, $visible] = $learner;
-                $user = $this->user($tenant, $name, $email, UserRole::User, $visible);
-                $unit = OrganizationalUnit::create([
-                    'tenant_id' => $tenant->id,
-                    'code' => str($department)->slug()->value(),
-                    'name' => $department,
-                    'is_active' => true,
-                ]);
-                DB::table('organizational_unit_memberships')->insert([
-                    'tenant_id' => $tenant->id, 'organizational_unit_id' => $unit->id, 'user_id' => $user->id,
-                    'created_at' => now(), 'updated_at' => now(),
-                ]);
+            $tenant->forceFill(['onboarding_completed_at' => now()])->save();
+            Subscription::query()->create([
+                'tenant_id' => $tenant->id,
+                'package_id' => $enterprise->id,
+                'kind' => 'standard',
+                'status' => 'active',
+                'started_at' => now()->subDay(),
+            ]);
 
-                return $user;
-            });
-            $actors[$definition['name']] = compact('tenant', 'admin', 'learners');
+            [$adminName, $adminEmail] = $definition['admin'];
+            $admin = $this->user(
+                $adminName,
+                $adminEmail,
+                FlagshipDemoSafety::passwordForEmail($adminEmail, $passwordSeed),
+                UserRole::TenantAdmin,
+                $tenant,
+            );
+            $learners = collect($definition['learners'])->map(
+                fn (array $learner): User => $this->user(
+                    $learner[0],
+                    $learner[1],
+                    FlagshipDemoSafety::passwordForEmail($learner[1], $passwordSeed),
+                    UserRole::User,
+                    $tenant,
+                ),
+            );
+            $actors[$tenant->slug] = compact('tenant', 'admin', 'learners');
         }
 
-        $primary = $actors['PT Nusantara Digital'];
-        $this->seedAwareness($platform, $enterprise, $actors);
-
-        // Reuse the curated standalone catalogue. It expects the compatibility
-        // primary slug/email only during provisioning; both are renamed below.
-        $this->call(CtfDemoSeeder::class);
-        $primary['tenant']->forceFill(['slug' => self::PRIMARY_TENANT_SLUG])->save();
-        $primary['admin']->forceFill(['email' => self::PRIMARY_ADMIN_EMAIL])->save();
-        $this->seedCtfEvent($platform, $primary['admin']->fresh(), $primary['learners']);
-        $this->seedCtfLeaderboard($primary['learners']);
-
-        $content = new TtxContentSeeder;
-        foreach ($actors as $actor) {
-            $content->provisionFlagshipScenario($actor['tenant']->fresh());
-        }
-        $this->seedPrimaryTtx($primary['tenant']->fresh(), $primary['admin']->fresh(), $primary['learners']->first());
+        return $actors;
     }
 
-    private function user(Tenant $tenant, string $name, string $email, UserRole $role, bool $leaderboard = true): User
-    {
-        $user = User::create([
-            'name' => $name, 'email' => $email, 'password' => 'password', 'role' => $role,
-            'tenant_id' => $tenant->id, 'is_active' => true, 'show_on_leaderboard' => $leaderboard,
+    private function user(
+        string $name,
+        string $email,
+        string $password,
+        UserRole $role,
+        ?Tenant $tenant = null,
+    ): User {
+        $user = User::query()->create([
+            'name' => $name,
+            'email' => $email,
+            'password' => $password,
+            'role' => $role,
+            'tenant_id' => $tenant?->id,
+            'is_active' => true,
+            'show_on_leaderboard' => true,
         ]);
         $user->forceFill(['email_verified_at' => now()])->save();
 
         return $user;
     }
 
-    /** @param array<string, array{tenant: Tenant, admin: User, learners: Collection<int, User>}> $actors */
-    private function seedAwareness(User $platform, Package $package, array $actors): void
+    /**
+     * @return array<string, Course>
+     */
+    private function seedCourses(User $platform, Package $enterprise): array
     {
-        $course = Course::forceCreate(['code' => 'phishing-finance-flagship-demo', 'next_version_number' => 2, 'created_by' => $platform->id]);
-        $version = CourseVersion::forceCreate([
-            'course_id' => $course->id, 'version_number' => 1, 'state' => 'draft',
-            'title' => 'Waspada Phishing untuk Tim Finance',
-            'description' => 'Pelatihan praktis untuk mengenali permintaan pembayaran palsu, memverifikasi pengirim, dan melaporkan insiden.',
-            'learning_objectives' => ['Mengenali indikator phishing', 'Memverifikasi permintaan pembayaran', 'Melaporkan insiden melalui kanal resmi'],
-            'estimated_duration_minutes' => 12, 'created_by' => $platform->id,
-        ]);
-        $module = CourseModule::forceCreate([
-            'course_version_id' => $version->id, 'title' => 'Phishing dan Rekayasa Sosial',
-            'description' => 'Simulasi keputusan yang relevan untuk pekerjaan Finance.', 'position' => 1,
-        ]);
-        $makeAssessment = function (string $purpose, string $title, int $position, int $passingScore) use ($module, $version): void {
-            $item = LearningItem::forceCreate([
-                'course_module_id' => $module->id, 'type' => 'quiz', 'title' => $title,
-                'position' => $position, 'is_required' => true, 'estimated_duration_seconds' => 180,
-            ]);
-            $quiz = Quiz::forceCreate([
-                'training_module_id' => null, 'course_version_id' => $version->id, 'purpose' => null,
-                'title' => $title, 'passing_score' => $passingScore, 'duration_minutes' => 10, 'is_active' => true,
-            ]);
-            QuizPlacement::forceCreate([
-                'learning_item_id' => $item->id, 'quiz_id' => $quiz->id, 'purpose' => $purpose,
-                'base_attempt_limit' => $purpose === 'pretest' ? 1 : 3,
-                'learner_instructions' => $purpose === 'pretest'
-                    ? 'Jawab sesuai pemahaman awal Anda. Hasil ini menjadi baseline dan tidak menentukan kelulusan.'
-                    : 'Gunakan prinsip verifikasi, kanal resmi, dan pelaporan insiden.',
-            ]);
-            foreach ([
-                ['Permintaan perubahan rekening vendor datang lewat email mendesak. Apa langkah pertama?', ['Langsung ubah agar pembayaran tidak terlambat', 'Verifikasi lewat kanal resmi yang sudah tercatat'], 1],
-                ['Tautan login menampilkan domain yang mirip tetapi tidak sama. Apa tindakan aman?', ['Buka melalui bookmark atau portal resmi', 'Tetap login karena logo terlihat benar'], 0],
-                ['Pengirim meminta OTP untuk konfirmasi invoice. Apa respons yang tepat?', ['Berikan agar proses cepat selesai', 'Tolak, simpan bukti, dan laporkan'], 1],
-                ['Setelah menemukan email phishing, apa langkah penutup yang benar?', ['Hapus tanpa memberi tahu siapa pun', 'Laporkan melalui kanal insiden resmi'], 1],
-            ] as $index => [$question, $options, $correct]) {
-                $quiz->questions()->create([
-                    'position' => $index + 1, 'question' => $question, 'options' => $options,
-                    'correct_index' => $correct, 'explanation' => 'Gunakan verifikasi independen dan kanal resmi.',
-                ]);
-            }
-        };
-        DB::transaction(function () use ($makeAssessment, $module): void {
-            DB::statement('SET CONSTRAINTS ALL DEFERRED');
-            $makeAssessment('pretest', 'Pretest: Kenali Risiko Phishing', 1, 100);
-            $article = LearningItem::forceCreate([
-                'course_module_id' => $module->id, 'type' => 'article', 'title' => 'Verifikasi Sebelum Membayar',
-                'position' => 2, 'is_required' => true, 'estimated_duration_seconds' => 300,
-            ]);
-            ArticleContent::forceCreate([
-                'learning_item_id' => $article->id,
-                'content_html' => '<h2>Jeda, verifikasi, lalu proses</h2><p>Serangan terhadap tim Finance sering memakai urgensi, penyamaran pimpinan, dan perubahan rekening vendor.</p><h3>Checklist sebelum pembayaran</h3><ul><li>Periksa domain pengirim dan konteks percakapan.</li><li>Konfirmasi perubahan rekening melalui kanal kedua.</li><li>Jangan pernah membagikan OTP atau kata sandi.</li><li>Simpan bukti dan laporkan insiden.</li></ul>',
-            ]);
-            $makeAssessment('posttest', 'Posttest: Respons Aman Finance', 3, 75);
-            DB::statement('SET CONSTRAINTS ALL IMMEDIATE');
-        });
-        $version->forceFill(['state' => 'published', 'published_by' => $platform->id, 'published_at' => now()])->save();
-        $course->forceFill(['current_published_version_id' => $version->id])->save();
-        $package->courses()->attach($course->id, ['created_by' => $platform->id, 'created_at' => now()]);
+        $drafts = app(CourseDraftService::class);
+        $authoring = app(CourseAuthoringService::class);
+        $governance = app(CourseGovernanceService::class);
+        $taxonomy = app(AwarenessTaxonomyService::class);
+        $publication = app(CoursePublicationService::class);
+        $courses = [];
 
-        foreach ($actors as $actor) {
-            foreach ($actor['learners'] as $learner) {
-                CourseAssignment::forceCreate([
-                    'tenant_id' => $actor['tenant']->id, 'learner_id' => $learner->id,
-                    'course_id' => $course->id, 'course_version_id' => $version->id,
-                    'assigned_by' => $actor['admin']->id, 'status' => 'assigned', 'assigned_at' => now()->subDay(),
+        foreach (PortfolioCourseContent::all() as $definition) {
+            $course = $drafts->createCourse(
+                $platform,
+                $definition['title'],
+                $definition['description'],
+                $definition['learning_objectives'],
+                $definition['estimated_duration_minutes'],
+            );
+            $version = $course->currentDraftVersion;
+            if (! $version instanceof CourseVersion) {
+                throw new LogicException('A new demo Course did not receive its current draft version.');
+            }
+
+            $module = $authoring->createModule($platform, $course, [
+                'title' => $definition['module_title'],
+                'description' => $definition['module_description'],
+            ]);
+            $this->seedAssessment($authoring, $platform, $course, $module, 'pretest', $definition['pretest']);
+            foreach ($definition['articles'] as $article) {
+                $authoring->createLearningItem($platform, $course, $module->id, [
+                    'type' => 'article',
+                    'title' => $article['title'],
+                    'is_required' => true,
+                    'estimated_duration_seconds' => 360,
+                    'content_html' => $article['content_html'],
                 ]);
             }
+            $this->seedAssessment($authoring, $platform, $course, $module, 'posttest', $definition['posttest']);
+
+            $topic = $this->ensureTopic($taxonomy, $platform, $definition['topic']);
+            $audience = $this->ensureAudience($taxonomy, $platform, $definition['audience']);
+            $taxonomy->syncVersion($platform, $course, $version->id, [$topic->id], [$audience->id]);
+            $governance->update($platform, $course, $version->id, [
+                'content_owner_id' => $platform->id,
+                'last_reviewed_on' => today()->toDateString(),
+                'review_due_on' => today()->addYear()->toDateString(),
+                'references' => [[
+                    'label' => 'Portfolio v1.0 — Konten edukasi sintetis internal',
+                ]],
+            ]);
+            $publication->publish($platform, $course, $version);
+            $enterprise->courses()->attach($course->id, [
+                'created_by' => $platform->id,
+                'created_at' => now(),
+            ]);
+            $courses[$definition['key']] = $course->fresh();
+        }
+
+        return $courses;
+    }
+
+    /**
+     * @param  list<array{question: string, options: list<string>, correct_index: int, explanation: string}>  $questions
+     */
+    private function seedAssessment(
+        CourseAuthoringService $authoring,
+        User $platform,
+        Course $course,
+        CourseModule $module,
+        string $purpose,
+        array $questions,
+    ): void {
+        $isPretest = $purpose === 'pretest';
+        $title = $isPretest ? 'Pretest: Pemahaman Awal' : 'Posttest: Penerapan Materi';
+        $item = $authoring->createLearningItem($platform, $course, $module->id, [
+            'type' => 'quiz',
+            'title' => $title,
+            'is_required' => true,
+            'estimated_duration_seconds' => 600,
+            'purpose' => $purpose,
+            'base_attempt_limit' => $isPretest ? 1 : 3,
+            'passing_score' => $isPretest ? 100 : 75,
+            'duration_minutes' => 12,
+            'learner_instructions' => $isPretest
+                ? 'Jawab berdasarkan pemahaman awal Anda. Hasil ini menjadi baseline, bukan penentu kelulusan.'
+                : 'Terapkan materi pada skenario. Review penjelasan tersedia setelah attempt yang lulus.',
+        ]);
+
+        foreach ($questions as $question) {
+            $authoring->createQuestion($platform, $course, $module->id, $item->id, $question);
         }
     }
 
-    private function seedCtfEvent(User $platform, User $admin, Collection $learners): void
+    /**
+     * @param  array{code: string, name: string}  $definition
+     */
+    private function ensureTopic(
+        AwarenessTaxonomyService $taxonomy,
+        User $platform,
+        array $definition,
+    ): AwarenessTopic {
+        $topic = AwarenessTopic::query()->where('code', $definition['code'])->first();
+        if ($topic === null) {
+            return $taxonomy->createTopic($platform, $definition);
+        }
+        if (! $topic->is_active) {
+            return $taxonomy->setTopicActive($platform, $topic, true);
+        }
+
+        return $topic;
+    }
+
+    /**
+     * @param  array{code: string, name: string}  $definition
+     */
+    private function ensureAudience(
+        AwarenessTaxonomyService $taxonomy,
+        User $platform,
+        array $definition,
+    ): AwarenessAudience {
+        $audience = AwarenessAudience::query()->where('code', $definition['code'])->first();
+        if ($audience === null) {
+            return $taxonomy->createAudience($platform, $definition);
+        }
+        if (! $audience->is_active) {
+            return $taxonomy->setAudienceActive($platform, $audience, true);
+        }
+
+        return $audience;
+    }
+
+    /**
+     * @param  array<string, array{tenant: Tenant, admin: User, learners: Collection<int, User>}>  $actors
+     * @param  array<string, Course>  $courses
+     */
+    private function assignCourses(array $actors, array $courses): void
     {
-        $flag = 'FLAG{securaware-pay.example}';
-        $data = [
-            'title' => 'Investigasi Phishing Event',
-            'description' => "Analisis email sintetis berikut dan tentukan domain tujuan yang mencurigakan.\n\nDari: Tim Keuangan <billing@securaware.example>\nBalas-Ke: payments@securaware-pay.example\nSubjek: Tindakan segera: invoice INV-2048 tertunda\nTautan terlihat: https://portal.securaware.example/invoice/INV-2048\nTujuan tautan: hxxps://securaware-pay.example/session/INV-2048\nLampiran yang disebut: Invoice_November.html (simulasi; tidak ada berkas yang dapat dibuka)\n\nMasukkan domain tujuan mencurigakan dalam format FLAG{domain}.",
-            'category' => 'phishing', 'difficulty' => 'advanced', 'points' => 375, 'flag' => $flag,
-            'hints' => [],
-            'review' => [
-                'solution_explanation_html' => '<p>Domain securaware-pay.example berbeda dari domain resmi dan muncul pada Balas-Ke serta tujuan tautan.</p>',
-                'security_concept_html' => '<p>Validasi domain pengirim, Balas-Ke, tujuan tautan, urgensi, dan tipe lampiran.</p>',
-                'common_mistakes_html' => '<p>Memercayai nama tampilan atau teks tautan tanpa memeriksa domain tujuan.</p>',
-                'remediation_html' => '<p>Jangan membuka tautan atau lampiran; laporkan melalui kanal resmi.</p>',
-            ],
+        $assignments = [
+            [self::PRIMARY_TENANT_SLUG, self::PRIMARY_LEARNER_EMAIL, 'C-01'],
+            [self::PRIMARY_TENANT_SLUG, 'rina.putri@nusantara.demo.example', 'C-03'],
+            ['arunika-services', 'bagas.mahendra@arunika.demo.example', 'C-03'],
+            ['arunika-services', 'citra.lestari@arunika.demo.example', 'C-01'],
+            ['sentra-teknologi-indonesia', 'ayu.wulandari@sentra.demo.example', 'C-02'],
+            ['sentra-teknologi-indonesia', 'bima.aditya@sentra.demo.example', 'C-02'],
         ];
+        $service = app(CourseAssignmentService::class);
+
+        foreach ($assignments as [$tenantSlug, $learnerEmail, $courseKey]) {
+            $actor = $actors[$tenantSlug];
+            $learner = $actor['learners']->firstWhere('email', $learnerEmail);
+            if (! $learner instanceof User || ! isset($courses[$courseKey])) {
+                throw new LogicException('Portfolio Course assignment references an unknown demo actor or Course.');
+            }
+            $service->create($actor['admin'], $learner->id, $courses[$courseKey]->id);
+        }
+    }
+
+    /**
+     * @param  array<string, array{tenant: Tenant, admin: User, learners: Collection<int, User>}>  $actors
+     * @param  array{idor: string, spraying: string, bec: string}  $flags
+     */
+    private function seedCtf(User $platform, array $actors, array $flags): void
+    {
         $authoring = app(CtfAuthoringService::class);
-        $challenge = $authoring->create($platform, $data);
-        $versionId = (int) DB::connection('pgsql_owner')->table('ctf_challenge_versions')
-            ->where('challenge_id', $challenge->id)->where('state', 'draft')->value('id');
-        $authoring->publish($platform, $challenge->id, $versionId, $flag);
+        $challenges = [];
+        foreach (PortfolioCtfContent::all($flags) as $definition) {
+            $challenge = $authoring->create($platform, $definition);
+            $versionId = (int) DB::connection('pgsql_ctf_authoring')->table('ctf_challenge_versions')
+                ->where('challenge_id', $challenge->id)
+                ->where('state', 'draft')
+                ->value('id');
+            if ($versionId < 1) {
+                throw new LogicException('A curated CTF challenge did not receive its draft version.');
+            }
+            $authoring->publish($platform, $challenge->id, $versionId, $definition['flag']);
+            $challenges[] = CtfChallenge::on('pgsql_ctf_authoring')->findOrFail($challenge->id);
+        }
 
         $events = app(CtfEventService::class);
-        $event = $events->createDraft(
-            $admin, CtfEventMode::Individual, 'Event Aktif: Investigasi Individu',
-            'Investigasi artefak phishing sintetis dengan grading server-authoritative.', now()->subHour(), now()->addDays(30),
-        );
-        $events->addChallenge($admin, $event, CtfChallenge::on('pgsql_owner')->findOrFail($challenge->id));
-        foreach ($learners as $learner) {
-            $events->addParticipant($admin, $event, $learner);
+        foreach ($actors as $actor) {
+            $event = $events->createDraft(
+                $actor['admin'],
+                CtfEventMode::Individual,
+                'CTF Portfolio v1.0 — '.$actor['tenant']->name,
+                'Latihan analisis keamanan berbasis artefak sintetis; tidak ada target atau layanan eksternal.',
+                now()->subMinutes(5),
+                now()->addDays(30),
+            );
+            foreach ($challenges as $challenge) {
+                $events->addChallenge($actor['admin'], $event, $challenge);
+            }
+            foreach ($actor['learners'] as $learner) {
+                $events->addParticipant($actor['admin'], $event, $learner);
+            }
+            $event = $events->schedule($actor['admin'], $event);
+            $events->reconcileTimeState($actor['admin'], $event, now());
         }
-        $event = $events->schedule($admin, $event);
-        $events->reconcileTimeState($admin, $event, now());
     }
 
-    private function seedCtfLeaderboard(Collection $learners): void
+    /**
+     * @param  array<string, array{tenant: Tenant, admin: User, learners: Collection<int, User>}>  $actors
+     */
+    private function seedTtx(array $actors): void
     {
-        $challenges = CtfChallenge::on('pgsql_owner')->whereIn('title', [
-            'SecurAware Demo — Parameter Objek Tidak Sah',
-            'SecurAware Demo — Pola Login Tidak Wajar',
-        ])->get()->keyBy('title');
-        $grading = app(CtfGradingService::class);
-        $grading->grade($learners[1], $challenges['SecurAware Demo — Parameter Objek Tidak Sah'], 'SECURAWARE{otorisasi_objek_server}');
-        $grading->grade($learners[2], $challenges['SecurAware Demo — Parameter Objek Tidak Sah'], 'SECURAWARE{otorisasi_objek_server}');
-        $grading->grade($learners[2], $challenges['SecurAware Demo — Pola Login Tidak Wajar'], 'SECURAWARE{naya_password_spraying}');
-    }
-
-    private function seedPrimaryTtx(Tenant $tenant, User $admin, User $andi): void
-    {
-        $exercise = TtxExercise::where('tenant_id', $tenant->id)
-            ->where('title', TtxContentSeeder::FLAGSHIP_TITLE)->sole();
-        $exercise->forceFill([
-            'title' => 'Credential compromise affecting Finance operations',
-            'scenario' => 'Aktivitas tidak wajar pada akun Finance mengancam persetujuan transaksi dan kesinambungan operasi PT Nusantara Digital.',
-        ])->save();
+        $content = new TtxContentSeeder;
         $service = app(TtxSessionService::class);
-        $session = $service->create($admin, $exercise->fresh(), 'Sesi Utama: Kompromi Kredensial Finance');
-        $team = $service->createTeam($admin, $session, 'Tim Respons Finance', 'Security, TI, Finance, dan Operasional');
-        $service->updateTeamResponsibilities($admin, $session, $team->id, 'Menilai dampak, mengoordinasikan containment, dan menjaga operasi Finance.');
-        $service->assignParticipant($admin, $session, $andi, $team);
-        foreach (PlaybookPhaseStructure::relevantKeys($session->playbook_snapshot, $session->exercise_snapshot) as $phaseKey) {
-            $service->assignResponsibility($admin, $session, $team->id, $phaseKey, 'primary');
+
+        foreach (PortfolioTtxContent::all() as $definition) {
+            $actor = $actors[$definition['tenant_slug']] ?? null;
+            if ($actor === null) {
+                throw new LogicException('Portfolio TTX references an unknown demo tenant.');
+            }
+            $exercise = $content->provisionPortfolioScenario($actor['tenant'], $definition);
+            $session = $service->create(
+                $actor['admin'],
+                $exercise,
+                'Sesi Demo — '.$definition['title'],
+            );
+            $team = $service->createTeam(
+                $actor['admin'],
+                $session,
+                'Tim Respons '.$actor['tenant']->name,
+                'Diskusi lintas fungsi untuk dua learner; fasilitator tenant admin.',
+            );
+            $service->updateTeamResponsibilities(
+                $actor['admin'],
+                $session,
+                $team->id,
+                'Menilai fakta, mengoordinasikan keputusan, dan menetapkan tindak lanjut.',
+            );
+            foreach ($actor['learners'] as $learner) {
+                $service->assignParticipant($actor['admin'], $session, $learner, $team);
+            }
+            foreach (PlaybookPhaseStructure::relevantKeys($session->playbook_snapshot, $session->exercise_snapshot) as $phaseKey) {
+                $service->assignResponsibility($actor['admin'], $session, $team->id, $phaseKey, 'primary');
+            }
+            $service->markReady($actor['admin'], $session);
         }
-        $service->markReady($admin, $session);
     }
 }

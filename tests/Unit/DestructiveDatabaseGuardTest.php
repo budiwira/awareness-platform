@@ -83,6 +83,41 @@ it('requires the explicit flagship marker and refuses production before bootstra
     expect(true)->toBeTrue();
 });
 
+it('requires strong runtime demo credentials and three unique well-formed CTF flags', function () {
+    config(['flagship_demo.password' => null, 'flagship_demo.ctf_flags' => null]);
+    expect(fn () => FlagshipDemoSafety::runtimeSecrets())
+        ->toThrow(DatabaseSafetyException::class, 'runtime password');
+
+    config([
+        'flagship_demo.password' => str_repeat('x', 24),
+        'flagship_demo.ctf_flags' => [
+            'idor' => 'SECURAWARE{test-flag-one}',
+            'spraying' => 'SECURAWARE{test-flag-one}',
+            'bec' => 'SECURAWARE{test-flag-three}',
+        ],
+    ]);
+    expect(fn () => FlagshipDemoSafety::runtimeSecrets())
+        ->toThrow(DatabaseSafetyException::class, 'three unique');
+
+    config(['flagship_demo.ctf_flags.spraying' => 'invalid']);
+    expect(fn () => FlagshipDemoSafety::runtimeSecrets())
+        ->toThrow(DatabaseSafetyException::class, 'three unique');
+
+    config(['flagship_demo.ctf_flags' => [
+        'idor' => 'SECURAWARE{test-flag-one}',
+        'spraying' => 'SECURAWARE{test-flag-two}',
+        'bec' => 'SECURAWARE{test-flag-three}',
+    ]]);
+    expect(FlagshipDemoSafety::runtimeSecrets())->toMatchArray([
+        'password' => str_repeat('x', 24),
+        'ctf_flags' => [
+            'idor' => 'SECURAWARE{test-flag-one}',
+            'spraying' => 'SECURAWARE{test-flag-two}',
+            'bec' => 'SECURAWARE{test-flag-three}',
+        ],
+    ]);
+});
+
 it('prepares an exact isolated flagship process environment including explicit empty DB URL', function () {
     $names = ['APP_ENV', 'DB_CONNECTION', 'DB_DATABASE', 'DB_OWNER_DATABASE', 'DB_URL'];
     $previous = collect($names)->mapWithKeys(fn (string $name): array => [$name => [

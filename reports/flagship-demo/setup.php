@@ -27,11 +27,21 @@ exit($exit);
 
 function ensureFlagshipDatabaseExists(): void
 {
-    $host = (string) ($_ENV['DB_HOST'] ?? '127.0.0.1');
-    $port = (string) ($_ENV['DB_PORT'] ?? '5432');
-    $admin = (string) ($_ENV['DB_ADMIN_USERNAME'] ?? '');
-    $password = (string) ($_ENV['DB_ADMIN_PASSWORD'] ?? '');
-    $owner = (string) ($_ENV['DB_OWNER_USERNAME'] ?? '');
+    $readEnvironment = static function (string $name, string $default = ''): string {
+        foreach ([$_ENV[$name] ?? null, $_SERVER[$name] ?? null, getenv($name)] as $value) {
+            if (is_string($value) && $value !== '') {
+                return $value;
+            }
+        }
+
+        return $default;
+    };
+
+    $host = $readEnvironment('DB_HOST', '127.0.0.1');
+    $port = $readEnvironment('DB_PORT', '5432');
+    $admin = $readEnvironment('DB_ADMIN_USERNAME');
+    $password = $readEnvironment('DB_ADMIN_PASSWORD');
+    $owner = $readEnvironment('DB_OWNER_USERNAME');
     if ($admin === '' || $password === '' || preg_match('/^[a-z_][a-z0-9_]*$/', $owner) !== 1) {
         throw new DatabaseSafetyException('Valid database admin and owner credentials are required.');
     }

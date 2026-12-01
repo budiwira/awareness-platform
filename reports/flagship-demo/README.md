@@ -7,14 +7,16 @@ Environment ini khusus manual QA, demo mentor, screenshot, dan showcase. Databas
 PowerShell, dari root repository:
 
 ```powershell
-$env:FLAGSHIP_DEMO='1'; php reports/flagship-demo/setup.php
+. 'C:\path\to\private\demo-runtime.ps1'
+php reports/flagship-demo/setup.php
 ```
 
-Command membuat database terisolasi bila belum ada, menjalankan migration, seed deterministik, dan memverifikasi state awal. Menjalankan command yang sama kembali adalah prosedur reset.
+Profile runtime lokal memuat konfigurasi database demo, seed password akun, flag CTF, dan verification key. Simpan di luar repository dengan ACL terbatas dan gunakan profile yang sama untuk setup, serve, dan smoke test agar akun serta flag tetap dapat diverifikasi lintas proses. Nilai flag runtime harus sama dengan jawaban kanonis yang dapat diturunkan dari artefak challenge; jangan gunakan flag acak. Command membuat database terisolasi bila belum ada, menjalankan migration, seed deterministik, dan memverifikasi state awal. Menjalankan command yang sama kembali adalah prosedur reset.
 
 ## Serve
 
 ```powershell
+$env:FLAGSHIP_DEMO='1'; . 'C:\path\to\private\demo-runtime.ps1'
 $env:FLAGSHIP_DEMO='1'; php reports/flagship-demo/serve.php
 ```
 
@@ -23,42 +25,42 @@ URL: `http://127.0.0.1:8012`
 Smoke test browser (jalankan ketika server aktif):
 
 ```powershell
-npx playwright test --config=reports/flagship-demo/playwright.config.ts
+. 'C:\path\to\private\demo-runtime.ps1'
+npx playwright test --config=reports/flagship-demo/playwright.config.ts --trace=off
 ```
 
-## Akun tenant
+Smoke test menggunakan file handoff lokal yang dibatasi ACL dan tidak disimpan di repository. Jangan memasukkan password atau runtime secrets ke command yang dicatat, test source, CI, atau PR.
 
-Password semua akun: `password` (demo/test only).
+## Akun dan inventory
 
-| Tenant | Tenant Admin |
-|---|---|
-| PT Nusantara Digital | `maya.santoso@nusantara.demo.example` |
-| Arunika Services | `nadia.kusuma@arunika.demo.example` |
-| Sentra Teknologi Indonesia | `reza.kurniawan@sentra.demo.example` |
+Dataset memuat tepat 10 akun: satu Platform Admin, tiga Tenant Admin, dan enam Learner. Setiap akun memiliki password awal unik yang disediakan melalui handoff privat, bukan dokumentasi atau source control.
 
-## Akun learner
+| Tenant | Tenant Admin | Learner |
+|---|---|---|
+| Platform | — | — |
+| PT Nusantara Digital | `maya.santoso@nusantara.demo.example` | `andi.pratama@nusantara.demo.example`, `rina.putri@nusantara.demo.example` |
+| Arunika Services | `nadia.kusuma@arunika.demo.example` | `bagas.mahendra@arunika.demo.example`, `citra.lestari@arunika.demo.example` |
+| Sentra Teknologi Indonesia | `reza.kurniawan@sentra.demo.example` | `ayu.wulandari@sentra.demo.example`, `bima.aditya@sentra.demo.example` |
 
-| Tenant | Learner |
-|---|---|
-| PT Nusantara Digital | `andi.pratama@nusantara.demo.example` |
-| PT Nusantara Digital | `rina.putri@nusantara.demo.example` |
-| PT Nusantara Digital | `dimas.saputra@nusantara.demo.example` |
-| PT Nusantara Digital | `fajar.nugroho@nusantara.demo.example` |
-| Arunika Services | `bagas.mahendra@arunika.demo.example` |
-| Arunika Services | `citra.lestari@arunika.demo.example` |
-| Arunika Services | `eko.prabowo@arunika.demo.example` |
-| Arunika Services | `laila.ramadhani@arunika.demo.example` |
-| Sentra Teknologi Indonesia | `ayu.wulandari@sentra.demo.example` |
-| Sentra Teknologi Indonesia | `bima.aditya@sentra.demo.example` |
-| Sentra Teknologi Indonesia | `niken.larasati@sentra.demo.example` |
-| Sentra Teknologi Indonesia | `yoga.permana@sentra.demo.example` |
+Platform Admin: `platform-admin@securaware.demo.example`.
+
+Tiga Course terbit masing-masing memiliki tiga artikel dan 12 quiz questions. Enam Learner menerima satu assignment:
+
+- `Kenali Phishing & Business Email Compromise (BEC)`: Andi Pratama dan Citra Lestari.
+- `Perlindungan Data Pribadi & Social Engineering`: Rina Putri dan Bagas Mahendra.
+- `Ransomware: Pengenalan, Respons Awal & Pemulihan Aman`: Ayu Wulandari dan Bima Aditya.
+
+Tiga CTF Event tenant aktif memakai tiga challenge yang sama: IDOR invoice, analisis password-spraying log, dan investigasi link BEC. Setiap event memiliki dua Learner.
+
+Tiga sesi TTX tenant-owned berstatus READY: kompromi akun Finance, ransomware pada layanan bisnis kritis, dan paparan data pelanggan. Setiap skenario memiliki empat inject dan playbook fasilitator khusus.
 
 ## State awal utama
 
-- Andi memiliki Course `Waspada Phishing untuk Tim Finance` berstatus assigned; Pretest, Course, dan Posttest belum disentuh sehingga Learning Gain belum tersedia.
-- Challenge standalone `SecurAware Demo — Parameter Objek Tidak Sah` belum diselesaikan Andi.
-- Andi terdaftar pada `Event Aktif: Investigasi Individu`; challenge `Investigasi Phishing Event` belum diselesaikan.
-- Session `Sesi Utama: Kompromi Kredensial Finance` berstatus READY, belum dimulai, dengan Maya sebagai creator/facilitator dan Andi sebagai participant.
+- Semua enam Course assignment masih `assigned`; quiz attempts dan Learning Gain belum tersedia.
+- Ketiga CTF Event aktif, belum ada solve atau event solve.
+- Ketiga sesi TTX masih READY; seluruh inject pending, belum ada score atau AAR.
+- Tidak ada phishing campaign atau click evidence.
+- Kemajuan demo harus dibuat melalui alur aplikasi yang sah; jangan menulis skor, solve, atau hasil tabletop langsung ke database.
 
 ## Peringatan safety
 
