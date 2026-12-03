@@ -80,6 +80,15 @@ test('Learner Course card keeps runtime and certificate states independent', fun
         ->not->toContain('Lanjutkan pembelajaran</Link>');
 });
 
+test('Learner Quiz submission refreshes authoritative progression without replacing the visible result', function () {
+    $show = file_get_contents(resource_path('js/Pages/User/Courses/Show.vue'));
+
+    expect($show)
+        ->toContain("quizResult.value = data;\n        quizAttempt.value = null;")
+        ->toContain("if (props.previewMode) await previewPost('platform.courses.preview.view', [], { item_id: runtime.value.requested_item.id });\n        else router.reload({ only: ['runtime'], preserveScroll: true });")
+        ->toContain('watch(() => props.runtime, (next) => { runtime.value = next; });');
+});
+
 test('Tenant historical assignment progress stays pinned through replacement publication and retirement', function () {
     $fixture = courseUxFixture(1);
     app(CourseCompletionService::class)->completeArticle($fixture['learner'], $fixture['assignment'], $fixture['items'][0]->id);

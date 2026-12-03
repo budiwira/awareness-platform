@@ -369,6 +369,7 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await page.getByRole('button', { name: 'Kirim Quiz' }).click();
   await page.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Quiz belum lulus' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Lihat ringkasan' })).toHaveCount(0);
   await expect(page.getByText('Jawaban benar:', { exact: false })).toHaveCount(0);
   await expect(page.getByText('Verifikasi mencegah interaksi dengan tautan berbahaya.')).toHaveCount(0);
   await verifyResponsiveSurface(page);
@@ -408,6 +409,7 @@ test('Tenant Admin and learner complete the secure Course journey through certif
   await page.getByRole('button', { name: 'Kirim Quiz' }).click();
   await page.getByRole('dialog', { name: 'Kirim jawaban Quiz?' }).getByRole('button', { name: 'Kirim jawaban Quiz' }).click();
   await expect(page.getByRole('heading', { name: 'Quiz lulus' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Lihat ringkasan' })).toBeVisible();
   await verifyResponsiveSurface(page);
   await noSeriousAxe(page);
   await page.goto(`/me/courses/${assignmentId}`);
