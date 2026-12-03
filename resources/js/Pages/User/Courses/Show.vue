@@ -264,6 +264,7 @@ const confirmSubmitQuiz = async () => {
         quizResult.value = data;
         quizAttempt.value = null;
         if (props.previewMode) await previewPost('platform.courses.preview.view', [], { item_id: runtime.value.requested_item.id });
+        else router.reload({ only: ['runtime'], preserveScroll: true });
         decision.value = null;
     } catch (error) {
         quizError.value = error.response?.data?.message ?? 'Jawaban Quiz tidak dapat dikirim.';
